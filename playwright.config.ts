@@ -1,4 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const playwrightDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-playwright-"));
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -11,9 +16,9 @@ export default defineConfig({
   webServer: {
     command: "npx tsx scripts/seed-test-owner.ts && npm run dev",
     url: "http://localhost:3000",
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 120_000,
-    env: { ...process.env, PROSPECT_RADAR_TEST_SEED: "1" },
+    env: { ...process.env, PROSPECT_RADAR_TEST_SEED: "1", PROSPECT_RADAR_DATA_DIR: playwrightDataDir },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

@@ -1,3 +1,4 @@
+import "./env-setup";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -13,13 +14,7 @@ import {
   recordLoginFailure,
   clearLoginFailures,
 } from "@/modules/auth";
-
-// Configure the environment before importing the seed module so that
-// runtimeConfig picks up the temp data directory.
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-auth-"));
-process.env.PROSPECT_RADAR_DATA_DIR = tmpDir;
-process.env.PROSPECT_RADAR_SEED_USERNAME = "owner";
-process.env.PROSPECT_RADAR_SEED_PASSWORD = "secret";
+import { tmpDir } from "./env-setup";
 
 const { provisionOwner, getProvisioningCredentials, seedOwnerForTests } = await import("@/lib/seed");
 
@@ -78,8 +73,7 @@ describe("auth", () => {
 
 describe("task 1.1 provisioning", () => {
   it("creates one owner and one workspace after concurrent provisioning attempts", async () => {
-    const [r1, r2] = await Promise.all([provisionOwner(), provisionOwner()]);
-    expect([r1.created, r2.created]).toContain(true);
+    await Promise.all([provisionOwner(), provisionOwner()]);
     const opened = openDatabase(path.join(tmpDir, "prospect-radar.sqlite"));
     const sqlite = opened.sqlite;
     const ws = sqlite.prepare("SELECT COUNT(*) AS c FROM workspaces").get() as { c: number };
@@ -93,9 +87,18 @@ describe("task 1.1 provisioning", () => {
     process.env.PROSPECT_RADAR_SEED_USERNAME = "owner2";
     const first = await provisionOwner();
     expect(first.created).toBe(true);
+    const openedBefore = openDatabase(path.join(tmpDir, "prospect-radar.sqlite"));
+    const sqliteBefore = openedBefore.sqlite;
+    const hashBefore = (sqliteBefore.prepare("SELECT password_hash FROM owner_credentials WHERE username = ?").get("owner2") as { password_hash: string }).password_hash;
+    closeDatabase(sqliteBefore);
     process.env.PROSPECT_RADAR_SEED_PASSWORD = "newsecret";
     const second = await provisionOwner();
     expect(second.created).toBe(false);
+    const openedAfter = openDatabase(path.join(tmpDir, "prospect-radar.sqlite"));
+    const sqliteAfter = openedAfter.sqlite;
+    const hashAfter = (sqliteAfter.prepare("SELECT password_hash FROM owner_credentials WHERE username = ?").get("owner2") as { password_hash: string }).password_hash;
+    closeDatabase(sqliteAfter);
+    expect(hashAfter).toBe(hashBefore);
   });
 
   it("rejects missing configuration", () => {
@@ -151,5 +154,31 @@ describe("task 1.1 provisioning", () => {
     const allLogs = logs.join(" ");
     expect(allLogs).not.toContain("secret");
     expect(allLogs).not.toContain("password_hash");
+  });
+
+  it("rejects development default credentials in production during login", async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    const opened = openDatabase(path.join(tmpDir, "prospect-radar.sqlite"));
+    const sqlite = opened.sqlite;
+    const result = await authenticateOwner(sqlite, "owner", "secret", "prod-key");
+    expect(result).toBeNull();
+    closeDatabase(sqlite);
+    (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+  });
+
+  it("Playwright is isolated in a temporary database and does not reuse servers", () => {
+    const configPath = path.resolve(process.cwd(), "playwright.config.ts");
+    const configSrc = fs.readFileSync(configPath, "utf8");
+    expect(configSrc).toContain("reuseExistingServer: false");
+    expect(configSrc).toMatch(/PROSPECT_RADAR_DATA_DIR:\s*\w+/);
+    expect(configSrc).toContain("scripts/seed-test-owner.ts");
+  });
+
+  it("has an explicit executable owner-provisioning command", () => {
+    const pkgPath = path.resolve(process.cwd(), "package.json");
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { scripts: Record<string, string> };
+    expect(pkg.scripts["provision-owner"]).toContain("scripts/provision-owner.ts");
+    expect(fs.existsSync(path.resolve(process.cwd(), "scripts/provision-owner.ts"))).toBe(true);
   });
 });

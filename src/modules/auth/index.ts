@@ -3,6 +3,7 @@ import { scrypt, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type Database from "better-sqlite3";
 import { createSessionRecord, validateSessionRecord, revokeSessionRecord } from "@/lib/session";
+import { DEV_SEED_DEFAULTS } from "@/lib/config";
 
 const scryptAsync = promisify(scrypt);
 
@@ -70,6 +71,12 @@ export function clearLoginFailures(key: string): void {
   throttleState.delete(key);
 }
 
+export function isDevelopmentDefaultCredential(username: string, password: string): boolean {
+  const nodeEnv = process.env.NODE_ENV ?? "development";
+  if (nodeEnv !== "production") return false;
+  return username === DEV_SEED_DEFAULTS.username || password === DEV_SEED_DEFAULTS.password;
+}
+
 export async function authenticateOwner(
   sqlite: Database.Database,
   username: string,
@@ -77,6 +84,7 @@ export async function authenticateOwner(
   throttleKey: string,
 ): Promise<{ workspaceId: string; token: string } | null> {
   if (isThrottled(throttleKey)) return null;
+  if (isDevelopmentDefaultCredential(username, password)) return null;
   const credential = findOwnerCredential(sqlite, username);
   if (!credential) {
     recordLoginFailure(throttleKey);
