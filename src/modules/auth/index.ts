@@ -71,10 +71,15 @@ export function clearLoginFailures(key: string): void {
   throttleState.delete(key);
 }
 
+/**
+ * In production, reject the known development default password "secret".
+ * Allow username "owner" with a strong, non-default password.
+ */
 export function isDevelopmentDefaultCredential(username: string, password: string): boolean {
   const nodeEnv = process.env.NODE_ENV ?? "development";
   if (nodeEnv !== "production") return false;
-  return username === DEV_SEED_DEFAULTS.username || password === DEV_SEED_DEFAULTS.password;
+  // Only reject the exact default password; allow username "owner" with a strong password
+  return password === DEV_SEED_DEFAULTS.password;
 }
 
 export async function authenticateOwner(
