@@ -326,62 +326,62 @@ For each task, the named test file is the primary automated check. Acceptance ID
     **Verify** — `tests/integration/notification-controls.test.ts` using design scenarios I30.9, E31.6.  
     **Requirements** — REQ-30.9, REQ-31.6. Design sections 3–9 and 11.
 
-- [ ] 6. Box-backed preparation and saved documents
-  - [ ] 6.1 Select opportunity evidence packets
+- [x] 6. Box-backed preparation and saved documents
+  - [x] 6.1 Select opportunity evidence packets
 
     **Code** — `src/modules/preparation`, `src/modules/evidence`. Rank confirmed claims and Box versions per opportunity, explain relevance and gaps, persist edits and reevaluate reuse.  
     **Verify** — `tests/integration/packets.test.ts` using design scenarios I18.1, I18.2, I18.3, E44.1, E44.2, E44.3, E44.4, E44.5, E44.6.  
     **Requirements** — REQ-18.1, REQ-18.2, REQ-18.3, REQ-44.1, REQ-44.2, REQ-44.3, REQ-44.4, REQ-44.5, REQ-44.6. Design sections 3–9 and 11.
 
-  - [ ] 6.2 Trace claims to source versions
+  - [x] 6.2 Trace claims to source versions
 
     **Code** — `src/modules/evidence/lineage`, `src/modules/qualification`. Link explanations to evidence and requirements; flag changed files, conflicts and affected drafts after corrections.  
     **Verify** — `tests/integration/lineage.test.ts` using design scenarios I43.1, I43.2, I43.3, I43.4, I43.5, I43.6.  
     **Requirements** — REQ-43.1, REQ-43.2, REQ-43.3, REQ-43.4, REQ-43.5, REQ-43.6. Design sections 3–9 and 11.
 
-  - [ ] 6.3 Generate grounded career documents
+  - [x] 6.3 Generate grounded career documents
 
     **Code** — `src/modules/preparation/career`, `src/integrations/gemini`. Produce tailored resume, cover letter and referenced answers from confirmed facts with missing-evidence warnings.  
     **Verify** — `tests/integration/career-preparation.test.ts` using design scenarios E19.1, E19.2, E19.3, E19.4.  
     **Requirements** — REQ-19.1, REQ-19.2, REQ-19.3, REQ-19.4. Design sections 3–9 and 11.
 
-  - [ ] 6.4 Generate sourced client preparation
+  - [x] 6.4 Generate sourced client preparation
 
     **Code** — `src/modules/preparation/client`. Draft a sourced brief, personal outreach, meeting questions, follow-ups and proposals using confirmed terms.  
     **Verify** — `tests/integration/client-preparation.test.ts` using design scenarios E20.1, E20.2, E20.3, E20.4.  
     **Requirements** — REQ-20.1, REQ-20.2, REQ-20.3, REQ-20.4. Design sections 3–9 and 11.
 
-  - [ ] 6.5 Generate project proposals
+  - [x] 6.5 Generate project proposals
 
     **Code** — `src/modules/preparation/project`. Draft approach, milestones, questions and labeled estimates from known rates; require review of commitments.  
     **Verify** — `tests/integration/project-preparation.test.ts` using design scenarios E21.1, E21.2, E21.3, E21.4.  
     **Requirements** — REQ-21.1, REQ-21.2, REQ-21.3, REQ-21.4. Design sections 3–9 and 11.
 
-  - [ ] 6.6 Version and review generated documents
+  - [x] 6.6 Version and review generated documents
 
     **Code** — `src/modules/documents`, `src/components/preparation`. Persist editable revisions, template and evidence references, review status and export bytes.  
     **Verify** — `tests/integration/document-revisions.test.ts` using design scenarios I18.2, I18.3, I18.4, I18.5.  
     **Requirements** — REQ-18.2, REQ-18.3, REQ-18.4, REQ-18.5. Design sections 3–9 and 11.
 
-  - [ ] 6.7 Save and reconcile Box documents
+  - [x] 6.7 Save and reconcile Box documents
 
     **Code** — `src/modules/documents/box`, `src/integrations/box`. Upload approved new files or deliberate versions to allowed folders, reconcile uncertain writes and retrieve saved versions.  
     **Verify** — `tests/integration/box-upload.test.ts` using design scenarios I22.1, I22.2, I22.3, I22.4, I22.5, I45.1, I45.2, I45.3, I45.4, I45.5, I45.6.  
     **Requirements** — REQ-22.1, REQ-22.2, REQ-22.3, REQ-22.4, REQ-22.5, REQ-45.1, REQ-45.2, REQ-45.3, REQ-45.4, REQ-45.5, REQ-45.6. Design sections 3–9 and 11.
 
-  - [ ] 6.8 Persist opportunity-specific packet documents
+  - [x] 6.8 Persist opportunity-specific packet documents
 
     **Code** — `src/modules/preparation`, `src/modules/documents`. Save approved packet references and versions to Box without changing originals or sharing permissions; redact shareable exports.  
     **Verify** — `tests/integration/packet-export.test.ts` using design scenarios E44.4, I45.5, I45.6, I46.3, I46.4, I46.5.  
     **Requirements** — REQ-44.4, REQ-45.5, REQ-45.6, REQ-46.3, REQ-46.4, REQ-46.5. Design sections 3–9 and 11.
 
-  - [ ] 6.9 Enforce approval of exact external actions
+  - [x] 6.9 Enforce approval of exact external actions
 
     **Code** — `src/modules/approvals`, `src/db`. Hash and show payload and destination, invalidate changed approvals and record user-confirmed external actions separately from alert consent.  
     **Verify** — `tests/integration/approvals.test.ts` using design scenarios I23.1, I23.2, I23.3, I23.4, I23.5.  
     **Requirements** — REQ-23.1, REQ-23.2, REQ-23.3, REQ-23.4, REQ-23.5. Design sections 3–9 and 11.
 
-  - [ ] 6.10 Connect Preparation Studio
+  - [x] 6.10 Connect Preparation Studio
 
     **Code** — `src/app/(workspace)/preparation`, `src/components/preparation`. Wire packet selection, draft editing, review, approval, export and Box save/reopen with recoverable errors.  
     **Verify** — `tests/e2e/preparation.spec.ts` using design scenarios I18.1, I18.2, I18.3, I18.4, I18.5, I22.1, I22.2, I22.3, I22.4, I22.5, I23.1, I23.2, I23.3, I23.4, I23.5, I45.1, I45.2, I45.3, I45.4, I45.5, I45.6.  
