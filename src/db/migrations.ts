@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 const BASELINE_TABLES_SQL = `
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -441,6 +441,77 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
       sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_profile_facts_profile ON profile_facts(profile_id);`);
       sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_tracks_profile ON tracks(profile_id);`);
       sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_profiles_workspace ON profiles(workspace_id);`);
+    },
+  },
+  {
+    version: 4,
+    up: (sqlite) => {
+      // sessions
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS sessions_new (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at TEXT NOT NULL,
+        revoked_at TEXT,
+        created_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`INSERT INTO sessions_new SELECT * FROM sessions;`);
+      sqlite.exec(`DROP TABLE sessions;`);
+      sqlite.exec(`ALTER TABLE sessions_new RENAME TO sessions;`);
+
+      // evidence_files
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS evidence_files_new (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        box_file_id TEXT NOT NULL,
+        box_version TEXT NOT NULL,
+        folder_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size TEXT NOT NULL,
+        checksum TEXT,
+        indexed_at TEXT,
+        status TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        UNIQUE(workspace_id, box_file_id, box_version)
+      );`);
+      sqlite.exec(`INSERT INTO evidence_files_new SELECT * FROM evidence_files;`);
+      sqlite.exec(`DROP TABLE evidence_files;`);
+      sqlite.exec(`ALTER TABLE evidence_files_new RENAME TO evidence_files;`);
+
+      // evidence_items
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS evidence_items_new (
+        id TEXT PRIMARY KEY,
+        evidence_file_id TEXT NOT NULL REFERENCES evidence_files(id),
+        type TEXT NOT NULL,
+        text TEXT NOT NULL,
+        source_location_json TEXT NOT NULL,
+        confidence TEXT NOT NULL,
+        status TEXT NOT NULL,
+        content_hash TEXT NOT NULL
+      );`);
+      sqlite.exec(`INSERT INTO evidence_items_new SELECT * FROM evidence_items;`);
+      sqlite.exec(`DROP TABLE evidence_items;`);
+      sqlite.exec(`ALTER TABLE evidence_items_new RENAME TO evidence_items;`);
+
+      // opportunities
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS opportunities_new (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        title TEXT NOT NULL,
+        url TEXT NOT NULL,
+        source TEXT NOT NULL,
+        status TEXT NOT NULL,
+        score REAL,
+        explanation TEXT,
+        created_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`INSERT INTO opportunities_new SELECT * FROM opportunities;`);
+      sqlite.exec(`DROP TABLE opportunities;`);
+      sqlite.exec(`ALTER TABLE opportunities_new RENAME TO opportunities;`);
+
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_opportunities_workspace ON opportunities(workspace_id);`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_evidence_files_workspace ON evidence_files(workspace_id);`);
     },
   },
 ];

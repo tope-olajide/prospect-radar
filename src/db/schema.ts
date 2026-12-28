@@ -16,7 +16,7 @@ export const ownerCredentials = sqliteTable("owner_credentials", {
 
 export const sessions = sqliteTable("sessions", {
   id: text("id").primaryKey(),
-  workspaceId: text("workspace_id").notNull(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
   tokenHash: text("token_hash").notNull().unique(),
   expiresAt: text("expires_at").notNull(),
   revokedAt: text("revoked_at"),
@@ -50,7 +50,7 @@ export const tracks = sqliteTable("tracks", {
 
 export const evidenceFiles = sqliteTable("evidence_files", {
   id: text("id").primaryKey(),
-  workspaceId: text("workspace_id").notNull(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
   boxFileId: text("box_file_id").notNull(),
   boxVersion: text("box_version").notNull(),
   folderId: text("folder_id").notNull(),
@@ -65,7 +65,7 @@ export const evidenceFiles = sqliteTable("evidence_files", {
 
 export const evidenceItems = sqliteTable("evidence_items", {
   id: text("id").primaryKey(),
-  evidenceFileId: text("evidence_file_id").notNull(),
+  evidenceFileId: text("evidence_file_id").notNull().references(() => evidenceFiles.id),
   type: text("type").notNull(),
   text: text("text").notNull(),
   sourceLocationJson: text("source_location_json").notNull(),
@@ -76,7 +76,7 @@ export const evidenceItems = sqliteTable("evidence_items", {
 
 export const opportunities = sqliteTable("opportunities", {
   id: text("id").primaryKey(),
-  workspaceId: text("workspace_id").notNull(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
   title: text("title").notNull(),
   url: text("url").notNull(),
   source: text("source").notNull(),

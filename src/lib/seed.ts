@@ -41,6 +41,7 @@ export async function upsertOwnerCredentials(username: string, password: string)
   const workspaceId = crypto.randomUUID();
   const insertTx = sqlite.transaction((wsId: string) => {
     sqlite.prepare("INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)").run(wsId, "Owner", new Date().toISOString());
+    sqlite.prepare("INSERT INTO profiles (id, workspace_id, timezone, updated_at) VALUES (?, ?, ?, ?)").run(wsId, wsId, "UTC", new Date().toISOString());
     sqlite.prepare(
       "INSERT INTO owner_credentials (id, workspace_id, username, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
     ).run(crypto.randomUUID(), wsId, username, hash, new Date().toISOString());
@@ -88,6 +89,7 @@ export async function provisionOwner(): Promise<{ created: boolean }> {
   const workspaceId = crypto.randomUUID();
   const insertTx = sqlite.transaction((wsId: string) => {
     sqlite.prepare("INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)").run(wsId, "Owner", new Date().toISOString());
+    sqlite.prepare("INSERT INTO profiles (id, workspace_id, timezone, updated_at) VALUES (?, ?, ?, ?)").run(wsId, wsId, "UTC", new Date().toISOString());
     sqlite.prepare(
       "INSERT INTO owner_credentials (id, workspace_id, username, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
     ).run(crypto.randomUUID(), wsId, username, hash, new Date().toISOString());
