@@ -412,50 +412,50 @@ For each task, the named test file is the primary automated check. Acceptance ID
     **Verify** — `tests/e2e/pipeline.spec.ts` using design scenarios I24.1, I24.2, I24.3, I24.4, I24.5, I25.1, I25.2, I25.3, I25.4, I25.5, E40.4, E40.5.  
     **Requirements** — REQ-24.1, REQ-24.2, REQ-24.3, REQ-24.4, REQ-24.5, REQ-25.1, REQ-25.2, REQ-25.3, REQ-25.4, REQ-25.5, REQ-40.4, REQ-40.5. Design sections 3–9 and 11.
 
-- [ ] 8. Persistent agent control and Fly scheduling
-  - [ ] 8.1 Register authorized agent tools
+- [x] 8. Persistent agent control and Fly scheduling
+  - [x] 8.1 Register authorized agent tools
 
     **Code** — `src/agent/tools`, `src/agent/policies`. Validate typed inputs and outputs, enforce permissions outside the model and treat retrieved instructions as untrusted data.  
     **Verify** — `tests/unit/agent-tools.test.ts` using design scenarios I26.2, I26.6.  
     **Requirements** — REQ-26.2, REQ-26.6. Design sections 3–9 and 11.
 
-  - [ ] 8.2 Connect structured agent plans
+  - [x] 8.2 Connect structured agent plans
 
     **Code** — `src/agent/planner`, `src/components/agent`, `src/app/api/agent`. Translate natural-language requests into reviewable track-specific plans with current workspace context.  
     **Verify** — `tests/integration/agent-plans.test.ts` using design scenarios I26.1, E32.5.  
     **Requirements** — REQ-26.1, REQ-32.5. Design sections 3–9 and 11.
 
-  - [ ] 8.3 Implement durable worker leases and checkpoints
+  - [x] 8.3 Implement durable worker leases and checkpoints
 
     **Code** — `src/agent/runtime`, `src/jobs`, `src/db`. Claim jobs transactionally, checkpoint steps, enforce step/time/tool/credit limits and resume without repeating completed effects.  
     **Verify** — `tests/integration/worker-recovery.test.ts` using design scenarios I26.4, I27.3, I27.4.  
     **Requirements** — REQ-26.4, REQ-27.3, REQ-27.4. Design sections 3–9 and 11.
 
-  - [ ] 8.4 Record redacted tool activity
+  - [x] 8.4 Record redacted tool activity
 
     **Code** — `src/agent/runtime`, `src/components/agent`. Persist names, durations, status, usage, sources, file references and errors; expose activity and safe retry controls.  
     **Verify** — `tests/integration/agent-activity.test.ts` using design scenarios I26.3, I26.5, I36.4.  
     **Requirements** — REQ-26.3, REQ-26.5, REQ-36.4. Design sections 3–9 and 11.
 
-  - [ ] 8.5 Add pause and failure recovery
+  - [x] 8.5 Add pause and failure recovery
 
     **Code** — `src/agent/runtime`, `src/app/api/agent`. Prevent new steps while paused and preserve the last checkpoint on source or model failures.  
     **Verify** — `tests/integration/agent-control.test.ts` using design scenarios E40.2, E40.3, I27.5.  
     **Requirements** — REQ-40.2, REQ-40.3, REQ-27.5. Design sections 3–9 and 11.
 
-  - [ ] 8.6 Integrate Fly Automation scheduling
+  - [x] 8.6 Integrate Fly Automation scheduling
 
     **Code** — `src/jobs`, `src/integrations/fly`, `src/modules/settings`. Persist time zone and recurrence, reconcile platform automation through supported operations and surface failures.  
     **Verify** — `tests/integration/schedule.test.ts` using design scenarios I27.1, I27.2, I27.6.  
     **Requirements** — REQ-27.1, REQ-27.2, REQ-27.6. Design sections 3–9 and 11.
 
-  - [ ] 8.7 Verify scheduled command and durable restart
+  - [x] 8.7 Verify scheduled command and durable restart
 
     **Code** — `src/jobs`, `src/agent/runtime`, `src/integrations/fly`. Use the same bounded discovery command for scheduled wakes and record real run evidence or an explicit empty result.  
     **Verify** — `tests/integration/scheduled-recovery.test.ts` using design scenarios I36.6, I27.1, I27.2, I27.3, I27.4, I27.5, I27.6, I26.4.  
     **Requirements** — REQ-36.6, REQ-27.1, REQ-27.2, REQ-27.3, REQ-27.4, REQ-27.5, REQ-27.6, REQ-26.4. Design sections 3–9 and 11.
 
-  - [ ] 8.8 Connect Agent Activity and controls
+  - [x] 8.8 Connect Agent Activity and controls
 
     **Code** — `src/app/(workspace)/agent`, `src/components/agent`. Wire plan approval, pause, resume, run inspection and checkpoint recovery into the workspace.  
     **Verify** — `tests/e2e/agent.spec.ts` using design scenarios I26.1, I26.2, I26.3, I26.4, I26.5, I26.6, E40.2, E40.3.  

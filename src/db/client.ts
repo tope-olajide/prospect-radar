@@ -161,6 +161,49 @@ export function openDatabase(filePath: string): { sqlite: Database.Database; db:
       due_at TEXT NOT NULL,
       sent INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS worker_leases (
+      id TEXT PRIMARY KEY,
+      job_id TEXT NOT NULL UNIQUE,
+      token TEXT NOT NULL,
+      expires_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS agent_activity (
+      id TEXT PRIMARY KEY,
+      tool TEXT NOT NULL,
+      duration_ms INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      usage TEXT,
+      sources TEXT,
+      file_refs TEXT,
+      error TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS agent_controls (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      paused INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS agent_plans (
+      id TEXT PRIMARY KEY,
+      request TEXT NOT NULL,
+      steps_json TEXT NOT NULL,
+      requiresApproval INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS schedules (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      cron TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      lastRunAt TEXT,
+      lastResult TEXT
+    );
+    CREATE TABLE IF NOT EXISTS agent_checkpoints (
+      id TEXT PRIMARY KEY,
+      steps_json TEXT NOT NULL,
+      paused INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       workspace_id TEXT NOT NULL,
