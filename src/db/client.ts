@@ -204,6 +204,15 @@ export function openDatabase(filePath: string): { sqlite: Database.Database; db:
       steps_json TEXT NOT NULL,
       paused INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS outcomes (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      opportunity_id TEXT NOT NULL,
+      track_type TEXT NOT NULL,
+      source TEXT NOT NULL,
+      confirmed INTEGER NOT NULL DEFAULT 1,
+      recorded_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       workspace_id TEXT NOT NULL,

@@ -461,44 +461,44 @@ For each task, the named test file is the primary automated check. Acceptance ID
     **Verify** — `tests/e2e/agent.spec.ts` using design scenarios I26.1, I26.2, I26.3, I26.4, I26.5, I26.6, E40.2, E40.3.  
     **Requirements** — REQ-26.1, REQ-26.2, REQ-26.3, REQ-26.4, REQ-26.5, REQ-26.6, REQ-40.2, REQ-40.3. Design sections 3–9 and 11.
 
-- [ ] 9. Growth insights and complete journey regression
-  - [ ] 9.1 Compute evidence-based growth insights
+- [x] 9. Growth insights and complete journey regression
+  - [x] 9.1 Compute evidence-based growth insights
 
     **Code** — `src/modules/analytics`. Identify recurring requested skills and evidence gaps with supporting opportunities; label insufficient data.  
     **Verify** — `tests/unit/growth-insights.test.ts` using design scenarios I33.1, I33.2, I33.3, I33.4, I33.5.  
     **Requirements** — REQ-33.1, REQ-33.2, REQ-33.3, REQ-33.4, REQ-33.5. Design sections 3–9 and 11.
 
-  - [ ] 9.2 Report confirmed outcomes by source
+  - [x] 9.2 Report confirmed outcomes by source
 
     **Code** — `src/modules/analytics`, `src/app/api/reports`. Aggregate qualified results and confirmed outcomes by track and source without counting drafts or uploads as wins.  
     **Verify** — `tests/integration/reports.test.ts` using design scenarios I33.3, I33.5.  
     **Requirements** — REQ-33.3, REQ-33.5. Design sections 3–9 and 11.
 
-  - [ ] 9.3 Connect overview and navigation
+  - [x] 9.3 Connect overview and navigation
 
     **Code** — `src/components/shell`, `src/app/(workspace)/overview`. Show tracks, priorities, approvals, deadlines, reminders, schedule and confirmed metrics with honest empty states.  
     **Verify** — `tests/e2e/overview.spec.ts` using design scenarios E32.1, E32.2, E32.3, E32.4, E32.5.  
     **Requirements** — REQ-32.1, REQ-32.2, REQ-32.3, REQ-32.4, REQ-32.5. Design sections 3–9 and 11.
 
-  - [ ] 9.4 Export local history and redacted contributions
+  - [x] 9.4 Export local history and redacted contributions
 
     **Code** — `src/modules/analytics`, `src/modules/exports`. Export owner history and separate shareable run summaries with verified operations, privacy redaction and clear test labels.  
     **Verify** — `tests/integration/exports.test.ts` using design scenarios I34.3, I37.1, I37.2, I37.3, I37.4, I46.5.  
     **Requirements** — REQ-34.3, REQ-37.1, REQ-37.2, REQ-37.3, REQ-37.4, REQ-46.5. Design sections 3–9 and 11.
 
-  - [ ] 9.5 Verify privacy and data lifecycle
+  - [x] 9.5 Verify privacy and data lifecycle
 
     **Code** — `src/lib`, `src/modules/evidence`, `src/modules/sources`. Test secret redaction, temporary cleanup, deselection, public contact minimization and safe URL handling across routes.  
     **Verify** — `tests/integration/privacy.test.ts` using design scenarios I34.1, I34.2, I34.3, I34.4, I34.5, I34.6.  
     **Requirements** — REQ-34.1, REQ-34.2, REQ-34.3, REQ-34.4, REQ-34.5, REQ-34.6. Design sections 3–9 and 11.
 
-  - [ ] 9.6 Verify accessible responsive workflows
+  - [x] 9.6 Verify accessible responsive workflows
 
     **Code** — `src/components`, `src/app`. Add keyboard, focus, labels, progress, recovery, contrast and responsive checks to primary workflows.  
     **Verify** — `tests/e2e/accessibility.spec.ts` using design scenarios E35.1, E35.2, E35.3, E35.4, E35.5.  
     **Requirements** — REQ-35.1, REQ-35.2, REQ-35.3, REQ-35.4, REQ-35.5. Design sections 3–9 and 11.
 
-  - [ ] 9.7 Run automated full-journey regression
+  - [x] 9.7 Run automated full-journey regression
 
     **Code** — `tests/e2e`, `tests/integration`. Cover onboarding, evidence, discovery, notification consent, preparation, confirmed outcomes and restart recovery with isolated fixtures and gated connector checks.  
     **Verify** — `tests/e2e/full-journey.spec.ts` using design scenarios I01.1, I01.2, I01.3, I01.4, I01.5, I03.1, I03.2, I03.3, I03.4, I03.5, I05.1, I05.2, I05.3, I05.4, I05.5, I05.6, I05.7, E17.1, E17.2, E17.3, E17.4, E17.5, I23.1, I23.2, I23.3, I23.4, I23.5, I24.1, I24.2, I24.3, I24.4, I24.5, E28.1, E28.2, E28.3, E28.4, E28.5, E28.6, I29.1, I29.2, I29.3, I29.4, I29.5, I29.6, I29.7, I30.1, I30.2, I30.3, I30.4, I30.5, I30.6, I30.7, I30.8, I30.9, I39.1, I39.2, I39.3, I39.4, I39.5, I39.6, I39.7, I39.8, I39.9, I36.6.  
