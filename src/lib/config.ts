@@ -8,6 +8,11 @@ const envSchema = z.object({
 
 export const runtimeConfig = envSchema.parse(process.env);
 
+export const DEV_SEED_DEFAULTS = {
+  username: "owner",
+  password: "secret",
+} as const;
+
 export function isDurablePath(path: string): boolean {
   return path.startsWith("/data/");
 }

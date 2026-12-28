@@ -1,9 +1,6 @@
-import { seedOwner } from "@/lib/seed";
-
 export const metadata = { title: "Prospect Radar" };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  await seedOwner();
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>{children}</body>
