@@ -85,3 +85,25 @@ export const opportunities = sqliteTable("opportunities", {
   explanation: text("explanation"),
   createdAt: text("created_at").notNull(),
 });
+
+
+export const profiles = sqliteTable("profiles", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().unique().references(() => workspaces.id),
+  displayName: text("display_name"),
+  headline: text("headline"),
+  location: text("location"),
+  timezone: text("timezone").notNull().default("UTC"),
+  summary: text("summary"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const boxWorkspaces = sqliteTable("box_workspaces", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().unique().references(() => workspaces.id),
+  rootFolderId: text("root_folder_id").notNull(),
+  allowedFolderIdsJson: text("allowed_folder_ids_json").notNull(),
+  selectedFileIdsJson: text("selected_file_ids_json").notNull(),
+  consentAt: text("consent_at").notNull(),
+  autoSaveEnabled: integer("auto_save_enabled").notNull(),
+});
