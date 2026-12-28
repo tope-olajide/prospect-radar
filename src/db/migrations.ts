@@ -524,8 +524,11 @@ export function applyMigrations(sqlite: Database.Database, filePath: string): vo
   }
   const pending = MIGRATIONS.filter((m) => m.version > current).sort((a, b) => a.version - b.version) as { version: number; up: (sqlite: Database.Database) => void }[];
   if (pending.length === 0) return;
-  sqlite.pragma("wal_checkpoint(TRUNCATE)");
-  fs.copyFileSync(filePath, filePath + ".backup");
+  const backupPath = filePath + ".backup";
+  try { fs.rmSync(backupPath, { force: true }); } catch {}
+  // VACUUM INTO produces a transactionally consistent snapshot that includes
+  // committed WAL data, even with concurrent connections.
+  sqlite.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`);
   for (const m of pending) {
     const tx = sqlite.transaction(() => {
       m.up(sqlite);
