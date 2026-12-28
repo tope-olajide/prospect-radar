@@ -387,26 +387,26 @@ For each task, the named test file is the primary automated check. Acceptance ID
     **Verify** — `tests/e2e/preparation.spec.ts` using design scenarios I18.1, I18.2, I18.3, I18.4, I18.5, I22.1, I22.2, I22.3, I22.4, I22.5, I23.1, I23.2, I23.3, I23.4, I23.5, I45.1, I45.2, I45.3, I45.4, I45.5, I45.6.  
     **Requirements** — REQ-18.1, REQ-18.2, REQ-18.3, REQ-18.4, REQ-18.5, REQ-22.1, REQ-22.2, REQ-22.3, REQ-22.4, REQ-22.5, REQ-23.1, REQ-23.2, REQ-23.3, REQ-23.4, REQ-23.5, REQ-45.1, REQ-45.2, REQ-45.3, REQ-45.4, REQ-45.5, REQ-45.6. Design sections 3–9 and 11.
 
-- [ ] 7. Pipelines and follow-through
-  - [ ] 7.1 Implement track-specific transitions
+- [x] 7. Pipelines and follow-through
+  - [x] 7.1 Implement track-specific transitions
 
     **Code** — `src/modules/pipelines`, `src/db`. Validate career, client and project stages, require confirmation for contact or submission, and write timeline events.  
     **Verify** — `tests/integration/pipelines.test.ts` using design scenarios I24.1, I24.2, I24.3, I24.4, I24.5.  
     **Requirements** — REQ-24.1, REQ-24.2, REQ-24.3, REQ-24.4, REQ-24.5. Design sections 3–9 and 11.
 
-  - [ ] 7.2 Persist activities and notes
+  - [x] 7.2 Persist activities and notes
 
     **Code** — `src/modules/followups`, `src/modules/pipelines`. Record timestamped discoveries, drafts, approvals, replies, meetings and outcomes with source attribution.  
     **Verify** — `tests/integration/activities.test.ts` using design scenarios I25.1, E40.5.  
     **Requirements** — REQ-25.1, REQ-40.5. Design sections 3–9 and 11.
 
-  - [ ] 7.3 Implement follow-up scheduling
+  - [x] 7.3 Implement follow-up scheduling
 
     **Code** — `src/modules/followups`, `src/jobs`. Store due times, suggest timing from interactions and deadlines, and suppress reminders for do-not-contact contacts.  
     **Verify** — `tests/integration/followups.test.ts` using design scenarios I25.2, I25.3, I25.4, E40.4.  
     **Requirements** — REQ-25.2, REQ-25.3, REQ-25.4, REQ-40.4. Design sections 3–9 and 11.
 
-  - [ ] 7.4 Connect pipeline and reminders
+  - [x] 7.4 Connect pipeline and reminders
 
     **Code** — `src/components/pipeline`, `src/app/(workspace)/pipeline`. Wire stage changes, notes, due reminders and outcome recording; distinguish prepared, sent and delivered states.  
     **Verify** — `tests/e2e/pipeline.spec.ts` using design scenarios I24.1, I24.2, I24.3, I24.4, I24.5, I25.1, I25.2, I25.3, I25.4, I25.5, E40.4, E40.5.  
