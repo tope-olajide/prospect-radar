@@ -11,6 +11,8 @@ describe("tracks", () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-tracks-"));
     sqlite = openDatabase(path.join(dir, "t.sqlite")).sqlite;
+    sqlite.prepare("INSERT OR IGNORE INTO workspaces (id,name,created_at) VALUES (?,?,?)").run("p","P",new Date().toISOString());
+    sqlite.prepare("INSERT OR IGNORE INTO profiles (id, workspace_id, timezone, updated_at) VALUES (?,?,?,?)").run("p","p","UTC",new Date().toISOString());
   });
   afterEach(() => { closeDatabase(sqlite); fs.rmSync(dir,{recursive:true,force:true}); });
 

@@ -12,6 +12,7 @@ describe("evidence index", () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-ev-"));
     sqlite = openDatabase(path.join(dir, "t.sqlite")).sqlite;
+    sqlite.prepare("INSERT OR IGNORE INTO workspaces (id,name,created_at) VALUES (?,?,?)").run("w","W",new Date().toISOString());
   });
   afterEach(() => { closeDatabase(sqlite); fs.rmSync(dir,{recursive:true,force:true}); });
 

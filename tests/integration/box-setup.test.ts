@@ -12,6 +12,7 @@ describe("box setup", () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-boxsetup-"));
     sqlite = openDatabase(path.join(dir, "t.sqlite")).sqlite;
+    sqlite.prepare("INSERT OR IGNORE INTO workspaces (id,name,created_at) VALUES (?,?,?)").run("w1","W",new Date().toISOString());
   });
   afterEach(() => { closeDatabase(sqlite); fs.rmSync(dir,{recursive:true,force:true}); });
 

@@ -11,6 +11,7 @@ describe("box folders", () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-boxf-"));
     sqlite = openDatabase(path.join(dir, "t.sqlite")).sqlite;
+    sqlite.prepare("INSERT OR IGNORE INTO workspaces (id,name,created_at) VALUES (?,?,?)").run("w1","W",new Date().toISOString());
     persistConsent(sqlite, { workspaceId:"w1", rootFolderId:"root", allowedFolderIds:["f1","f2"], selectedFileIds:[], autoSaveEnabled:false });
   });
   afterEach(() => { closeDatabase(sqlite); fs.rmSync(dir,{recursive:true,force:true}); });

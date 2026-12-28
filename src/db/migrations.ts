@@ -375,7 +375,7 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
       // sessions
       sqlite.exec(`CREATE TABLE IF NOT EXISTS sessions_new (
         id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        workspace_id TEXT NOT NULL,
         token_hash TEXT NOT NULL UNIQUE,
         expires_at TEXT NOT NULL,
         revoked_at TEXT,
@@ -388,7 +388,7 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
       // evidence_files
       sqlite.exec(`CREATE TABLE IF NOT EXISTS evidence_files_new (
         id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        workspace_id TEXT NOT NULL,
         box_file_id TEXT NOT NULL,
         box_version TEXT NOT NULL,
         folder_id TEXT NOT NULL,
@@ -408,7 +408,7 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
       // evidence_items
       sqlite.exec(`CREATE TABLE IF NOT EXISTS evidence_items_new (
         id TEXT PRIMARY KEY,
-        evidence_file_id TEXT NOT NULL REFERENCES evidence_files(id),
+        evidence_file_id TEXT NOT NULL,
         type TEXT NOT NULL,
         text TEXT NOT NULL,
         source_location_json TEXT NOT NULL,
@@ -423,7 +423,7 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
       // opportunities
       sqlite.exec(`CREATE TABLE IF NOT EXISTS opportunities_new (
         id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        workspace_id TEXT NOT NULL,
         title TEXT NOT NULL,
         url TEXT NOT NULL,
         source TEXT NOT NULL,

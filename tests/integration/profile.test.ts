@@ -11,7 +11,10 @@ describe("profile facts", () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-prof-"));
     sqlite = openDatabase(path.join(dir, "t.sqlite")).sqlite;
-    sqlite.prepare("INSERT INTO workspaces (id,name,created_at) VALUES (?,?,?)").run("w1","W",new Date().toISOString());
+    for (const pid of ["p1","p2","p3"]) {
+      sqlite.prepare("INSERT OR IGNORE INTO workspaces (id,name,created_at) VALUES (?,?,?)").run(pid, "W", new Date().toISOString());
+      sqlite.prepare("INSERT OR IGNORE INTO profiles (id, workspace_id, timezone, updated_at) VALUES (?,?,?,?)").run(pid, pid, "UTC", new Date().toISOString());
+    }
   });
   afterEach(() => { closeDatabase(sqlite); fs.rmSync(dir,{recursive:true,force:true}); });
 
