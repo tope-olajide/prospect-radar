@@ -284,6 +284,11 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
   {
     version: 3,
     up: (sqlite) => {
+      // Ensure a profile row exists for every workspace (needed for FK integrity).
+      const wsRows = sqlite.prepare("SELECT id FROM workspaces").all() as { id: string }[];
+      for (const { id } of wsRows) {
+        sqlite.prepare(`INSERT OR IGNORE INTO profiles (id, workspace_id, timezone, updated_at) VALUES (?, ?, ?, ?)`).run(id, id, "UTC", new Date().toISOString());
+      }
       // Rebuild tables with real foreign-key constraints (SQLite requires table recreation).
       const rebuild = (oldName: string, createSql: string, copySql: string) => {
         const tmp = oldName + "_new";

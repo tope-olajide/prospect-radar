@@ -14,6 +14,7 @@ export function openDatabase(filePath: string): { sqlite: Database.Database; db:
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");
   applyMigrations(sqlite, filePath);
+  try { sqlite.exec("INSERT OR IGNORE INTO profiles (id, workspace_id, timezone, updated_at) SELECT id, id, 'UTC', datetime('now') FROM workspaces;"); } catch {};
   const db = drizzle(sqlite, { schema });
   return { sqlite, db };
 }
