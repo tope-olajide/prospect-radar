@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDatabase } from "@/lib/db";
 import { revokeSession } from "@/modules/auth";
-import { sessionCookieOptions, validateMutationCsrf, getCookieValue } from "@/lib/session";
+import { sessionCookieOptions, validateMutationCsrf, getCookieValue, validateSameOrigin } from "@/lib/session";
 import crypto from "node:crypto";
 
 export async function POST(request: Request) {
+  const origin = request.headers.get("origin");
+  if (origin && !validateSameOrigin(request)) {
+    return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+  }
   const headerOk = validateMutationCsrf(request);
   let bodyOk = false;
   let csrfFromForm: string | null = null;

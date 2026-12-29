@@ -3,12 +3,17 @@ import { getDatabase } from "@/lib/db";
 import { authenticateOwner } from "@/modules/auth";
 import { sessionCookieOptions, getCookieValue, getClientIp } from "@/lib/session";
 import { validateCsrfToken, loginSchema, isThrottled } from "@/modules/auth";
+import { validateSameOrigin } from "@/lib/session";
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid input" }, { status: 422 });
+  }
+  const origin = request.headers.get("origin");
+  if (origin && !validateSameOrigin(request)) {
+    return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   }
   const expectedCsrf = getCookieValue(request, "pr_csrf");
   if (!expectedCsrf || !validateCsrfToken(parsed.data.csrfToken, expectedCsrf)) {
