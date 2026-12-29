@@ -13,6 +13,12 @@ export const DEV_SEED_DEFAULTS = {
   password: "secret",
 } as const;
 
+export const DATABASE_FILE_NAME = "prospect-radar.sqlite";
+
+export function databaseFilePath(durableDataDir: string): string {
+  return `${durableDataDir}/${DATABASE_FILE_NAME}`;
+}
+
 export function isDurablePath(path: string): boolean {
   if (typeof path !== "string" || !path.startsWith("/data/")) {
     return false;

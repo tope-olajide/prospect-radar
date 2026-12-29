@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isDurablePath } from "@/lib/config";
 import { DEFAULT_WORKER_COMMAND, getWorkerEntryPoint } from "@/jobs/worker";
 
-export const DEFAULT_WEB_COMMAND = "node dist/server.js";
+export const DEFAULT_WEB_COMMAND = "next start";
 
 export const flyRuntimeSchema = z
   .object({
@@ -22,6 +22,10 @@ export const flyRuntimeSchema = z
   .refine((value) => !value.publicService || value.publicServiceAuthRequired, {
     message: "Public Fly service requires application authentication",
     path: ["publicServiceAuthRequired"],
+  })
+  .refine((value) => value.workerPrivate, {
+    message: "Worker must be private",
+    path: ["workerPrivate"],
   });
 
 export type FlyRuntimeConfig = z.infer<typeof flyRuntimeSchema>;

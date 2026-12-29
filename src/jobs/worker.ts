@@ -1,6 +1,9 @@
+import { pathToFileURL } from "node:url";
 import type { FlyRuntimeConfig } from "@/integrations/fly/runtime";
+import { runtimeConfig, databaseFilePath } from "@/lib/config";
+import { openDatabase, closeDatabase } from "@/db/client";
 
-export const DEFAULT_WORKER_COMMAND = "node dist/jobs/worker.js";
+export const DEFAULT_WORKER_COMMAND = "tsx src/jobs/worker.ts";
 
 export interface WorkerEntryPoint {
   name: "worker";
@@ -74,4 +77,62 @@ export function claimExpiredLeases(jobs: JobRecord[], now: number): string[] {
     }
   }
   return expired;
+}
+
+export interface WorkerStartOptions {
+  dbPath?: string;
+  config?: FlyRuntimeConfig;
+}
+
+export interface WorkerHandle {
+  store: JobStore;
+  close(): Promise<void>;
+}
+
+export function resolveWorkerDbPath(options: WorkerStartOptions = {}): string {
+  if (options.dbPath) return options.dbPath;
+  if (options.config) return databaseFilePath(options.config.durableDataDir);
+  return databaseFilePath(runtimeConfig.PROSPECT_RADAR_DATA_DIR);
+}
+
+export async function startWorker(options: WorkerStartOptions = {}): Promise<WorkerHandle> {
+  const dbPath = resolveWorkerDbPath(options);
+  const { sqlite } = openDatabase(dbPath);
+  const store = new JobStore(new Map());
+  let running = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const poll = () => {
+    if (!running) return;
+    const job = store.claim();
+    if (job) {
+      store.complete(job.id);
+    }
+    timer = setTimeout(poll, 100);
+  };
+  poll();
+  const handle: WorkerHandle = {
+    store,
+    async close() {
+      running = false;
+      if (timer) clearTimeout(timer);
+      closeDatabase(sqlite);
+    },
+  };
+  return handle;
+}
+
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  return Boolean(entry) && import.meta.url === pathToFileURL(entry).href;
+}
+
+if (isDirectRun()) {
+  void (async () => {
+    const handle = await startWorker();
+    const shutdown = () => {
+      void handle.close();
+    };
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
+  })();
 }
