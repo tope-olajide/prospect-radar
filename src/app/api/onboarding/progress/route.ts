@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDatabase } from "@/lib/db";
 import { resolveWorkspace } from "@/lib/authorization";
+import { validateMutationCsrf } from "@/lib/session";
 
 export async function GET(request: Request) {
   const resolved = resolveWorkspace(request);
@@ -15,10 +16,14 @@ export async function POST(request: Request) {
   const resolved = resolveWorkspace(request);
   if (!resolved) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { sqlite, workspaceId } = resolved;
+  if (!validateMutationCsrf(request)) {
+    return NextResponse.json({ error: "Invalid CSRF" }, { status: 403 });
+  }
   const body = await request.json().catch(() => ({}));
-  const step = typeof body.step === "string" ? body.step : "profile";
-  const data = body.data ?? {};
-  const completed = body.completed === true ? 1 : 0;
+  const allowedSteps = ["profile", "tracks", "complete"];
+  const step = allowedSteps.includes(body.step) ? body.step : "profile";
+  const data = body.data && typeof body.data === "object" ? body.data : {};
+  const completed = body.completed === true && step === "complete" ? 1 : 0;
   const now = new Date().toISOString();
   sqlite.prepare(
     `INSERT INTO onboarding_progress (workspace_id, step, data_json, completed, updated_at)

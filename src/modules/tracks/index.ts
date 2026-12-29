@@ -4,7 +4,7 @@ export interface TrackInput {
   profileId: string;
   type: "career" | "client" | "project" | "growth";
   active: boolean;
-  preferences: Record<string, unknown>;
+  preferences?: Record<string, unknown>;
   scoringWeights?: Record<string, number>;
   searchStrategy?: Record<string, unknown>;
   activationConfirmed: boolean;
@@ -16,6 +16,10 @@ export function upsertTrack(sqlite: Database.Database, input: TrackInput): strin
   }
   const id = `${input.profileId}:${input.type}`;
   const now = new Date().toISOString();
+  const existing = sqlite.prepare("SELECT preferences_json, scoring_weights_json, search_strategy_json FROM tracks WHERE id = ?").get(id) as { preferences_json: string; scoring_weights_json: string; search_strategy_json: string } | undefined;
+  const preferences = input.preferences ?? (existing ? JSON.parse(existing.preferences_json) : {});
+  const scoringWeights = input.scoringWeights ?? (existing ? JSON.parse(existing.scoring_weights_json) : {});
+  const searchStrategy = input.searchStrategy ?? (existing ? JSON.parse(existing.search_strategy_json) : {});
   sqlite
     .prepare(
       `INSERT INTO tracks (id, profile_id, type, active, preferences_json, scoring_weights_json, search_strategy_json, updated_at)
@@ -28,9 +32,9 @@ export function upsertTrack(sqlite: Database.Database, input: TrackInput): strin
       input.profileId,
       input.type,
       input.active ? "1" : "0",
-      JSON.stringify(input.preferences),
-      JSON.stringify(input.scoringWeights ?? {}),
-      JSON.stringify(input.searchStrategy ?? {}),
+      JSON.stringify(preferences),
+      JSON.stringify(scoringWeights),
+      JSON.stringify(searchStrategy),
       now,
     );
   return id;

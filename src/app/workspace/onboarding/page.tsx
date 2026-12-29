@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Step = "profile" | "tracks" | "complete";
 
@@ -8,7 +8,11 @@ export default function OnboardingPage() {
   const [summary, setSummary] = useState("");
   const [trackType, setTrackType] = useState("career");
   const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [step]);
 
   useEffect(() => {
     (async () => {
@@ -77,8 +81,8 @@ export default function OnboardingPage() {
   if (loading) return <main><p>Loading…</p></main>;
 
   return (
-    <main className={step === "profile" ? "step-enter" : ""}>
-      <h1>Onboarding</h1>
+    <main className="step-enter">
+      <h1 tabIndex={-1} ref={headingRef}>Onboarding</h1>
       {step === "profile" && (
         <form onSubmit={handleProfileSubmit}>
           <label>
@@ -94,14 +98,14 @@ export default function OnboardingPage() {
             </select>
           </label>
           <button type="submit">Save</button>
-          {status && <p>{status}</p>}
+          {status && <p role="status" aria-live="polite">{status}</p>}
         </form>
       )}
       {step === "tracks" && (
         <div>
           <p>Confirm track: {trackType}</p>
           <button onClick={handleTrackSave}>Activate track</button>
-          {status && <p>{status}</p>}
+          {status && <p role="status" aria-live="polite">{status}</p>}
         </div>
       )}
       {step === "complete" && <p>Onboarding complete.</p>}

@@ -7,6 +7,13 @@
   --border: #2a3142;
   --accent: #6ea8fe;
   --accent-foreground: #0b0d10;
+  --violet: #a78bfa;
+  --cyan: #22d3ee;
+  --amber: #fbbf24;
+  --rose: #fb7185;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #fb7185;
   --radius: 10px;
   --font-sans: "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -141,6 +148,11 @@ button, input, select, textarea {
 @media (max-width: 768px) {
   .shell-rail { display: none; }
   .mobile-drawer { display: block; }
+  .mobile-toggle { display: inline-flex; }
+}
+@media (min-width: 769px) {
+  .mobile-toggle { display: none; }
+  .mobile-drawer { display: none; }
 }
 
 .step-enter {

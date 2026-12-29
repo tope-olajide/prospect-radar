@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDatabase } from "@/lib/db";
 import { resolveWorkspace } from "@/lib/authorization";
+import { validateMutationCsrf } from "@/lib/session";
 import { upsertTrack } from "@/modules/tracks";
 import { z } from "zod";
 
-const trackTypes = ["career", "client", "project", "growth"] as const;
+const trackTypes = ["career", "client", "project"] as const;
 
 const trackSchema = z.object({
   active: z.boolean(),
@@ -16,6 +17,9 @@ const trackSchema = z.object({
 export async function PUT(request: Request, { params }: { params: Promise<{ type: string }> }) {
   const resolved = resolveWorkspace(request);
   if (!resolved) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!validateMutationCsrf(request)) {
+    return NextResponse.json({ error: "Invalid CSRF" }, { status: 403 });
+  }
   const { sqlite, workspaceId } = resolved;
   const { type } = await params;
   if (!trackTypes.includes(type as (typeof trackTypes)[number])) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDatabase } from "@/lib/db";
 import { resolveWorkspace } from "@/lib/authorization";
+import { validateMutationCsrf } from "@/lib/session";
 import { confirmFact, rejectFact } from "@/modules/profile";
 import { z } from "zod";
 
@@ -13,6 +14,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const resolved = resolveWorkspace(request);
   if (!resolved) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { sqlite, workspaceId } = resolved;
+  if (!validateMutationCsrf(request)) {
+    return NextResponse.json({ error: "Invalid CSRF" }, { status: 403 });
+  }
   const { id } = await params;
   // verify ownership
   const row = sqlite.prepare("SELECT profile_id FROM profile_facts WHERE id = ?").get(id) as { profile_id: string } | undefined;

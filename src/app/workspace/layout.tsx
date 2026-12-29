@@ -12,5 +12,5 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   if (!session) {
     redirect("/login");
   }
-  return <Shell title="Workspace">{children}</Shell>;
+  return <Shell>{children}</Shell>;
 }
