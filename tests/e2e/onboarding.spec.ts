@@ -11,6 +11,9 @@ test("onboarding saves profile and track", async ({ page }) => {
   await page.request.post("/api/onboarding/progress", { data: { step: "profile", data: {}, completed: false }, headers: { "X-CSRF-Token": csrfToken, "Origin": "http://localhost:3000" } });
   await page.goto("/workspace/onboarding");
   await page.getByLabel("Summary").fill("Engineer");
+  await page.getByLabel("I consent to model processing").check();
+  await page.getByRole("button", { name: "Propose facts" }).click();
+  await page.getByRole("button", { name: "Confirm" }).first().click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved")).toBeVisible();
 });

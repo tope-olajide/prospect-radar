@@ -30,6 +30,12 @@ export async function POST(request: Request) {
   }
   const data = body.data && typeof body.data === "object" ? body.data : {};
   if (step === "complete") {
+    const confirmedCount = sqlite.prepare("SELECT COUNT(*) as n FROM profile_facts WHERE profile_id = ? AND status = 'confirmed'").get(workspaceId) as { n: number };
+    if (confirmedCount.n === 0) {
+      return NextResponse.json({ error: "Profile review required" }, { status: 409 });
+    }
+  }
+  if (step === "complete") {
     const existing = sqlite.prepare("SELECT step FROM onboarding_progress WHERE workspace_id = ?").get(workspaceId) as { step: string } | undefined;
     if (!existing || (existing.step !== "tracks" && existing.step !== "complete")) {
       return NextResponse.json({ error: "Invalid transition" }, { status: 409 });
