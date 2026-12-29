@@ -464,6 +464,23 @@ describe("gateway", () => {
       expect(gateway.validateOperation(route, "list")).toBe(false);
     });
 
+    it("rejects routes without a connection state", () => {
+      const route: gateway.ConnectorRoute = {
+        name: "box",
+        baseUrl: "https://box-gw.example/v1/gateway/box/conn-box-1",
+        allowedOperations: gateway.OPERATION_MAP.box,
+      };
+      expect(gateway.validateOperation(route, "list")).toBe(false);
+    });
+
+    it("accepts a connected discovery result for an allowed operation", () => {
+      const connected = gateway.parseConnectorDiscovery(
+        "box",
+        fixtureJson(boxConnectedFixture),
+      );
+      expect(gateway.validateOperation(connected, "list")).toBe(true);
+    });
+
     it("rejects non-connected connectors even when the operation is listed", () => {
       const setupRoute: gateway.DiscoveredConnector = {
         name: "box",
@@ -507,6 +524,23 @@ describe("gateway", () => {
       );
       const health = gateway.toConnectorHealth(none);
       expect(health.state).toBe("setup");
+    });
+
+    it("bounds discovery concurrency", async () => {
+      let active = 0;
+      let maxActive = 0;
+      const runner = () =>
+        new Promise<string>((resolve) => {
+          active++;
+          maxActive = Math.max(maxActive, active);
+          setTimeout(() => {
+            active--;
+            resolve(fixtureJson(noneFixture));
+          }, 10);
+        });
+      const health = await gateway.getConnectorHealth({ runner });
+      expect(maxActive).toBeLessThanOrEqual(gateway.DISCOVERY_CONCURRENCY);
+      expect(health).toHaveLength(Object.keys(gateway.OPERATION_MAP).length);
     });
 
     it("getConnectorHealth discovers every known provider through the transport", async () => {

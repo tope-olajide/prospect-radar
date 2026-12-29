@@ -463,11 +463,11 @@ export function validateOperation(
   route: DiscoveredConnector | ConnectorRoute,
   operation: string,
 ): boolean {
+  // Operation authorization requires a connected discovery result.
+  if (!("state" in route) || route.state !== "connected") return false;
   // Unknown providers are rejected, even when the caller supplies an
   // operation list.
   if (!isKnownProvider(route.name)) return false;
-  // Only connected connectors authorize operations.
-  if ("state" in route && route.state !== "connected") return false;
   if (!isOperationAllowed(route, operation)) return false;
   const fixed = OPERATION_MAP[normalizeProviderName(route.name)] ?? [];
   return fixed.includes(operation);
@@ -514,6 +514,10 @@ export function toConnectorHealth(
   return { name: discovered.name, state, reason: discovered.reason };
 }
 
+// Bound discovery concurrency so unavailable providers cannot make the
+// health endpoint excessively slow.
+export const DISCOVERY_CONCURRENCY = 4;
+
 // Discover every known provider through the server-side transport and map
 // the results into connector health entries.
 export async function getConnectorHealth(
@@ -521,8 +525,12 @@ export async function getConnectorHealth(
 ): Promise<ConnectorHealth[]> {
   const names = Object.keys(OPERATION_MAP);
   const discovered: DiscoveredConnector[] = [];
-  for (const name of names) {
-    discovered.push(await discoverConnector(name, options));
+  for (let i = 0; i < names.length; i += DISCOVERY_CONCURRENCY) {
+    const batch = names.slice(i, i + DISCOVERY_CONCURRENCY);
+    const results = await Promise.all(
+      batch.map((name) => discoverConnector(name, options)),
+    );
+    discovered.push(...results);
   }
   return discovered.map((d) => toConnectorHealth(d));
 }
