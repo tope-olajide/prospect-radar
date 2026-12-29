@@ -7,6 +7,12 @@ export default function OnboardingPage() {
   const [step, setStep] = useState<Step>("profile");
   const [summary, setSummary] = useState("");
   const [trackType, setTrackType] = useState("career");
+  const [trackPrefs, setTrackPrefs] = useState<Record<string, { location: string; workMode: string; compensation: string; availability: string }>>({
+    career: { location: "", workMode: "remote", compensation: "", availability: "" },
+    client: { location: "", workMode: "remote", compensation: "", availability: "" },
+    project: { location: "", workMode: "remote", compensation: "", availability: "" },
+  });
+  const [trackActive, setTrackActive] = useState<Record<string, boolean>>({ career: false, client: false, project: false });
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [consent, setConsent] = useState(false);
@@ -15,8 +21,8 @@ export default function OnboardingPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    headingRef.current?.focus();
-  }, [step]);
+    if (!loading) headingRef.current?.focus();
+  }, [step, loading]);
 
   useEffect(() => {
     (async () => {
@@ -29,6 +35,18 @@ export default function OnboardingPage() {
           if (data.data?.trackType) setTrackType(data.data.trackType);
         }
       } catch {}
+      for (const t of ["career", "client", "project"]) {
+        try {
+          const tr = await fetch(`/api/tracks/${t}`);
+          if (tr.ok) {
+            const d = await tr.json();
+            if (d.found) {
+              setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], ...(d.preferences || {}) } }));
+              setTrackActive((a) => ({ ...a, [t]: d.active }));
+            }
+          }
+        } catch {}
+      }
       setLoading(false);
     })();
   }, []);
@@ -37,14 +55,24 @@ export default function OnboardingPage() {
     let csrfToken = "";
     try {
       const csrfRes = await fetch("/api/auth/csrf");
-      if (csrfRes.ok) csrfToken = (await csrfRes.json()).csrfToken;
-    } catch {}
-    const res = await fetch("/api/onboarding/progress", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-      body: JSON.stringify({ step: next, data: { summary, trackType }, completed }),
-    });
-    return res.ok;
+      if (csrfRes.ok) {
+        const j = await csrfRes.json();
+        csrfToken = j.csrfToken;
+      }
+    } catch (e) {
+      console.error("csrf fetch failed", e);
+    }
+    try {
+      const res = await fetch("/api/onboarding/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken, "Origin": window.location.origin },
+        body: JSON.stringify({ step: next, data: { summary, trackType }, completed }),
+      });
+      return res.ok;
+    } catch (e) {
+      console.error("saveProgress threw", e);
+      return false;
+    }
   }
 
   async function handleProfileSubmit(e: React.FormEvent) {
@@ -103,6 +131,7 @@ export default function OnboardingPage() {
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
       body: JSON.stringify({ decision }),
     });
+    if (!res.ok) console.error("decision failed", res.status, await res.text());
     if (res.ok) {
       const factsRes = await fetch("/api/profile");
       if (factsRes.ok) {
@@ -112,6 +141,46 @@ export default function OnboardingPage() {
       setStatus("Saved");
     } else {
       setStatus("Error");
+    }
+  }
+
+  async function saveTrackPrefs(t: string) {
+    let csrfToken = "";
+    try {
+      const csrfRes = await fetch("/api/auth/csrf");
+      if (csrfRes.ok) csrfToken = (await csrfRes.json()).csrfToken;
+    } catch {}
+    const prefs = trackPrefs[t];
+    const res = await fetch(`/api/tracks/${t}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ active: trackActive[t], preferences: prefs, activationConfirmed: trackActive[t] }),
+    });
+    if (res.ok) setStatus("Saved");
+    else setStatus("Error");
+  }
+
+  async function toggleTrack(t: string, active: boolean) {
+    setTrackActive((a) => ({ ...a, [t]: active }));
+    if (active) {
+      let csrfToken = "";
+      try {
+        const csrfRes = await fetch("/api/auth/csrf");
+        if (csrfRes.ok) csrfToken = (await csrfRes.json()).csrfToken;
+      } catch {}
+      const res = await fetch(`/api/tracks/${t}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ active: true, preferences: trackPrefs[t], activationConfirmed: true }),
+      });
+      if (res.ok) {
+        setStatus("Saved");
+        const saved2 = await saveProgress("complete", true);
+        setStatus(saved2 ? "Saved-complete" : "Error saving progress");
+        if (saved2) setStep("complete");
+      } else {
+        setStatus("Error");
+      }
     }
   }
 
@@ -140,7 +209,7 @@ export default function OnboardingPage() {
 
   return (
     <main className="step-enter">
-      <h1 tabIndex={-1} ref={headingRef}>Onboarding</h1>
+      <h1 tabIndex={-1} ref={headingRef}>Onboarding � {step}</h1>
       {step === "profile" && (
         <form onSubmit={handleProfileSubmit}>
           <label>
@@ -184,22 +253,30 @@ export default function OnboardingPage() {
       )}
       {step === "tracks" && (
         <div>
-          <p>Confirm track: {trackType}</p>
-          <div role="radiogroup" aria-label="Track selection">
-            {["career", "client", "project"].map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={trackType === t}
-                className={trackType === t ? "track-selected" : ""}
-                onClick={() => setTrackType(t)}
-              >
-                {trackType === t ? "✓ " : ""}{t} {trackType === t ? "(selected)" : ""}
-              </button>
-            ))}
-          </div>
-          <button onClick={handleTrackSave}>Activate track</button>
+          <p>Configure your tracks. Activate one to complete onboarding.</p>
+          {["career", "client", "project"].map((t) => (
+            <div key={t} className="panel" style={{ marginBottom: 12, padding: 12, border: "1px solid #ccc", borderRadius: 8 }}>
+              <h3>{t} track {trackActive[t] ? "(active)" : ""}</h3>
+              <label>Location<input value={trackPrefs[t].location} onChange={(e) => setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], location: e.target.value } }))} /></label>
+              <label>Work mode
+                <select value={trackPrefs[t].workMode} onChange={(e) => setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], workMode: e.target.value } }))}>
+                  <option value="remote">remote</option>
+                  <option value="hybrid">hybrid</option>
+                  <option value="onsite">onsite</option>
+                </select>
+              </label>
+              <label>Compensation<input value={trackPrefs[t].compensation} onChange={(e) => setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], compensation: e.target.value } }))} /></label>
+              <label>Availability<input value={trackPrefs[t].availability} onChange={(e) => setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], availability: e.target.value } }))} /></label>
+              <div style={{ marginTop: 8 }}>
+                <button type="button" onClick={() => saveTrackPrefs(t)}>Save settings</button>
+                {trackActive[t] ? (
+                  <button type="button" onClick={() => toggleTrack(t, false)}>Pause</button>
+                ) : (
+                  <button type="button" onClick={() => toggleTrack(t, true)}>Activate</button>
+                )}
+              </div>
+            </div>
+          ))}
           {status && <p role="status" aria-live="polite">{status}</p>}
         </div>
       )}

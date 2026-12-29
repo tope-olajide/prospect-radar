@@ -14,6 +14,13 @@ test("onboarding saves profile and track", async ({ page }) => {
   await page.getByLabel("I consent to model processing").check();
   await page.getByRole("button", { name: "Propose facts" }).click();
   await page.getByRole("button", { name: "Confirm" }).first().click();
+  await expect(page.getByText("Saved")).toBeVisible();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved")).toBeVisible();
+  // activate a track to complete
+  await page.getByRole("button", { name: "Activate" }).first().click();
+  await expect(page.getByText("Onboarding complete.")).toBeVisible();
+  // refresh restoration
+  await page.reload();
+  await expect(page.getByText("Onboarding complete.")).toBeVisible();
 });

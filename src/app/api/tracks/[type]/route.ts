@@ -7,12 +7,39 @@ import { z } from "zod";
 
 const trackTypes = ["career", "client", "project"] as const;
 
+const trackPreferencesSchema = z.object({
+  location: z.string().optional(),
+  workMode: z.enum(["remote", "hybrid", "onsite"]).optional(),
+  compensation: z.string().optional(),
+  availability: z.string().optional(),
+  industries: z.array(z.string()).optional(),
+  exclusions: z.array(z.string()).optional(),
+}).strict();
+
 const trackSchema = z.object({
   active: z.boolean(),
-  preferences: z.record(z.string(), z.unknown()).optional(),
+  preferences: trackPreferencesSchema.optional(),
   scoringWeights: z.record(z.string(), z.number().nonnegative()).optional(),
   activationConfirmed: z.boolean().default(false),
 });
+
+export async function GET(request: Request, { params }: { params: Promise<{ type: string }> }) {
+  const resolved = resolveWorkspace(request);
+  if (!resolved) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { sqlite, workspaceId } = resolved;
+  const { type } = await params;
+  const id = `${workspaceId}:${type}`;
+  const row = sqlite.prepare("SELECT * FROM tracks WHERE id = ?").get(id) as
+    | { id: string; active: string; preferences_json: string; scoring_weights_json: string; search_strategy_json: string }
+    | undefined;
+  if (!row) return NextResponse.json({ found: false });
+  return NextResponse.json({
+    found: true,
+    active: row.active === "1",
+    preferences: JSON.parse(row.preferences_json || "{}"),
+    scoringWeights: JSON.parse(row.scoring_weights_json || "{}"),
+  });
+}
 
 export async function PUT(request: Request, { params }: { params: Promise<{ type: string }> }) {
   const resolved = resolveWorkspace(request);
