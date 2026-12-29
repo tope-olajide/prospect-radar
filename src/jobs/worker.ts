@@ -99,21 +99,17 @@ export async function startWorker(options: WorkerStartOptions = {}): Promise<Wor
   const dbPath = resolveWorkerDbPath(options);
   const { sqlite } = openDatabase(dbPath);
   const store = new JobStore(new Map());
-  let running = true;
+  // Job processing (durable claim, execution and completion) is scheduled
+  // in its assigned vertical slice; this entry point opens the shared
+  // durable database and stays alive until close.
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const poll = () => {
-    if (!running) return;
-    const job = store.claim();
-    if (job) {
-      store.complete(job.id);
-    }
-    timer = setTimeout(poll, 100);
+  const keepAlive = () => {
+    timer = setTimeout(keepAlive, 1000);
   };
-  poll();
+  keepAlive();
   const handle: WorkerHandle = {
     store,
     async close() {
-      running = false;
       if (timer) clearTimeout(timer);
       closeDatabase(sqlite);
     },

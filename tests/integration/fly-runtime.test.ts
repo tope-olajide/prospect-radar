@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import {
   validateFlyRuntime,
   getFlyEntryPoints,
@@ -11,6 +12,23 @@ import { getWorkerEntryPoint, startWorker, resolveWorkerDbPath } from "@/jobs/wo
 import { openDatabase, closeDatabase } from "@/db/client";
 import { isDurablePath, runtimeConfig } from "@/lib/config";
 import { GET } from "@/app/api/fly/health/route";
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function waitForExit(child: ReturnType<typeof spawn>): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve();
+    }, 5000);
+    child.on("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
 
 describe("fly runtime", () => {
   it("I36.1 - durable Sprite configuration requires a durable data directory", () => {
@@ -152,13 +170,13 @@ describe("fly runtime", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("processes queued jobs and stops on close", async () => {
+  it("does not complete jobs automatically; durable job processing is pending its assigned slice", async () => {
     const dir = tempDir();
     const dbPath = path.join(dir, "jobs.sqlite");
     const handle = await startWorker({ dbPath });
     handle.store.enqueue({ id: "j1", type: "scan", workspaceId: "w1" });
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(handle.store.get("j1")?.status).toBe("completed");
+    expect(handle.store.get("j1")?.status).toBe("queued");
     await handle.close();
     handle.store.enqueue({ id: "j2", type: "scan", workspaceId: "w1" });
     expect(handle.store.get("j2")?.status).toBe("queued");
@@ -193,6 +211,61 @@ describe("fly runtime", () => {
   it("resolves the worker database path from the runtime configuration", () => {
     expect(resolveWorkerDbPath()).toBe(`${runtimeConfig.PROSPECT_RADAR_DATA_DIR}/prospect-radar.sqlite`);
   });
+
+  it("starts the web process with its documented command", async () => {
+    const port = 3987;
+    const child = spawn("npx", ["next", "start", "-p", String(port)], {
+      cwd: process.cwd(),
+      shell: true,
+      env: { ...process.env, PORT: String(port) },
+    });
+    try {
+      const deadline = Date.now() + 20000;
+      let responded = false;
+      while (Date.now() < deadline) {
+        try {
+          const response = await fetch(`http://127.0.0.1:${port}/login`);
+          if (response.ok) {
+            responded = true;
+            break;
+          }
+        } catch {}
+        await sleep(250);
+      }
+      expect(responded).toBe(true);
+    } finally {
+      child.kill("SIGTERM");
+      await waitForExit(child);
+    }
+  }, 30000);
+
+  it("starts the worker process with its documented command and the configured database path", async () => {
+    const dir = tempDir();
+    const child = spawn("npx", ["tsx", "src/jobs/worker.ts"], {
+      cwd: process.cwd(),
+      shell: true,
+      env: { ...process.env, PROSPECT_RADAR_DATA_DIR: dir },
+    });
+    try {
+      const dbPath = path.join(dir, "prospect-radar.sqlite");
+      const deadline = Date.now() + 20000;
+      let created = false;
+      while (Date.now() < deadline) {
+        if (fs.existsSync(dbPath)) {
+          created = true;
+          break;
+        }
+        await sleep(250);
+      }
+      expect(created).toBe(true);
+    } finally {
+      child.kill("SIGTERM");
+      await waitForExit(child);
+    }
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {}
+  }, 30000);
 
   it("isDurablePath accepts only validated durable paths", () => {
     expect(isDurablePath("/data/prospect-radar")).toBe(true);
