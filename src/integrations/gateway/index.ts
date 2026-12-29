@@ -1,3 +1,5 @@
+import { classifyConnector, type ConnectorHealth } from "@/integrations/connector-health";
+
 // Server-side gateway discovery for Fly Sprites connectors.
 //
 // `sprite-env connectors find <name> --json` prints a JSON document with a
@@ -461,8 +463,66 @@ export function validateOperation(
   route: DiscoveredConnector | ConnectorRoute,
   operation: string,
 ): boolean {
+  // Unknown providers are rejected, even when the caller supplies an
+  // operation list.
+  if (!isKnownProvider(route.name)) return false;
+  // Only connected connectors authorize operations.
+  if ("state" in route && route.state !== "connected") return false;
   if (!isOperationAllowed(route, operation)) return false;
   const fixed = OPERATION_MAP[normalizeProviderName(route.name)] ?? [];
-  if (fixed.length && !fixed.includes(operation)) return false;
-  return true;
+  return fixed.includes(operation);
+}
+
+// Connect a discovery result to the server-side connector health service.
+export function toConnectorHealth(
+  discovered: DiscoveredConnector,
+): ConnectorHealth {
+  let state: ConnectorState;
+  if (discovered.state === "connected") {
+    state = classifyConnector({
+      hasCredentials: true,
+      reachable: true,
+      allowedOperations: discovered.allowedOperations,
+    });
+  } else if (discovered.state === "restricted") {
+    state = classifyConnector({
+      hasCredentials: true,
+      reachable: true,
+      allowedOperations: [],
+      requestedOperation: "list",
+    });
+  } else if (discovered.state === "unavailable") {
+    state = classifyConnector({
+      hasCredentials: true,
+      reachable: false,
+      allowedOperations: [],
+    });
+  } else if (discovered.state === "reauthorization") {
+    state = classifyConnector({
+      hasCredentials: true,
+      reachable: true,
+      allowedOperations: [],
+      tokenExpired: true,
+    });
+  } else {
+    state = classifyConnector({
+      hasCredentials: false,
+      reachable: false,
+      allowedOperations: [],
+    });
+  }
+  return { name: discovered.name, state, reason: discovered.reason };
+}
+
+// Discover every known provider through the server-side transport and map
+// the results into connector health entries.
+export async function getConnectorHealth(
+  options?: DiscoverConnectorOptions,
+): Promise<ConnectorHealth[]> {
+  const names = Object.keys(OPERATION_MAP);
+  const discovered: DiscoveredConnector[] = [];
+  for (const name of names) {
+    discovered.push(await discoverConnector(name, options));
+  }
+  return discovered.map((d) => toConnectorHealth(d));
 }

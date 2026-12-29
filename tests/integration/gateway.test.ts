@@ -14,6 +14,7 @@ const boxConnectedFixture = {
     access_reason: "",
     manage_url: "",
     setup_url: "",
+    usage_snippet: "GET /v1/gateway/box/conn-box-1/files",
   },
   candidates: [],
   next_step: "Use the Box connector routes from the connector usage snippet.",
@@ -90,6 +91,9 @@ describe("gateway", () => {
       expect(result.provider).toBe("box");
       expect(result.displayName).toBe("Box");
       expect(result.connectorId).toBe("conn-box-1");
+      expect(result.usageSnippet).toBe(
+        "GET /v1/gateway/box/conn-box-1/files",
+      );
       expect(result.allowedOperations).toEqual(gateway.OPERATION_MAP.box);
       expect(result.reason).toBeUndefined();
     });
@@ -335,6 +339,15 @@ describe("gateway", () => {
   });
 
   describe("discovery transport", () => {
+    it("builds the sprite-env find command arguments", () => {
+      expect(gateway.spriteEnvFindArgs("box")).toEqual([
+        "connectors",
+        "find",
+        "box",
+        "--json",
+      ]);
+    });
+
     it("runs sprite-env connectors find <name> --json in the injected runner", async () => {
       const calls: string[][] = [];
       const runner = (args: string[]) => {
@@ -440,4 +453,84 @@ describe("gateway", () => {
       assertServerSideGatewayAccess("server");
     });
   });
+
+  describe("validateOperation rejections", () => {
+    it("rejects unknown providers even when the caller supplies an operation list", () => {
+      const route: gateway.DiscoveredConnector = {
+        name: "unknown",
+        state: "connected",
+        allowedOperations: ["list"],
+      };
+      expect(gateway.validateOperation(route, "list")).toBe(false);
+    });
+
+    it("rejects non-connected connectors even when the operation is listed", () => {
+      const setupRoute: gateway.DiscoveredConnector = {
+        name: "box",
+        state: "setup",
+        allowedOperations: ["list"],
+      };
+      expect(gateway.validateOperation(setupRoute, "list")).toBe(false);
+      const restrictedRoute: gateway.DiscoveredConnector = {
+        name: "box",
+        state: "restricted",
+        allowedOperations: [],
+      };
+      expect(gateway.validateOperation(restrictedRoute, "list")).toBe(false);
+    });
+  });
+
+  describe("connector health integration", () => {
+    it("maps a connected discovery result to a connected health entry", () => {
+      const connected = gateway.parseConnectorDiscovery(
+        "box",
+        fixtureJson(boxConnectedFixture),
+      );
+      const health = gateway.toConnectorHealth(connected);
+      expect(health.name).toBe("box");
+      expect(health.state).toBe("connected");
+    });
+
+    it("maps a restricted discovery result to a restricted health entry", () => {
+      const restricted = gateway.parseConnectorDiscovery(
+        "box",
+        fixtureJson(boxRestrictedFixture),
+      );
+      const health = gateway.toConnectorHealth(restricted);
+      expect(health.state).toBe("restricted");
+    });
+
+    it("maps a none discovery result to a setup health entry", () => {
+      const none = gateway.parseConnectorDiscovery(
+        "box",
+        fixtureJson(noneFixture),
+      );
+      const health = gateway.toConnectorHealth(none);
+      expect(health.state).toBe("setup");
+    });
+
+    it("getConnectorHealth discovers every known provider through the transport", async () => {
+      const calls: string[][] = [];
+      const runner = (args: string[]) => {
+        calls.push(args);
+        if (args[2] === "box") {
+          return fixtureJson(boxConnectedFixture);
+        }
+        return fixtureJson(noneFixture);
+      };
+      const health = await gateway.getConnectorHealth({ runner });
+      const names = Object.keys(gateway.OPERATION_MAP);
+      expect(health).toHaveLength(names.length);
+      expect(calls.length).toBe(names.length);
+      for (const name of names) {
+        expect(calls.some((c) => c[2] === name)).toBe(true);
+      }
+      expect(health.find((h) => h.name === "box")?.state).toBe("connected");
+      for (const h of health.filter((h) => h.name !== "box")) {
+        expect(h.state).toBe("setup");
+      }
+    });
+  });
+
 });
+
