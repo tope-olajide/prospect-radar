@@ -14,5 +14,9 @@ export const DEV_SEED_DEFAULTS = {
 } as const;
 
 export function isDurablePath(path: string): boolean {
-  return path.startsWith("/data/");
+  if (typeof path !== "string" || !path.startsWith("/data/")) {
+    return false;
+  }
+  const segments = path.slice("/data/".length).split("/");
+  return segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }

@@ -1,3 +1,21 @@
+import type { FlyRuntimeConfig } from "@/integrations/fly/runtime";
+
+export const DEFAULT_WORKER_COMMAND = "node dist/jobs/worker.js";
+
+export interface WorkerEntryPoint {
+  name: "worker";
+  command: string;
+  durableDataDir: string;
+}
+
+export function getWorkerEntryPoint(config: FlyRuntimeConfig): WorkerEntryPoint {
+  return {
+    name: "worker",
+    command: config.workerCommand,
+    durableDataDir: config.durableDataDir,
+  };
+}
+
 export interface ScanJob {
   id: string;
   type: string;
