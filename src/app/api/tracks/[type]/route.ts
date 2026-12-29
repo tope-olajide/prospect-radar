@@ -9,7 +9,7 @@ const trackTypes = ["career", "client", "project"] as const;
 
 const trackSchema = z.object({
   active: z.boolean(),
-  preferences: z.record(z.string(), z.unknown()).default({}),
+  preferences: z.record(z.string(), z.unknown()).optional(),
   scoringWeights: z.record(z.string(), z.number().nonnegative()).optional(),
   activationConfirmed: z.boolean().default(false),
 });

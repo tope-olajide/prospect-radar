@@ -6,6 +6,9 @@ test("onboarding saves profile and track", async ({ page }) => {
   await page.getByLabel("Password").fill("secret");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/workspace**");
+  const csrfRes = await page.request.get("/api/auth/csrf");
+  const csrfToken = (await csrfRes.json()).csrfToken;
+  await page.request.post("/api/onboarding/progress", { data: { step: "profile", data: {}, completed: false }, headers: { "X-CSRF-Token": csrfToken, "Origin": "http://localhost:3000" } });
   await page.goto("/workspace/onboarding");
   await page.getByLabel("Summary").fill("Engineer");
   await page.getByRole("button", { name: "Save" }).click();

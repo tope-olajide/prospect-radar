@@ -19,13 +19,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const { id } = await params;
   // verify ownership
-  const row = sqlite.prepare("SELECT profile_id FROM profile_facts WHERE id = ?").get(id) as { profile_id: string } | undefined;
+  const row = sqlite.prepare("SELECT profile_id, status FROM profile_facts WHERE id = ?").get(id) as { profile_id: string; status: string } | undefined;
   if (!row || row.profile_id !== workspaceId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if (row.status !== "proposed") {
+    return NextResponse.json({ error: "Invalid transition" }, { status: 409 });
   }
   const body = await request.json().catch(() => ({}));
   const parsed = decisionSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 422 });
+  if (parsed.data.decision === "edit" && parsed.data.editedValue === undefined) {
+    return NextResponse.json({ error: "editedValue required" }, { status: 422 });
+  }
   if (parsed.data.decision === "confirm") {
     confirmFact(sqlite, id);
   } else if (parsed.data.decision === "edit") {
