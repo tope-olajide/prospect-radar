@@ -21,8 +21,24 @@ export async function POST(request: Request) {
   }
   const body = await request.json().catch(() => ({}));
   const allowedSteps = ["profile", "tracks", "complete"];
-  const step = allowedSteps.includes(body.step) ? body.step : "profile";
+  if (!allowedSteps.includes(body.step)) {
+    return NextResponse.json({ error: "Invalid step" }, { status: 422 });
+  }
+  const step = body.step;
+  if (body.data !== undefined && (typeof body.data !== "object" || body.data === null || Array.isArray(body.data))) {
+    return NextResponse.json({ error: "Invalid data" }, { status: 422 });
+  }
   const data = body.data && typeof body.data === "object" ? body.data : {};
+  if (step === "complete") {
+    const existing = sqlite.prepare("SELECT step FROM onboarding_progress WHERE workspace_id = ?").get(workspaceId) as { step: string } | undefined;
+    if (!existing || (existing.step !== "tracks" && existing.step !== "complete")) {
+      return NextResponse.json({ error: "Invalid transition" }, { status: 409 });
+    }
+    const trackCount = sqlite.prepare("SELECT COUNT(*) as n FROM tracks WHERE profile_id = ? AND active = '1'").get(workspaceId) as { n: number };
+    if (trackCount.n === 0) {
+      return NextResponse.json({ error: "No active track" }, { status: 409 });
+    }
+  }
   const completed = body.completed === true && step === "complete" ? 1 : 0;
   const now = new Date().toISOString();
   sqlite.prepare(

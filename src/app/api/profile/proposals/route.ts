@@ -24,9 +24,10 @@ export async function POST(request: Request) {
   if (!parsed.data.consent) {
     return NextResponse.json({ error: "Consent required" }, { status: 403 });
   }
+  const modelAvailable = process.env.PROSPECT_RADAR_GEMINI_AVAILABLE === "true";
   let facts;
   try {
-    const result = extractProfile(parsed.data.description, true, true);
+    const result = extractProfile(parsed.data.description, true, modelAvailable);
     facts = result.facts;
   } catch {
     facts = [{ type: "summary", key: "description", value: parsed.data.description, confidence: 0.5 }];
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
       type: f.type,
       key: f.key,
       value: f.value,
-      sourceType: "gemini",
+      sourceType: modelAvailable ? "gemini" : "manual",
       confidence: f.confidence,
       status: "proposed",
     });
