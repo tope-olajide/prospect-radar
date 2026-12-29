@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const body = await request.json().catch(() => ({}));
   const parsed = decisionSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 422 });
-  if (parsed.data.decision === "edit" && parsed.data.editedValue === undefined) {
+  if (parsed.data.decision === "edit" && (parsed.data.editedValue === undefined || parsed.data.editedValue === null)) {
     return NextResponse.json({ error: "editedValue required" }, { status: 422 });
   }
   if (parsed.data.decision === "confirm") {

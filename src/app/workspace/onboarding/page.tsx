@@ -7,10 +7,10 @@ export default function OnboardingPage() {
   const [step, setStep] = useState<Step>("profile");
   const [summary, setSummary] = useState("");
   const [trackType, setTrackType] = useState("career");
-  const [trackPrefs, setTrackPrefs] = useState<Record<string, { location: string; workMode: string; compensation: string; availability: string }>>({
-    career: { location: "", workMode: "remote", compensation: "", availability: "" },
-    client: { location: "", workMode: "remote", compensation: "", availability: "" },
-    project: { location: "", workMode: "remote", compensation: "", availability: "" },
+  const [trackPrefs, setTrackPrefs] = useState<Record<string, { location: string; workMode: string; compensation: string; availability: string; industries: string; exclusions: string }>>({
+    career: { location: "", workMode: "remote", compensation: "", availability: "", industries: "", exclusions: "" },
+    client: { location: "", workMode: "remote", compensation: "", availability: "", industries: "", exclusions: "" },
+    project: { location: "", workMode: "remote", compensation: "", availability: "", industries: "", exclusions: "" },
   });
   const [trackActive, setTrackActive] = useState<Record<string, boolean>>({ career: false, client: false, project: false });
   const [status, setStatus] = useState("");
@@ -18,6 +18,7 @@ export default function OnboardingPage() {
   const [consent, setConsent] = useState(false);
   const [proposedFacts, setProposedFacts] = useState<Array<{ id: string; status: string; type: string; key: string; value: unknown }>>([]);
   const [profileText, setProfileText] = useState("");
+  const [editValues, setEditValues] = useState<Record<string, string>>({});
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -33,6 +34,7 @@ export default function OnboardingPage() {
           if (data.step) setStep(data.step as Step);
           if (data.data?.summary) setSummary(data.data.summary);
           if (data.data?.trackType) setTrackType(data.data.trackType);
+          if (data.data?.profileText) setProfileText(data.data.profileText);
         }
       } catch {}
       for (const t of ["career", "client", "project"]) {
@@ -66,7 +68,7 @@ export default function OnboardingPage() {
       const res = await fetch("/api/onboarding/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken, "Origin": window.location.origin },
-        body: JSON.stringify({ step: next, data: { summary, trackType }, completed }),
+        body: JSON.stringify({ step: next, data: { summary, trackType, profileText }, completed }),
       });
       return res.ok;
     } catch (e) {
@@ -85,7 +87,7 @@ export default function OnboardingPage() {
     const res = await fetch("/api/onboarding", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-      body: JSON.stringify({ summary, trackType }),
+      body: JSON.stringify({ summary, trackType, profileText }),
     });
     if (res.ok) {
       setStatus("Saved");
@@ -120,7 +122,7 @@ export default function OnboardingPage() {
     }
   }
 
-  async function handleDecision(id: string, decision: "confirm" | "reject") {
+  async function handleDecision(id: string, decision: "confirm" | "reject" | "edit", editedValue?: string) {
     let csrfToken = "";
     try {
       const csrfRes = await fetch("/api/auth/csrf");
@@ -129,7 +131,7 @@ export default function OnboardingPage() {
     const res = await fetch(`/api/profile/facts/${id}/decision`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-      body: JSON.stringify({ decision }),
+      body: JSON.stringify({ decision, editedValue }),
     });
     if (!res.ok) console.error("decision failed", res.status, await res.text());
     if (res.ok) {
@@ -154,35 +156,33 @@ export default function OnboardingPage() {
     const res = await fetch(`/api/tracks/${t}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-      body: JSON.stringify({ active: trackActive[t], preferences: prefs, activationConfirmed: trackActive[t] }),
+      body: JSON.stringify({ active: trackActive[t], preferences: { ...prefs, industries: prefs.industries ? prefs.industries.split(",").map((s) => s.trim()).filter(Boolean) : [], exclusions: prefs.exclusions ? prefs.exclusions.split(",").map((s) => s.trim()).filter(Boolean) : [] }, activationConfirmed: trackActive[t] }),
     });
     if (res.ok) setStatus("Saved");
     else setStatus("Error");
   }
 
   async function toggleTrack(t: string, active: boolean) {
+    const prev = trackActive[t];
     setTrackActive((a) => ({ ...a, [t]: active }));
-    if (active) {
-      let csrfToken = "";
-      try {
-        const csrfRes = await fetch("/api/auth/csrf");
-        if (csrfRes.ok) csrfToken = (await csrfRes.json()).csrfToken;
-      } catch {}
-      const res = await fetch(`/api/tracks/${t}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({ active: true, preferences: trackPrefs[t], activationConfirmed: true }),
-      });
-      if (res.ok) {
-        setStatus("Saved");
-        const saved2 = await saveProgress("complete", true);
-        setStatus(saved2 ? "Saved-complete" : "Error saving progress");
-        if (saved2) setStep("complete");
-      } else {
-        setStatus("Error");
-      }
+    let csrfToken = "";
+    try {
+      const csrfRes = await fetch("/api/auth/csrf");
+      if (csrfRes.ok) csrfToken = (await csrfRes.json()).csrfToken;
+    } catch {}
+    const res = await fetch(`/api/tracks/${t}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ active, preferences: { ...trackPrefs[t], industries: trackPrefs[t].industries ? trackPrefs[t].industries.split(",").map((s) => s.trim()).filter(Boolean) : [], exclusions: trackPrefs[t].exclusions ? trackPrefs[t].exclusions.split(",").map((s) => s.trim()).filter(Boolean) : [] }, activationConfirmed: active }),
+    });
+    if (!res.ok) {
+      setTrackActive((a) => ({ ...a, [t]: prev }));
+      setStatus("Error");
+      return;
     }
+    setStatus("Saved");
   }
+
 
   async function handleTrackSave() {
     let csrfToken = "";
@@ -242,7 +242,9 @@ export default function OnboardingPage() {
               {proposedFacts.map((f) => (
                 <div key={f.id} className="panel" style={{ marginBottom: 8 }}>
                   <p>{f.type}: {String(f.value)}</p>
+                  <input placeholder="edited value" onChange={(e) => setEditValues((v) => ({ ...v, [f.id]: e.target.value }))} />
                   <button type="button" onClick={() => handleDecision(f.id, "confirm")}>Confirm</button>
+                  <button type="button" onClick={() => handleDecision(f.id, "edit", editValues[f.id])}>Edit & confirm</button>
                   <button type="button" onClick={() => handleDecision(f.id, "reject")}>Reject</button>
                 </div>
               ))}
@@ -267,6 +269,8 @@ export default function OnboardingPage() {
               </label>
               <label>Compensation<input value={trackPrefs[t].compensation} onChange={(e) => setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], compensation: e.target.value } }))} /></label>
               <label>Availability<input value={trackPrefs[t].availability} onChange={(e) => setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], availability: e.target.value } }))} /></label>
+              <label>Industries<input value={trackPrefs[t].industries} onChange={(e) => setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], industries: e.target.value } }))} /></label>
+              <label>Exclusions<input value={trackPrefs[t].exclusions} onChange={(e) => setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], exclusions: e.target.value } }))} /></label>
               <div style={{ marginTop: 8 }}>
                 <button type="button" onClick={() => saveTrackPrefs(t)}>Save settings</button>
                 {trackActive[t] ? (
@@ -277,6 +281,11 @@ export default function OnboardingPage() {
               </div>
             </div>
           ))}
+          <button type="button" onClick={async () => {
+            const saved2 = await saveProgress("complete", true);
+            if (saved2) setStep("complete");
+            else setStatus("Error saving progress");
+          }}>Complete onboarding</button>
           {status && <p role="status" aria-live="polite">{status}</p>}
         </div>
       )}

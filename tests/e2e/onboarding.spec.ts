@@ -19,6 +19,7 @@ test("onboarding saves profile and track", async ({ page }) => {
   await expect(page.getByText("Saved")).toBeVisible();
   // activate a track to complete
   await page.getByRole("button", { name: "Activate" }).first().click();
+  await page.getByRole("button", { name: "Complete onboarding" }).click();
   await expect(page.getByText("Onboarding complete.")).toBeVisible();
   // refresh restoration
   await page.reload();

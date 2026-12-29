@@ -28,6 +28,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ type
   if (!resolved) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { sqlite, workspaceId } = resolved;
   const { type } = await params;
+  if (!["career", "client", "project"].includes(type)) {
+    return NextResponse.json({ error: "Invalid track type" }, { status: 422 });
+  }
   const id = `${workspaceId}:${type}`;
   const row = sqlite.prepare("SELECT * FROM tracks WHERE id = ?").get(id) as
     | { id: string; active: string; preferences_json: string; scoring_weights_json: string; search_strategy_json: string }

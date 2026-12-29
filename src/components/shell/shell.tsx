@@ -10,6 +10,7 @@ const NAV = [
   { href: "/workspace/pipeline", label: "Pipeline" },
   { href: "/workspace/evidence", label: "Evidence" },
   { href: "/workspace/onboarding", label: "Onboarding" },
+  { href: "/workspace/ask", label: "Ask" },
   { href: "/workspace/agent", label: "Agent" },
 ];
 
@@ -20,6 +21,7 @@ const TITLES: Record<string, string> = {
   "/workspace/pipeline": "Pipeline",
   "/workspace/evidence": "Evidence",
   "/workspace/onboarding": "Onboarding",
+  "/workspace/ask": "Ask",
   "/workspace/agent": "Agent Activity",
 };
 
