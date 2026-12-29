@@ -22,7 +22,17 @@ export async function POST(request: Request) {
   const parsed = proposalSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 422 });
   if (!parsed.data.consent) {
-    return NextResponse.json({ error: "Consent required" }, { status: 403 });
+    // Manual entry path: no model processing. Create a single manual fact.
+    const id = insertProfileFact(sqlite, {
+      profileId: workspaceId,
+      type: "summary",
+      key: "description",
+      value: parsed.data.description,
+      sourceType: "manual",
+      confidence: 1,
+      status: "proposed",
+    });
+    return NextResponse.json({ ids: [id], ok: true });
   }
   const modelAvailable = process.env.PROSPECT_RADAR_GEMINI_AVAILABLE === "true";
   let facts;

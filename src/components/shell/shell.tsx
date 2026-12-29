@@ -73,6 +73,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <header className="shell-topbar">
           <button type="button" className="mobile-toggle" aria-label="Open navigation" onClick={() => setDrawerOpen(true)}>Menu</button>
           <span>{title}</span>
+          <span aria-label="Workspace context">Workspace</span>
           {logoutError && <span role="alert">{logoutError}</span>}
         </header>
         <div style={{ padding: 16 }}>{children}</div>

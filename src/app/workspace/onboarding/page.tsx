@@ -43,7 +43,16 @@ export default function OnboardingPage() {
           if (tr.ok) {
             const d = await tr.json();
             if (d.found) {
-              setTrackPrefs((p) => ({ ...p, [t]: { ...p[t], ...(d.preferences || {}) } }));
+              const prefs = d.preferences || {};
+              setTrackPrefs((prev) => ({ ...prev, [t]: {
+                ...prev[t],
+                location: typeof prefs.location === "string" ? prefs.location : prev[t].location,
+                workMode: typeof prefs.workMode === "string" ? prefs.workMode : prev[t].workMode,
+                compensation: typeof prefs.compensation === "string" ? prefs.compensation : prev[t].compensation,
+                availability: typeof prefs.availability === "string" ? prefs.availability : prev[t].availability,
+                industries: Array.isArray(prefs.industries) ? prefs.industries.join(", ") : (typeof prefs.industries === "string" ? prefs.industries : prev[t].industries),
+                exclusions: Array.isArray(prefs.exclusions) ? prefs.exclusions.join(", ") : (typeof prefs.exclusions === "string" ? prefs.exclusions : prev[t].exclusions),
+              } }));
               setTrackActive((a) => ({ ...a, [t]: d.active }));
             }
           }
@@ -94,6 +103,29 @@ export default function OnboardingPage() {
       const saved = await saveProgress("tracks");
       if (saved) setStep("tracks");
       else setStatus("Error saving progress");
+    } else {
+      setStatus("Error");
+    }
+  }
+
+  async function handleManualEntry() {
+    let csrfToken = "";
+    try {
+      const csrfRes = await fetch("/api/auth/csrf");
+      if (csrfRes.ok) csrfToken = (await csrfRes.json()).csrfToken;
+    } catch {}
+    const res = await fetch("/api/profile/proposals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ description: profileText || summary, consent: false }),
+    });
+    if (res.ok) {
+      const factsRes = await fetch("/api/profile");
+      if (factsRes.ok) {
+        const factsData = await factsRes.json();
+        setProposedFacts((factsData.facts || []).filter((f: { status: string }) => f.status === "proposed"));
+      }
+      setStatus("Proposed");
     } else {
       setStatus("Error");
     }
@@ -235,6 +267,7 @@ export default function OnboardingPage() {
               I consent to model processing
             </label>
             <button type="button" onClick={handlePropose} disabled={!consent}>Propose facts</button>
+            <button type="button" onClick={handleManualEntry}>Manual entry (no consent)</button>
           </div>
           {proposedFacts.length > 0 && (
             <div>
