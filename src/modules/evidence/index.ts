@@ -67,8 +67,12 @@ export function listEvidenceItems(sqlite: Database.Database, evidenceFileId: str
   return sqlite.prepare("SELECT * FROM evidence_items WHERE evidence_file_id = ?").all(evidenceFileId);
 }
 
-export function removeEvidenceEntry(sqlite: Database.Database, evidenceItemId: string): void {
-  sqlite.prepare("UPDATE evidence_items SET status = 'removed' WHERE id = ?").run(evidenceItemId);
+export function removeEvidenceEntry(sqlite: Database.Database, evidenceItemId: string, workspaceId?: string): void {
+  if (workspaceId) {
+    sqlite.prepare("UPDATE evidence_items SET status = 'removed' WHERE id = ? AND evidence_file_id IN (SELECT id FROM evidence_files WHERE workspace_id = ?)").run(evidenceItemId, workspaceId);
+  } else {
+    sqlite.prepare("UPDATE evidence_items SET status = 'removed' WHERE id = ?").run(evidenceItemId);
+  }
 }
 
 export function searchEvidence(sqlite: Database.Database, workspaceId: string, query: string) {

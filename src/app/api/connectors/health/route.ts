@@ -1,15 +1,11 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getDatabase } from "@/lib/db";
-import { validateSession } from "@/modules/auth";
+import { resolveWorkspace } from "@/lib/authorization";
 import { getConnectorHealth } from "@/integrations/gateway";
 
-export async function GET() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("pr_session")?.value;
-  const { sqlite } = getDatabase();
-  const session = token ? validateSession(sqlite, token) : null;
-  if (!session) {
+export async function GET(request: Request) {
+  const resolved = resolveWorkspace(request);
+  if (!resolved) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const connectors = await getConnectorHealth();

@@ -1,18 +1,20 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getDatabase } from "@/lib/db";
-import { validateSession } from "@/modules/auth";
+import { resolveWorkspace } from "@/lib/authorization";
+import { onboardingSchema } from "@/modules/auth";
 import { insertProfileFact } from "@/modules/profile";
 import { upsertTrack } from "@/modules/tracks";
 
 export async function POST(request: Request) {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("pr_session")?.value;
-  const { sqlite } = getDatabase();
-  const session = token ? validateSession(sqlite, token) : null;
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const resolved = resolveWorkspace(request);
+  if (!resolved) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { sqlite, workspaceId } = resolved;
+  const profileId = workspaceId;
   const body = await request.json().catch(() => ({}));
-  const profileId = session.workspaceId;
+  const parsed = onboardingSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid input" }, { status: 422 });
+  }
   if (body.summary) {
     insertProfileFact(sqlite, {
       profileId,

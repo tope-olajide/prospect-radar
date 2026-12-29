@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const BASELINE_TABLES_SQL = `
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -512,6 +512,17 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
 
       sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_opportunities_workspace ON opportunities(workspace_id);`);
       sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_evidence_files_workspace ON evidence_files(workspace_id);`);
+    },
+  },
+  {
+    version: 5,
+    up: (sqlite) => {
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS login_throttle (
+        id TEXT PRIMARY KEY,
+        key TEXT NOT NULL UNIQUE,
+        count INTEGER NOT NULL DEFAULT 0,
+        reset_at TEXT NOT NULL
+      );`);
     },
   },
 ];

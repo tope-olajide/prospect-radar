@@ -63,9 +63,9 @@ describe("auth", () => {
   });
 
   it("I01.5 - login throttle", async () => {
-    for (let i = 0; i < 5; i++) recordLoginFailure("throttle-key");
-    expect(isThrottled("throttle-key")).toBe(true);
-    clearLoginFailures("throttle-key");
+    for (let i = 0; i < 5; i++) recordLoginFailure(sqlite, "throttle-key");
+    expect(isThrottled(sqlite, "throttle-key")).toBe(true);
+    clearLoginFailures(sqlite, "throttle-key");
     const bad = await authenticateOwner(sqlite, "owner", "wrong", "throttle-key2");
     expect(bad).toBeNull();
   });

@@ -46,3 +46,38 @@ export function revokeSessionRecord(sqlite: Database.Database, token: string): v
     .prepare("UPDATE sessions SET revoked_at = ? WHERE token_hash = ?")
     .run(new Date().toISOString(), tokenHash);
 }
+
+export function getCookieValue(request: Request, name: string): string | null {
+  const cookie = request.headers.get("cookie");
+  if (!cookie) return null;
+  for (const part of cookie.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const index = trimmed.indexOf("=");
+    if (index === -1) continue;
+    if (trimmed.slice(0, index).trim() === name) {
+      return trimmed.slice(index + 1);
+    }
+  }
+  return null;
+}
+
+export function getSessionWorkspace(request: Request, sqlite: Database.Database): { workspaceId: string } | null {
+  const token = getCookieValue(request, "pr_session");
+  if (!token) return null;
+  return validateSessionRecord(sqlite, token);
+}
+
+export function sessionCookieOptions(request: Request): {
+  httpOnly: boolean;
+  sameSite: "lax";
+  path: string;
+  secure: boolean;
+} {
+  return {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: request.url.startsWith("https://"),
+  };
+}

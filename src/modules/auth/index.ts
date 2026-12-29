@@ -1,3 +1,4 @@
+import { z } from "zod";
 import crypto from "node:crypto";
 import { scrypt, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -46,29 +47,32 @@ export function findOwnerCredential(
   return { workspaceId: row.workspace_id, passwordHash: row.password_hash };
 }
 
-const throttleState = new Map<string, { count: number; resetAt: number }>();
+const THROTTLE_MAX_ATTEMPTS = 5;
+const THROTTLE_WINDOW_MS = 15 * 60 * 1000;
 
-export function isThrottled(key: string, now = Date.now()): boolean {
-  const state = throttleState.get(key);
-  if (!state) return false;
-  if (now > state.resetAt) {
-    throttleState.delete(key);
-    return false;
-  }
-  return state.count >= 5;
+export function isThrottled(sqlite: Database.Database, key: string, now = Date.now()): boolean {
+  const row = sqlite
+    .prepare("SELECT count, reset_at FROM login_throttle WHERE key = ?")
+    .get(key) as { count: number; reset_at: string } | undefined;
+  if (!row) return false;
+  if (new Date(row.reset_at).getTime() <= now) return false;
+  return row.count >= THROTTLE_MAX_ATTEMPTS;
 }
 
-export function recordLoginFailure(key: string, now = Date.now()): void {
-  const state = throttleState.get(key);
-  if (!state || now > state.resetAt) {
-    throttleState.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+export function recordLoginFailure(sqlite: Database.Database, key: string, now = Date.now()): void {
+  const existing = sqlite
+    .prepare("SELECT count, reset_at FROM login_throttle WHERE key = ?")
+    .get(key) as { count: number; reset_at: string } | undefined;
+  const resetAt = new Date(now + THROTTLE_WINDOW_MS).toISOString();
+  if (!existing || new Date(existing.reset_at).getTime() <= now) {
+    sqlite.prepare(`INSERT INTO login_throttle (id, key, count, reset_at) VALUES (?, ?, 1, ?)`).run(crypto.randomUUID(), key, resetAt);
   } else {
-    state.count += 1;
+    sqlite.prepare("UPDATE login_throttle SET count = count + 1 WHERE key = ?").run(key);
   }
 }
 
-export function clearLoginFailures(key: string): void {
-  throttleState.delete(key);
+export function clearLoginFailures(sqlite: Database.Database, key: string): void {
+  sqlite.prepare("DELETE FROM login_throttle WHERE key = ?").run(key);
 }
 
 /**
@@ -88,19 +92,19 @@ export async function authenticateOwner(
   password: string,
   throttleKey: string,
 ): Promise<{ workspaceId: string; token: string } | null> {
-  if (isThrottled(throttleKey)) return null;
+  if (isThrottled(sqlite, throttleKey)) return null;
   if (isDevelopmentDefaultCredential(username, password)) return null;
   const credential = findOwnerCredential(sqlite, username);
   if (!credential) {
-    recordLoginFailure(throttleKey);
+    recordLoginFailure(sqlite, throttleKey);
     return null;
   }
   const ok = await verifyPassword(password, credential.passwordHash);
   if (!ok) {
-    recordLoginFailure(throttleKey);
+    recordLoginFailure(sqlite, throttleKey);
     return null;
   }
-  clearLoginFailures(throttleKey);
+  clearLoginFailures(sqlite, throttleKey);
   const { token } = createSessionRecord(sqlite, credential.workspaceId);
   return { workspaceId: credential.workspaceId, token };
 }
@@ -123,3 +127,14 @@ export function validateCsrfToken(token: string, expected: string): boolean {
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
+
+export const loginSchema = z.object({
+  username: z.string().min(1),
+  password: z.string().min(1),
+  csrfToken: z.string().min(1),
+});
+
+export const onboardingSchema = z.object({
+  step: z.string().min(1),
+  data: z.record(z.string(), z.unknown()).optional(),
+});

@@ -3,5 +3,7 @@ import { getFlyRuntimeHealth, loadFlyRuntimeFromEnv } from "@/integrations/fly/r
 
 export async function GET() {
   const config = loadFlyRuntimeFromEnv();
-  return NextResponse.json(getFlyRuntimeHealth(config));
+  const response = NextResponse.json(getFlyRuntimeHealth(config));
+  response.headers.set("Cache-Control", "no-store");
+  return response;
 }
