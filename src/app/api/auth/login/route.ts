@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDatabase } from "@/lib/db";
 import { authenticateOwner } from "@/modules/auth";
 import { sessionCookieOptions, getCookieValue } from "@/lib/session";
-import { validateCsrfToken, loginSchema } from "@/modules/auth";
+import { validateCsrfToken, loginSchema, isThrottled } from "@/modules/auth";
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
@@ -15,7 +15,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid CSRF" }, { status: 403 });
   }
   const { sqlite } = getDatabase();
-  const result = await authenticateOwner(sqlite, parsed.data.username, parsed.data.password, parsed.data.username);
+  const accountKey = parsed.data.username.trim().toLowerCase();
+  if (isThrottled(sqlite, accountKey)) {
+    return NextResponse.json({ error: "Too many attempts" }, { status: 429, headers: { "Retry-After": "900" } });
+  }
+  const result = await authenticateOwner(sqlite, parsed.data.username, parsed.data.password, accountKey);
   if (!result) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
   }

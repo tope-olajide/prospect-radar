@@ -8,9 +8,14 @@ export default function OnboardingPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    let csrfToken = "";
+    try {
+      const csrfRes = await fetch("/api/auth/csrf");
+      if (csrfRes.ok) csrfToken = (await csrfRes.json()).csrfToken;
+    } catch {}
     const res = await fetch("/api/onboarding", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
       body: JSON.stringify({ summary, trackType, preferences: {} }),
     });
     setStatus(res.ok ? "Saved" : "Error");

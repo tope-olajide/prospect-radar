@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDatabase } from "@/lib/db";
 import { revokeSession } from "@/modules/auth";
-import { sessionCookieOptions } from "@/lib/session";
+import { sessionCookieOptions, validateMutationCsrf } from "@/lib/session";
 
 export async function POST(request: Request) {
+  if (!validateMutationCsrf(request)) {
+    return NextResponse.json({ error: "Invalid CSRF" }, { status: 403 });
+  }
   const cookieStore = await cookies();
   const token = cookieStore.get("pr_session")?.value;
   if (token) {

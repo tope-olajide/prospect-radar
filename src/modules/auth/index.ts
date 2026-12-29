@@ -51,6 +51,7 @@ const THROTTLE_MAX_ATTEMPTS = 5;
 const THROTTLE_WINDOW_MS = 15 * 60 * 1000;
 
 export function isThrottled(sqlite: Database.Database, key: string, now = Date.now()): boolean {
+  sqlite.prepare("DELETE FROM login_throttle WHERE reset_at <= ?").run(new Date(now).toISOString());
   const row = sqlite
     .prepare("SELECT count, reset_at FROM login_throttle WHERE key = ?")
     .get(key) as { count: number; reset_at: string } | undefined;
@@ -60,15 +61,19 @@ export function isThrottled(sqlite: Database.Database, key: string, now = Date.n
 }
 
 export function recordLoginFailure(sqlite: Database.Database, key: string, now = Date.now()): void {
-  const existing = sqlite
-    .prepare("SELECT count, reset_at FROM login_throttle WHERE key = ?")
-    .get(key) as { count: number; reset_at: string } | undefined;
   const resetAt = new Date(now + THROTTLE_WINDOW_MS).toISOString();
-  if (!existing || new Date(existing.reset_at).getTime() <= now) {
-    sqlite.prepare(`INSERT INTO login_throttle (id, key, count, reset_at) VALUES (?, ?, 1, ?)`).run(crypto.randomUUID(), key, resetAt);
-  } else {
-    sqlite.prepare("UPDATE login_throttle SET count = count + 1 WHERE key = ?").run(key);
-  }
+  const tx = sqlite.transaction(() => {
+    const existing = sqlite
+      .prepare("SELECT count, reset_at FROM login_throttle WHERE key = ?")
+      .get(key) as { count: number; reset_at: string } | undefined;
+    if (!existing || new Date(existing.reset_at).getTime() <= now) {
+      sqlite.prepare("DELETE FROM login_throttle WHERE key = ?").run(key);
+      sqlite.prepare("INSERT INTO login_throttle (id, key, count, reset_at) VALUES (?, ?, 1, ?)").run(crypto.randomUUID(), key, resetAt);
+    } else {
+      sqlite.prepare("UPDATE login_throttle SET count = count + 1 WHERE key = ?").run(key);
+    }
+  });
+  tx();
 }
 
 export function clearLoginFailures(sqlite: Database.Database, key: string): void {
@@ -135,6 +140,19 @@ export const loginSchema = z.object({
 });
 
 export const onboardingSchema = z.object({
-  step: z.string().min(1),
-  data: z.record(z.string(), z.unknown()).optional(),
+  summary: z.string().optional(),
+  trackType: z.string().optional(),
+  preferences: z.record(z.string(), z.unknown()).optional(),
 });
+
+export function validateMutationRequest(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).host !== new URL(request.url).host) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}

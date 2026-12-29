@@ -12,14 +12,30 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    let csrfToken = "";
+    try {
+      const csrfRes = await fetch("/api/auth/csrf");
+      if (csrfRes.ok) {
+        const data = await csrfRes.json();
+        csrfToken = data.csrfToken;
+      } else {
+        setError("Unable to start login");
+        return;
+      }
+    } catch {
+      setError("Unable to start login");
+      return;
+    }
     const res = await fetch("/api/auth/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ username, password, csrfToken }),
     });
     if (res.ok) {
       router.push("/workspace");
       router.refresh();
+    } else if (res.status === 429) {
+      setError("Too many attempts");
     } else {
       setError("Invalid credentials");
     }

@@ -74,10 +74,36 @@ export function sessionCookieOptions(request: Request): {
   path: string;
   secure: boolean;
 } {
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  const secure =
+    request.url.startsWith("https://") ||
+    forwardedProto === "https" ||
+    (forwardedProto ?? "").split(",").map((v) => v.trim()).includes("https");
   return {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: request.url.startsWith("https://"),
+    secure,
   };
+}
+
+export function validateSameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    return new URL(origin).host === new URL(request.url).host;
+  } catch {
+    return false;
+  }
+}
+
+export function validateMutationCsrf(request: Request): boolean {
+  if (!validateSameOrigin(request)) return false;
+  const expected = getCookieValue(request, "pr_csrf");
+  const provided = request.headers.get("x-csrf-token");
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
