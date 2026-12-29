@@ -1,3 +1,5 @@
-export default function AgentPage() {
-  return <main><h1>Agent Activity</h1></main>;
+import { redirect } from "next/navigation";
+
+export default function AgentRedirect() {
+  redirect("/workspace/agent");
 }

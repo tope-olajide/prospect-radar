@@ -1,3 +1,5 @@
-export default function OverviewPage() {
-  return <main><h1>Overview</h1><p>Tracks, priorities, deadlines and confirmed metrics.</p></main>;
+import { redirect } from "next/navigation";
+
+export default function OverviewRedirect() {
+  redirect("/workspace/overview");
 }
