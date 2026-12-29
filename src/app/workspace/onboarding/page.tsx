@@ -17,6 +17,7 @@ export default function OnboardingPage() {
   const [loading, setLoading] = useState(true);
   const [consent, setConsent] = useState(false);
   const [proposedFacts, setProposedFacts] = useState<Array<{ id: string; status: string; type: string; key: string; value: unknown }>>([]);
+  const [confirmedFacts, setConfirmedFacts] = useState<Array<{ id: string; status: string; type: string; key: string; value: unknown }>>([]);
   const [profileText, setProfileText] = useState("");
   const [editValues, setEditValues] = useState<Record<string, string>>({});
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -123,7 +124,9 @@ export default function OnboardingPage() {
       const factsRes = await fetch("/api/profile");
       if (factsRes.ok) {
         const factsData = await factsRes.json();
-        setProposedFacts((factsData.facts || []).filter((f: { status: string }) => f.status === "proposed"));
+        const facts = factsData.facts || [];
+        setProposedFacts(facts.filter((f: { status: string }) => f.status === "proposed"));
+        setConfirmedFacts(facts.filter((f: { status: string }) => f.status === "confirmed"));
       }
       setStatus("Proposed");
     } else {
@@ -146,7 +149,9 @@ export default function OnboardingPage() {
       const factsRes = await fetch("/api/profile");
       if (factsRes.ok) {
         const factsData = await factsRes.json();
-        setProposedFacts((factsData.facts || []).filter((f: { status: string }) => f.status === "proposed"));
+        const facts = factsData.facts || [];
+        setProposedFacts(facts.filter((f: { status: string }) => f.status === "proposed"));
+        setConfirmedFacts(facts.filter((f: { status: string }) => f.status === "confirmed"));
       }
       setStatus("Proposed");
     } else {
@@ -170,7 +175,9 @@ export default function OnboardingPage() {
       const factsRes = await fetch("/api/profile");
       if (factsRes.ok) {
         const factsData = await factsRes.json();
-        setProposedFacts((factsData.facts || []).filter((f: { status: string }) => f.status === "proposed"));
+        const facts = factsData.facts || [];
+        setProposedFacts(facts.filter((f: { status: string }) => f.status === "proposed"));
+        setConfirmedFacts(facts.filter((f: { status: string }) => f.status === "confirmed"));
       }
       setStatus("Saved");
     } else {
@@ -275,10 +282,23 @@ export default function OnboardingPage() {
               {proposedFacts.map((f) => (
                 <div key={f.id} className="panel" style={{ marginBottom: 8 }}>
                   <p>{f.type}: {String(f.value)}</p>
-                  <input placeholder="edited value" onChange={(e) => setEditValues((v) => ({ ...v, [f.id]: e.target.value }))} />
+                  <label>
+                    Edit value
+                    <input aria-label={`Edit value for ${f.type}`} defaultValue={String(f.value)} onChange={(e) => setEditValues((v) => ({ ...v, [f.id]: e.target.value }))} />
+                  </label>
                   <button type="button" onClick={() => handleDecision(f.id, "confirm")}>Confirm</button>
                   <button type="button" onClick={() => handleDecision(f.id, "edit", editValues[f.id])}>Edit & confirm</button>
                   <button type="button" onClick={() => handleDecision(f.id, "reject")}>Reject</button>
+                </div>
+              ))}
+            </div>
+          )}
+          {confirmedFacts.length > 0 && (
+            <div>
+              <h2>Confirmed facts</h2>
+              {confirmedFacts.map((f) => (
+                <div key={f.id} className="panel" style={{ marginBottom: 8 }}>
+                  <p>{f.type}: {String(f.value)}</p>
                 </div>
               ))}
             </div>
