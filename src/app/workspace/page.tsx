@@ -14,6 +14,7 @@ export default async function WorkspacePage() {
       <h1>Workspace</h1>
       <p>Workspace ID: {session.workspaceId}</p>
       <form action="/api/auth/logout" method="post">
+        <input type="hidden" name="csrfToken" value={cookieStore.get("pr_csrf")?.value ?? ""} />
         <button type="submit">Log out</button>
       </form>
     </main>

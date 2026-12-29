@@ -26,3 +26,4 @@ export function isDurablePath(path: string): boolean {
   const segments = path.slice("/data/".length).split("/");
   return segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
+export const TRUSTED_PROXY = process.env.TRUSTED_PROXY === "true";

@@ -141,7 +141,7 @@ export const loginSchema = z.object({
 
 export const onboardingSchema = z.object({
   summary: z.string().optional(),
-  trackType: z.string().optional(),
+  trackType: z.enum(["career", "client", "project", "growth"]).optional(),
   preferences: z.record(z.string(), z.unknown()).optional(),
 });
 

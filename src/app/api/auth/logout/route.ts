@@ -2,10 +2,24 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDatabase } from "@/lib/db";
 import { revokeSession } from "@/modules/auth";
-import { sessionCookieOptions, validateMutationCsrf } from "@/lib/session";
+import { sessionCookieOptions, validateMutationCsrf, getCookieValue } from "@/lib/session";
+import crypto from "node:crypto";
 
 export async function POST(request: Request) {
-  if (!validateMutationCsrf(request)) {
+  const headerOk = validateMutationCsrf(request);
+  let bodyOk = false;
+  let csrfFromForm: string | null = null;
+  try {
+    const form = await request.clone().formData();
+    csrfFromForm = form.get("csrfToken")?.toString() ?? null;
+  } catch {}
+  const expected = getCookieValue(request, "pr_csrf");
+  if (csrfFromForm && expected) {
+    const a = Buffer.from(csrfFromForm);
+    const b = Buffer.from(expected);
+    bodyOk = a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  if (!headerOk && !bodyOk) {
     return NextResponse.json({ error: "Invalid CSRF" }, { status: 403 });
   }
   const cookieStore = await cookies();

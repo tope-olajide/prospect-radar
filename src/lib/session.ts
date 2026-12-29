@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { TRUSTED_PROXY } from "@/lib/config";
 import type Database from "better-sqlite3";
 
 export function generateSessionToken(): string {
@@ -90,11 +91,21 @@ export function sessionCookieOptions(request: Request): {
 export function validateSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
+  let originHost: string;
   try {
-    return new URL(origin).host === new URL(request.url).host;
+    originHost = new URL(origin).host;
   } catch {
     return false;
   }
+  const hosts = new Set<string>();
+  try { hosts.add(new URL(request.url).host); } catch {}
+  if (TRUSTED_PROXY) {
+    const forwarded = request.headers.get("x-forwarded-host");
+    if (forwarded) {
+      for (const h of forwarded.split(",")) hosts.add(h.trim());
+    }
+  }
+  return hosts.has(originHost);
 }
 
 export function validateMutationCsrf(request: Request): boolean {
@@ -106,4 +117,14 @@ export function validateMutationCsrf(request: Request): boolean {
   const b = Buffer.from(expected);
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+export function getClientIp(request: Request): string {
+  if (!TRUSTED_PROXY) return "unknown";
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return request.headers.get("x-real-ip") ?? "unknown";
 }
