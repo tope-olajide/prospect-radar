@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 const BASELINE_TABLES_SQL = `
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -522,6 +522,18 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
         key TEXT NOT NULL UNIQUE,
         count INTEGER NOT NULL DEFAULT 0,
         reset_at TEXT NOT NULL
+      );`);
+    },
+  },
+  {
+    version: 6,
+    up: (sqlite) => {
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS onboarding_progress (
+        workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
+        step TEXT NOT NULL,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        completed INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
       );`);
     },
   },

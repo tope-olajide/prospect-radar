@@ -46,3 +46,21 @@ export function listConfirmedFacts(sqlite: Database.Database, profileId: string)
 export function rejectFact(sqlite: Database.Database, id: string): void {
   sqlite.prepare("UPDATE profile_facts SET status = 'rejected' WHERE id = ?").run(id);
 }
+
+
+export function listProfileFacts(sqlite: Database.Database, profileId: string) {
+  return sqlite.prepare("SELECT * FROM profile_facts WHERE profile_id = ? ORDER BY checked_at DESC").all(profileId);
+}
+
+export function confirmFact(sqlite: Database.Database, id: string, editedValue?: unknown): void {
+  const now = new Date().toISOString();
+  if (editedValue !== undefined) {
+    sqlite.prepare("UPDATE profile_facts SET status='confirmed', value_json=?, confirmed_at=?, checked_at=? WHERE id=?").run(JSON.stringify(editedValue), now, now, id);
+  } else {
+    sqlite.prepare("UPDATE profile_facts SET status='confirmed', confirmed_at=?, checked_at=? WHERE id=?").run(now, now, id);
+  }
+}
+
+export function listProposedFacts(sqlite: Database.Database, profileId: string) {
+  return sqlite.prepare("SELECT * FROM profile_facts WHERE profile_id = ? AND status='proposed'").all(profileId);
+}

@@ -1,0 +1,33 @@
+import { NextResponse } from "next/server";
+import { getDatabase } from "@/lib/db";
+import { resolveWorkspace } from "@/lib/authorization";
+import { confirmFact, rejectFact } from "@/modules/profile";
+import { z } from "zod";
+
+const decisionSchema = z.object({
+  decision: z.enum(["confirm", "reject", "edit"]),
+  editedValue: z.unknown().optional(),
+});
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const resolved = resolveWorkspace(request);
+  if (!resolved) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { sqlite, workspaceId } = resolved;
+  const { id } = await params;
+  // verify ownership
+  const row = sqlite.prepare("SELECT profile_id FROM profile_facts WHERE id = ?").get(id) as { profile_id: string } | undefined;
+  if (!row || row.profile_id !== workspaceId) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  const body = await request.json().catch(() => ({}));
+  const parsed = decisionSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 422 });
+  if (parsed.data.decision === "confirm") {
+    confirmFact(sqlite, id);
+  } else if (parsed.data.decision === "edit") {
+    confirmFact(sqlite, id, parsed.data.editedValue);
+  } else {
+    rejectFact(sqlite, id);
+  }
+  return NextResponse.json({ ok: true });
+}
