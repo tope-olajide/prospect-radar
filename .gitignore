@@ -8,3 +8,5 @@ images/
 *.log
 .env*
 tsconfig.tsbuildinfo
+.tmp-pg-*/
+.tmp-synthetic-2a.sqlite

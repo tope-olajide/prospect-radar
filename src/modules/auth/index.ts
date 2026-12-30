@@ -1,27 +1,11 @@
 import { z } from "zod";
 import crypto from "node:crypto";
-import { scrypt, randomBytes, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
 import type Database from "better-sqlite3";
 import { createSessionRecord, validateSessionRecord, revokeSessionRecord } from "@/lib/session";
 import { DEV_SEED_DEFAULTS } from "@/lib/config";
+import { hashPassword, verifyPassword } from "./password";
 
-const scryptAsync = promisify(scrypt);
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16).toString("hex");
-  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
-  return `${salt}:${derived.toString("hex")}`;
-}
-
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [salt, hash] = stored.split(":");
-  if (!salt || !hash) return false;
-  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
-  const storedBuffer = Buffer.from(hash, "hex");
-  if (storedBuffer.length !== derived.length) return false;
-  return timingSafeEqual(storedBuffer, derived);
-}
+export { hashPassword, verifyPassword };
 
 export function createOwnerCredential(
   sqlite: Database.Database,
