@@ -30,6 +30,10 @@ export default async function StagingWorkspacePage() {
           </div>
         </header>
 
+        <p className="small">
+          <a href="/stage/profile">Open profile and tracks</a>
+        </p>
+
         <WorkspaceSettings
           initialWorkspace={workspace}
           accountIdentifier={workspace.email ?? workspace.username ?? "Operator account"}
@@ -39,11 +43,12 @@ export default async function StagingWorkspacePage() {
           <div className="panel-body stack-sm">
             <h2 style={{ margin: 0 }}>What this staging slice includes</h2>
             <p className="small muted" style={{ margin: 0 }}>
-              The operator-provisioned account, its private workspace and its PostgreSQL
-              session are stored in the staging database. Profile data, evidence files,
-              opportunities, generated documents, discovery, scheduling, provider calls,
-              notifications and public registration are not part of Slice 1. The live
-              service continues to run on its existing SQLite path.
+              The operator-provisioned account, its private workspace, imported profile,
+              facts and provenance, saved onboarding progress and discovery tracks are
+              stored in PostgreSQL. Evidence files, opportunities, generated documents,
+              discovery, scheduling, provider calls, notifications and public registration
+              are not part of batch 2A. The live service continues to run on its existing
+              SQLite path.
             </p>
           </div>
         </section>

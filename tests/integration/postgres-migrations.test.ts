@@ -26,12 +26,12 @@ describePg("PostgreSQL migration runner", () => {
 
   it("applies the current baseline once and is a no-op on rerun", async () => {
     const first = await runPostgresMigrations(isolated.pool);
-    expect(first.applied).toEqual(["0001"]);
+    expect(first.applied).toEqual(["0001", "0002"]);
     expect(first.alreadyApplied).toEqual([]);
 
     const second = await runPostgresMigrations(isolated.pool);
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toEqual(["0001"]);
+    expect(second.alreadyApplied).toEqual(["0001", "0002"]);
 
     const tables = await isolated.pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -42,8 +42,13 @@ describePg("PostgreSQL migration runner", () => {
     );
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       "auth_throttle",
+      "legacy_aliases",
+      "onboarding_state",
       "postgres_migrations",
+      "profile_facts",
+      "profiles",
       "sessions",
+      "tracks",
       "users",
       "workspace_memberships",
       "workspaces",
@@ -65,6 +70,83 @@ describePg("PostgreSQL migration runner", () => {
     ]);
   });
 
+  it("rejects a 2A fact or track whose profile belongs to another workspace", async () => {
+    const workspaceA = randomUUID();
+    const workspaceB = randomUUID();
+    await isolated.pool.query(
+      `INSERT INTO workspaces (id, name) VALUES
+         ($1, 'Tenant A'), ($2, 'Tenant B')`,
+      [workspaceA, workspaceB],
+    );
+    const profileA = randomUUID();
+    const profileB = randomUUID();
+    await isolated.pool.query(
+      `INSERT INTO profiles (id, workspace_id, updated_at) VALUES
+         ($1, $2, now()), ($3, $4, now())`,
+      [profileA, workspaceA, profileB, workspaceB],
+    );
+
+    await expect(
+      isolated.pool.query(
+        `INSERT INTO profile_facts
+           (id, workspace_id, profile_id, type, key, value_json, source_type,
+            confidence, status, checked_at)
+         VALUES ($1, $2, $3, 'skill', 'Cross-tenant', '"nope"'::jsonb,
+                 'manual', '1', 'confirmed', now())`,
+        [randomUUID(), workspaceA, profileB],
+      ),
+    ).rejects.toThrow(/profile_facts_profile_workspace/);
+
+    await expect(
+      isolated.pool.query(
+        `INSERT INTO tracks
+           (id, workspace_id, profile_id, type, active, preferences_json,
+            scoring_weights_json, search_strategy_json, updated_at)
+         VALUES ($1, $2, $3, 'career', false, '{}'::jsonb, '{}'::jsonb,
+                 '{}'::jsonb, now())`,
+        [randomUUID(), workspaceA, profileB],
+      ),
+    ).rejects.toThrow(/tracks_profile_workspace/);
+
+    const ownFact = await isolated.pool.query(
+      `INSERT INTO profile_facts
+         (id, workspace_id, profile_id, type, key, value_json, source_type,
+          confidence, status, checked_at)
+       VALUES ($1, $2, $3, 'skill', 'Own tenant', '"yes"'::jsonb,
+               'manual', '1', 'confirmed', now())`,
+      [randomUUID(), workspaceA, profileA],
+    );
+    expect(ownFact.rowCount).toBe(1);
+  });
+
+  it("applies batch 2A to an existing Slice 1 schema without replaying Slice 1", async () => {
+    const existing = await createIsolatedPostgres();
+    try {
+      const migrations = readPostgresMigrations();
+      const first = await runPostgresMigrations(
+        existing.pool,
+        migrations.filter((migration) => migration.version === "0001"),
+      );
+      expect(first.applied).toEqual(["0001"]);
+      const workspaceId = randomUUID();
+      await existing.pool.query(
+        "INSERT INTO workspaces (id, name) VALUES ($1, 'Existing staging workspace')",
+        [workspaceId],
+      );
+
+      const second = await runPostgresMigrations(existing.pool);
+      expect(second.applied).toEqual(["0002"]);
+      expect(second.alreadyApplied).toEqual(["0001"]);
+      const retained = await existing.pool.query<{ name: string }>(
+        "SELECT name FROM workspaces WHERE id = $1",
+        [workspaceId],
+      );
+      expect(retained.rows[0]?.name).toBe("Existing staging workspace");
+    } finally {
+      await existing.teardown();
+    }
+  });
+
   it("fails when a previously applied migration checksum is altered", async () => {
     const migration = readPostgresMigrations()[0];
     await expect(
@@ -82,8 +164,8 @@ describePg("PostgreSQL migration runner", () => {
         runPostgresMigrations(fresh.pool),
       ]);
       const applied = [...left.applied, ...right.applied];
-      expect(applied).toEqual(["0001"]);
-      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(1);
+      expect(applied).toEqual(["0001", "0002"]);
+      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(2);
     } finally {
       await fresh.teardown();
     }
