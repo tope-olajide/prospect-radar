@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 12;
 
 const BASELINE_TABLES_SQL = `
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -1093,6 +1093,74 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
         created_at TEXT NOT NULL
       );`);
       sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_stage_confirmations_pipeline ON stage_confirmations(workspace_id, pipeline_id, created_at);`);
+    },
+  },
+  {
+    version: 12,
+    up(sqlite) {
+      const addColumn = (table: string, column: string, definition: string) => {
+        const columns = sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+        if (!columns.some((item) => item.name === column)) {
+          sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+        }
+      };
+
+      addColumn("jobs", "lease_token", "TEXT");
+      addColumn("agent_activity", "workspace_id", "TEXT");
+      addColumn("agent_activity", "run_id", "TEXT");
+      addColumn("agent_activity", "step_key", "TEXT");
+      addColumn("agent_activity", "artifact_refs_json", "TEXT NOT NULL DEFAULT '[]'");
+      addColumn("run_steps", "step_name", "TEXT NOT NULL DEFAULT ''");
+      addColumn("run_steps", "duration_ms", "INTEGER NOT NULL DEFAULT 0");
+      addColumn("run_steps", "input_json", "TEXT NOT NULL DEFAULT '{}'");
+      addColumn("run_steps", "output_json", "TEXT NOT NULL DEFAULT '{}'");
+      addColumn("run_steps", "artifact_refs_json", "TEXT NOT NULL DEFAULT '[]'");
+      addColumn("run_steps", "error", "TEXT");
+      addColumn("run_steps", "attempt", "INTEGER NOT NULL DEFAULT 0");
+
+      for (const [column, definition] of [
+        ["instruction", "TEXT"],
+        ["track_ids_json", "TEXT NOT NULL DEFAULT '[]'"],
+        ["budget_json", "TEXT NOT NULL DEFAULT '{}'"],
+        ["plan_json", "TEXT NOT NULL DEFAULT '[]'"],
+        ["status_detail", "TEXT"],
+        ["pause_requested", "INTEGER NOT NULL DEFAULT 0"],
+        ["cancel_requested", "INTEGER NOT NULL DEFAULT 0"],
+        ["started_at", "TEXT"],
+        ["finished_at", "TEXT"],
+        ["result_json", "TEXT NOT NULL DEFAULT '{}'"],
+      ] as const) {
+        addColumn("runs", column, definition);
+      }
+
+      for (const [column, definition] of [
+        ["kind", "TEXT NOT NULL DEFAULT 'due_work'"],
+        ["timezone", "TEXT NOT NULL DEFAULT 'UTC'"],
+        ["revision", "INTEGER NOT NULL DEFAULT 1"],
+        ["automation_id", "TEXT"],
+        ["platform_status", "TEXT NOT NULL DEFAULT 'pending'"],
+        ["last_error", "TEXT"],
+        ["replacement_json", "TEXT"],
+        ["last_window_key", "TEXT"],
+      ] as const) {
+        addColumn("schedules", column, definition);
+      }
+
+      for (const [column, definition] of [
+        ["outcome_type", "TEXT NOT NULL DEFAULT 'confirmed'"],
+        ["details_json", "TEXT NOT NULL DEFAULT '{}'"],
+        ["amount_cents", "INTEGER"],
+        ["currency", "TEXT"],
+      ] as const) {
+        addColumn("outcomes", column, definition);
+      }
+
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_outcomes_workspace_date ON outcomes(workspace_id, confirmed, recorded_at);`,
+      );
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_schedules_workspace ON schedules(workspace_id, enabled);`,
+      );
     },
   },
 ];

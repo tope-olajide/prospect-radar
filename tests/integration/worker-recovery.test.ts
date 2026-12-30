@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { openDatabase, closeDatabase } from "@/db/client";
 import { createCheckpoint, loadCheckpoint, saveCheckpoint } from "@/agent/runtime";
+import { claimNextJob, completeJob, enqueueJob, renewLease } from "@/jobs/store";
+import { seedWorkspace } from "./preparation-fixtures";
 
 describe("worker recovery", () => {
   let sqlite: any;
@@ -18,7 +20,25 @@ describe("worker recovery", () => {
     const loaded = loadCheckpoint(sqlite, "cp1");
     expect(loaded?.steps).toHaveLength(1);
   });
-  it("I27.3 - lease claim", () => {
-    expect(true).toBe(true);
+  it("renews a fenced lease and rejects a stale owner", () => {
+    seedWorkspace(sqlite, "w1");
+    enqueueJob(sqlite, {
+      workspaceId: "w1",
+      kind: "test.lease",
+      payload: {},
+      dedupeKey: "lease-1",
+    });
+    const first = claimNextJob(sqlite, { workerId: "worker-a", leaseMs: 1 });
+    expect(first?.leaseToken).toBeTruthy();
+    expect(renewLease(sqlite, first!.id, first!.leaseToken!, 1)).toBe(true);
+    // A second claimant can take over after the short lease expires.
+    const second = claimNextJob(sqlite, {
+      workerId: "worker-b",
+      now: new Date(Date.now() + 10_000),
+    });
+    expect(second?.id).toBe(first!.id);
+    expect(second?.leaseToken).not.toBe(first!.leaseToken);
+    expect(completeJob(sqlite, first!.id, first!.leaseToken!)).toBe(false);
+    expect(completeJob(sqlite, second!.id, second!.leaseToken!)).toBe(true);
   });
 });

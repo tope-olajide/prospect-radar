@@ -50,7 +50,9 @@ test("owner prepares evidence, edits a revision, reviews it, and exports only th
 
   await page.reload();
   await page.getByLabel("Opportunity").selectOption({ label: "Platform Engineer — career" });
-  await page.getByRole("button", { name: /Open Resume revision 2/ }).click();
+  const openRevision = page.getByRole("button", { name: /Open Resume revision 2/ });
+  await expect(openRevision).toBeEnabled();
+  await openRevision.click();
   await expect(page.getByLabel("Document text")).toHaveValue(
     "Edited, owner-reviewed draft text with no unsupported claims.",
   );

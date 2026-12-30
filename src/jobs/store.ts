@@ -13,6 +13,7 @@ export interface DurableJob {
   availableAt: string;
   leaseOwner: string | null;
   leaseUntil: string | null;
+  leaseToken: string | null;
   attempts: number;
   lastError: string | null;
   createdAt: string;
@@ -29,6 +30,7 @@ interface JobRow {
   available_at: string;
   lease_owner: string | null;
   lease_until: string | null;
+  lease_token: string | null;
   attempts: number;
   last_error: string | null;
   created_at: string;
@@ -57,6 +59,7 @@ function toJob(row: JobRow): DurableJob {
     availableAt: row.available_at,
     leaseOwner: row.lease_owner,
     leaseUntil: row.lease_until,
+    leaseToken: row.lease_token,
     attempts: row.attempts,
     lastError: row.last_error,
     createdAt: row.created_at,
@@ -97,7 +100,7 @@ export function enqueueJob(
     sqlite
       .prepare(
         `UPDATE jobs SET state = 'queued', available_at = ?, lease_owner = NULL, lease_until = NULL,
-         last_error = NULL, updated_at = ? WHERE dedupe_key = ? AND state = 'failed'`,
+         lease_token = NULL, last_error = NULL, updated_at = ? WHERE dedupe_key = ? AND state = 'failed'`,
       )
       .run(input.availableAt ?? now, now, input.dedupeKey);
   }
@@ -112,6 +115,7 @@ export function claimNextJob(
   const now = input.now ?? new Date();
   const nowIso = now.toISOString();
   const leaseUntil = new Date(now.getTime() + (input.leaseMs ?? 5 * 60_000)).toISOString();
+  const token = crypto.randomUUID();
   const claim = sqlite.transaction(() => {
     const row = sqlite
       .prepare(
@@ -122,34 +126,60 @@ export function claimNextJob(
       )
       .get(nowIso, nowIso) as JobRow | undefined;
     if (!row) return null;
-    sqlite
+    const changed = sqlite
       .prepare(
-        `UPDATE jobs SET state = 'running', lease_owner = ?, lease_until = ?, attempts = attempts + 1, updated_at = ?
-         WHERE id = ?`,
+        `UPDATE jobs SET state = 'running', lease_owner = ?, lease_until = ?, lease_token = ?,
+         attempts = attempts + 1, updated_at = ?
+         WHERE id = ? AND state = ?`,
       )
-      .run(input.workerId, leaseUntil, nowIso, row.id);
+      .run(input.workerId, leaseUntil, token, nowIso, row.id, row.state);
+    if (changed.changes !== 1) return null;
     return sqlite.prepare("SELECT * FROM jobs WHERE id = ?").get(row.id) as JobRow;
   });
   const claimed = claim();
   return claimed ? toJob(claimed) : null;
 }
 
-export function completeJob(sqlite: Database.Database, id: string): void {
+export function completeJob(sqlite: Database.Database, id: string, leaseToken?: string | null): boolean {
   const now = new Date().toISOString();
-  sqlite
+  const result = sqlite
     .prepare(
-      `UPDATE jobs SET state = 'completed', lease_owner = NULL, lease_until = NULL, last_error = NULL, updated_at = ? WHERE id = ?`,
+      `UPDATE jobs SET state = 'completed', lease_owner = NULL, lease_until = NULL, lease_token = NULL,
+       last_error = NULL, updated_at = ? WHERE id = ? AND (? IS NULL OR lease_token = ?)`,
     )
-    .run(now, id);
+    .run(now, id, leaseToken ?? null, leaseToken ?? null);
+  return result.changes === 1;
 }
 
-export function failJob(sqlite: Database.Database, id: string, error: string): void {
+export function failJob(
+  sqlite: Database.Database,
+  id: string,
+  error: string,
+  leaseToken?: string | null,
+): boolean {
   const now = new Date().toISOString();
-  sqlite
+  const result = sqlite
     .prepare(
-      `UPDATE jobs SET state = 'failed', lease_owner = NULL, lease_until = NULL, last_error = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE jobs SET state = 'failed', lease_owner = NULL, lease_until = NULL, lease_token = NULL,
+       last_error = ?, updated_at = ? WHERE id = ? AND (? IS NULL OR lease_token = ?)`,
     )
-    .run(error.slice(0, 1000), now, id);
+    .run(error.slice(0, 1000), now, id, leaseToken ?? null, leaseToken ?? null);
+  return result.changes === 1;
+}
+
+export function renewLease(
+  sqlite: Database.Database,
+  id: string,
+  leaseToken: string,
+  leaseMs = 5 * 60_000,
+): boolean {
+  const now = new Date();
+  const result = sqlite
+    .prepare(
+      `UPDATE jobs SET lease_until = ?, updated_at = ? WHERE id = ? AND state = 'running' AND lease_token = ?`,
+    )
+    .run(new Date(now.getTime() + leaseMs).toISOString(), now.toISOString(), id, leaseToken);
+  return result.changes === 1;
 }
 
 export function retryJob(
@@ -157,19 +187,23 @@ export function retryJob(
   id: string,
   error: string,
   delayMs: number,
-): void {
+  leaseToken?: string | null,
+): boolean {
   const now = new Date();
-  sqlite
+  const result = sqlite
     .prepare(
       `UPDATE jobs SET state = 'queued', available_at = ?, lease_owner = NULL, lease_until = NULL,
-       last_error = ?, updated_at = ? WHERE id = ?`,
+       lease_token = NULL, last_error = ?, updated_at = ? WHERE id = ? AND (? IS NULL OR lease_token = ?)`,
     )
     .run(
       new Date(now.getTime() + delayMs).toISOString(),
       error.slice(0, 1000),
       now.toISOString(),
       id,
+      leaseToken ?? null,
+      leaseToken ?? null,
     );
+  return result.changes === 1;
 }
 
 export function createRun(

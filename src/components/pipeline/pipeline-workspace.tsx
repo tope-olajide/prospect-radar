@@ -167,6 +167,10 @@ export function PipelineWorkspace() {
   const [activityText, setActivityText] = useState("");
   const [activitySource, setActivitySource] = useState("");
   const [activityDelivery, setActivityDelivery] = useState("internal");
+  const [outcomeType, setOutcomeType] = useState<"confirmed" | "qualified" | "won">("confirmed");
+  const [outcomeDetails, setOutcomeDetails] = useState("");
+  const [outcomeAmount, setOutcomeAmount] = useState("");
+  const [outcomeCurrency, setOutcomeCurrency] = useState("NGN");
   const [rescheduleDates, setRescheduleDates] = useState<Record<string, string>>({});
   const [movedOpportunityId, setMovedOpportunityId] = useState("");
   const [error, setError] = useState("");
@@ -220,6 +224,32 @@ export function PipelineWorkspace() {
     const timer = window.setTimeout(() => setMovedOpportunityId(""), 700);
     return () => window.clearTimeout(timer);
   }, [movedOpportunityId, board]);
+
+  async function addOutcome() {
+    if (!detail) return;
+    setError("");
+    setBusy(true);
+    try {
+      const parsedAmount = outcomeAmount.trim() === "" ? null : Number(outcomeAmount);
+      if (parsedAmount !== null && (!Number.isFinite(parsedAmount) || parsedAmount < 0)) {
+        throw new Error("Enter a non-negative amount, or leave it blank.");
+      }
+      await mutateJson("/api/outcomes", "POST", {
+        opportunityId: detail.pipeline.opportunityId,
+        outcomeType,
+        details: outcomeDetails.trim(),
+        amountCents: parsedAmount === null ? null : Math.round(parsedAmount * 100),
+        currency: parsedAmount === null ? null : outcomeCurrency.trim().toUpperCase(),
+      });
+      setOutcomeDetails("");
+      setOutcomeAmount("");
+      setNotice("Confirmed outcome recorded. Growth and Overview now use it.");
+    } catch (caught) {
+      setError(friendlyError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function refresh(opportunityId?: string) {
     setBusy(true);
@@ -706,6 +736,61 @@ export function PipelineWorkspace() {
                     </div>
                   ))}
                   {detail.followups.length === 0 ? <p className="small muted">No follow-ups scheduled.</p> : null}
+                </div>
+              </PanelBody>
+            </div>
+
+            <div className="panel">
+              <PanelHeader
+                level={3}
+                title="Confirmed outcome"
+                description="Record what happened outside this app. Generated documents, uploads, and draft events are never counted as wins."
+              />
+              <PanelBody className="stack">
+                <div className="row" style={{ flexWrap: "wrap" }}>
+                  <label className="field">
+                    <span className="field-label">Outcome</span>
+                    <select
+                      className="field-input"
+                      value={outcomeType}
+                      onChange={(event) => setOutcomeType(event.target.value as "confirmed" | "qualified" | "won")}
+                    >
+                      <option value="confirmed">Confirmed external action</option>
+                      <option value="qualified">Qualified opportunity</option>
+                      <option value="won">Won</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Income amount (optional)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      className="field-input"
+                      value={outcomeAmount}
+                      onChange={(event) => setOutcomeAmount(event.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Currency</span>
+                    <input
+                      className="field-input"
+                      maxLength={3}
+                      value={outcomeCurrency}
+                      onChange={(event) => setOutcomeCurrency(event.target.value.toUpperCase())}
+                      disabled={outcomeAmount.trim() === ""}
+                    />
+                  </label>
+                  <label className="field" style={{ flex: "1 1 16rem" }}>
+                    <span className="field-label">Confirmation note</span>
+                    <input
+                      className="field-input"
+                      value={outcomeDetails}
+                      onChange={(event) => setOutcomeDetails(event.target.value)}
+                      placeholder="e.g. signed statement of work"
+                    />
+                  </label>
+                  <Button onClick={() => void addOutcome()} disabled={busy}>Record outcome</Button>
                 </div>
               </PanelBody>
             </div>

@@ -4,6 +4,7 @@ import { getDatabase } from "@/lib/db";
 import { requireWorkspacePage } from "@/lib/workspace-page";
 import { lastCareerScan, getScanSteps } from "@/modules/discovery/scan";
 import { listOpportunities } from "@/modules/opportunities";
+import { listDueFollowups } from "@/modules/followups";
 import { OverviewScanButton } from "./overview-scan-button";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,36 @@ export default async function WorkspaceOverviewPage() {
   const sourceIssues = steps.filter(
     (step) => step.checkpoint.error && typeof step.checkpoint.error === "string",
   ).length;
+  const dueFollowups = listDueFollowups(sqlite, session.workspaceId, new Date().toISOString()).length;
+  const confirmedOutcomes = (
+    sqlite
+      .prepare(
+        "SELECT COUNT(*) AS count FROM outcomes WHERE workspace_id = ? AND confirmed = 1 AND outcome_type NOT LIKE '%draft%'",
+      )
+      .get(session.workspaceId) as { count: number }
+  ).count;
+  const approvedDocuments = (
+    sqlite
+      .prepare("SELECT COUNT(*) AS count FROM generated_documents WHERE workspace_id = ? AND status = 'approved'")
+      .get(session.workspaceId) as { count: number }
+  ).count;
+  const upcomingDeadlines = (
+    sqlite
+      .prepare(
+        `SELECT COUNT(*) AS count FROM opportunities
+         WHERE workspace_id = ? AND deadline_at IS NOT NULL AND deadline_at >= ?
+         AND stage NOT IN ('won', 'dismissed', 'archived')`,
+      )
+      .get(session.workspaceId, new Date().toISOString()) as { count: number }
+  ).count;
+  const nextSchedule = sqlite
+    .prepare(
+      `SELECT cron, timezone, platform_status FROM schedules
+       WHERE workspace_id = ? AND enabled = 1 ORDER BY id LIMIT 1`,
+    )
+    .get(session.workspaceId) as
+    | { cron: string; timezone: string; platform_status: string }
+    | undefined;
 
   return (
     <div className="page-stack">
@@ -103,6 +134,40 @@ export default async function WorkspaceOverviewPage() {
           </PanelBody>
         </Panel>
       </div>
+
+      <div className="grid-four metrics-grid" role="list" aria-label="Workspace progress">
+        <Link role="listitem" className="card metric-card" href="/workspace/pipeline">
+          <span className="small muted">Due follow-ups</span>
+          <strong className="tabular">{dueFollowups}</strong>
+        </Link>
+        <Link role="listitem" className="card metric-card" href="/workspace/pipeline">
+          <span className="small muted">Upcoming deadlines</span>
+          <strong className="tabular">{upcomingDeadlines}</strong>
+        </Link>
+        <Link role="listitem" className="card metric-card" href="/workspace/preparation">
+          <span className="small muted">Approved revisions</span>
+          <strong className="tabular">{approvedDocuments}</strong>
+        </Link>
+        <Link role="listitem" className="card metric-card" href="/workspace/growth">
+          <span className="small muted">Confirmed outcomes</span>
+          <strong className="tabular">{confirmedOutcomes}</strong>
+        </Link>
+      </div>
+
+      <Panel>
+        <PanelHeader
+          title="Next schedule"
+          description={nextSchedule ? "Saved schedule; Fly reconciliation state is shown explicitly." : "No enabled schedule yet."}
+          action={<Link href="/workspace/settings" className="btn btn-secondary btn-sm">Manage schedule</Link>}
+        />
+        <PanelBody>
+          <p className="small muted" style={{ margin: 0 }}>
+            {nextSchedule
+              ? `${nextSchedule.cron} in ${nextSchedule.timezone} · ${nextSchedule.platform_status}`
+              : "Set a bounded due-work schedule in Settings. Nothing is sent automatically."}
+          </p>
+        </PanelBody>
+      </Panel>
 
       <div className="grid-two">
         <Panel>

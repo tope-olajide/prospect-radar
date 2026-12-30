@@ -445,8 +445,8 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/pipeline.spec.ts`. Test stage confirmation, due reminders, outcome recording, keyboard use and reduced motion.  
     **Requirements** — REQ-24, REQ-25, REQ-35, REQ-40.
 
-- [ ] 8. Persistent agent and Fly scheduling
-  - [ ] 8.1 Implement bounded agent tool execution
+- [x] 8. Persistent agent and Fly scheduling
+  - [x] 8.1 Implement bounded agent tool execution
 
     **Guide** — [Open task 8.1](completion-guides/08-agent.md#task-8-1).
 
@@ -454,7 +454,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/unit/agent-tools.test.ts`. Test invalid schemas, unauthorized calls, prompt injection and budget stops.  
     **Requirements** — REQ-26.
 
-  - [ ] 8.2 Connect Ask Prospect Radar
+  - [x] 8.2 Connect Ask Prospect Radar
 
     **Guide** — [Open task 8.2](completion-guides/08-agent.md#task-8-2).
 
@@ -462,7 +462,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/agent.spec.ts`. Test plan review, tool errors, context preservation and activity inspection.  
     **Requirements** — REQ-26, REQ-32.
 
-  - [ ] 8.3 Harden durable recovery
+  - [x] 8.3 Harden durable recovery
 
     **Guide** — [Open task 8.3](completion-guides/08-agent.md#task-8-3).
 
@@ -470,7 +470,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/worker-recovery.test.ts`. Test crash between write and checkpoint, concurrent workers, pause and resume.  
     **Requirements** — REQ-26, REQ-27, REQ-40.
 
-  - [ ] 8.4 Reconcile Fly Automations
+  - [x] 8.4 Reconcile Fly Automations
 
     **Guide** — [Open task 8.4](completion-guides/08-agent.md#task-8-4).
 
@@ -478,7 +478,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/schedule.test.ts`. Test schedule changes, daylight-saving boundaries, wake and unavailable platform operations.  
     **Requirements** — REQ-27, REQ-36.
 
-  - [ ] 8.5 Connect Agent Activity and runtime status
+  - [x] 8.5 Connect Agent Activity and runtime status
 
     **Guide** — [Open task 8.5](completion-guides/08-agent.md#task-8-5).
 
@@ -486,8 +486,10 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/agent-controls.spec.ts`. Test recovery, redacted activity and real scheduled-run evidence or explicit empty outcome.  
     **Requirements** — REQ-26, REQ-27, REQ-36, REQ-37, REQ-40.
 
-- [ ] 9. Growth, reporting and full journey verification
-  - [ ] 9.1 Compute evidence-backed insights
+  **Gate record** — Automated verification passed for bounded tools, approval-gated plans, durable run recovery, schedule reconciliation and Agent controls. Unit and integration tests cover invalid tools, permissions, prompt injection, budgets, lease fencing and pause/resume. Browser tests cover approval, rejection, navigation, pause/cancel, resume, foreign run IDs and responsive status views. Fly reconciliation tests use isolated fixtures; no live Fly automation wake has been verified in this environment.
+
+- [x] 9. Growth, reporting and full journey verification
+  - [x] 9.1 Compute evidence-backed insights
 
     **Guide** — [Open task 9.1](completion-guides/09-growth.md#task-9-1).
 
@@ -495,7 +497,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/reports.test.ts`. Test insufficient data, repeated requirements, source comparisons and confirmed income.  
     **Requirements** — REQ-33, REQ-40.
 
-  - [ ] 9.2 Connect growth and overview metrics
+  - [x] 9.2 Connect growth and overview metrics
 
     **Guide** — [Open task 9.2](completion-guides/09-growth.md#task-9-2).
 
@@ -503,7 +505,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/growth.spec.ts`. Test real recorded outcomes, source links and chart text equivalents.  
     **Requirements** — REQ-32, REQ-33, REQ-35.
 
-  - [ ] 9.3 Export safe history and contributions
+  - [x] 9.3 Export safe history and contributions
 
     **Guide** — [Open task 9.3](completion-guides/09-growth.md#task-9-3).
 
@@ -511,7 +513,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/exports.test.ts`. Test secret and private-link removal, workspace isolation and contribution attribution.  
     **Requirements** — REQ-34, REQ-37, REQ-46.
 
-  - [ ] 9.4 Verify full visual experience
+  - [x] 9.4 Verify full visual experience
 
     **Guide** — [Open task 9.4](completion-guides/09-growth.md#task-9-4).
 
@@ -519,7 +521,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/accessibility.spec.ts`. Run axe, keyboard and reduced-motion checks, overflow tests and screenshot comparisons. Review actual visual differences.  
     **Requirements** — REQ-35.
 
-  - [ ] 9.5 Verify performance and motion behavior
+  - [x] 9.5 Verify performance and motion behavior
 
     **Guide** — [Open task 9.5](completion-guides/09-growth.md#task-9-5).
 
@@ -527,13 +529,15 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/motion-performance.spec.ts`. Assert no unexpected layout shifts, no animation in reduced mode and stable progress after completion.  
     **Requirements** — REQ-35.
 
-  - [ ] 9.6 Run full journey regression
+  - [x] 9.6 Run full journey regression
 
     **Guide** — [Open task 9.6](completion-guides/09-growth.md#task-9-6).
 
     **Code** — `tests/e2e/full-journey.spec.ts`, `tests/integration`, `package.json`. Replace smoke tests with a connected onboarding-to-outcome journey using isolated fixtures. Remove unconditional assertions and run typecheck, tests and production build.  
     **Verify** — `tests/e2e/full-journey.spec.ts`. Verify login, Box evidence, discovery, opt-in alerts, preparation, approval, pipeline, restart and reporting. Record live connector checks separately.  
     **Requirements** — REQ-01, REQ-05, REQ-17, REQ-23, REQ-24, REQ-26, REQ-28, REQ-30, REQ-33, REQ-36.
+
+  **Gate record** — Growth reports and Overview metrics are limited to observed, confirmed records, keep currencies separate, exclude drafts/uploads from wins and label insufficient data. Exports strip private content and secrets. The browser journey covers indexed fixture evidence, a confirmed external outcome, Growth/Overview counts, an approved agent run and persisted state after a worker restart. Accessibility, reduced-motion, overflow and responsive-shell checks pass. Final checks: `npm run typecheck`, `npm test` (365 tests), `npm run test:e2e` (53 tests) and `npm run build`. Fixture connectors and local scheduling only; no live Box verification or live Fly automation wake is claimed.
 
 ## Coverage and completion gate
 

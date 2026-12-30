@@ -42,7 +42,7 @@ export function ActivityClient() {
     <div className="space-y-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Agent</p>
-        <h1 className="mt-2 text-3xl font-semibold text-white">Agent activity</h1>
+        <h2 className="mt-2 text-3xl font-semibold text-white">Routing history</h2>
         <p className="mt-2 max-w-3xl text-sm text-slate-400">
           See which connector was selected, why it ran, and how its usage was accounted for.
           Private page content and credentials are not shown in this summary.

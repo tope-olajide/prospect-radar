@@ -24,6 +24,12 @@ import {
 } from "@/modules/discovery/scan";
 import { dispatchOutbox, type DispatchDependencies } from "@/modules/resend/dispatch";
 import { getFollowup, recordActivity } from "@/modules/followups";
+import { executeAgentRun } from "@/agent/runtime";
+import {
+  getSchedule,
+  runBoundedDueWork,
+  startScheduledWindow,
+} from "@/modules/settings/schedules";
 
 export const DEFAULT_WORKER_COMMAND = "tsx src/jobs/worker.ts";
 
@@ -182,19 +188,48 @@ export async function processNextJob(
           metadata: { followupId: followup.id, dueAt: followup.dueAt, timezone: followup.timezone },
         });
       }
+    } else if (job.kind === "agent.execute") {
+      const runId = typeof job.payload.runId === "string" ? job.payload.runId : "";
+      if (!runId) throw new Error("The agent job does not contain a run reference.");
+      const outcome = executeAgentRun(sqlite, job.workspaceId, runId);
+      if (outcome.outcome === "paused") {
+        retryJob(sqlite, job.id, outcome.detail, 30_000, job.leaseToken);
+        recordRunJobState(sqlite, job.id);
+        return "retried";
+      }
+    } else if (job.kind === "scheduled.tick") {
+      const scheduleId = typeof job.payload.scheduleId === "string" ? job.payload.scheduleId : "";
+      if (!scheduleId) throw new Error("The scheduled job does not contain a schedule reference.");
+      const window = startScheduledWindow(sqlite, job.workspaceId, scheduleId);
+      if (window.status === "disabled" || window.status === "duplicate") {
+        completeJob(sqlite, job.id, job.leaseToken);
+        recordRunJobState(sqlite, job.id);
+        return "empty";
+      }
+      const result = runBoundedDueWork(sqlite, job.workspaceId, 20);
+      sqlite
+        .prepare(
+          `UPDATE schedules SET lastResult = ?, lastRunAt = ? WHERE id = ? AND workspace_id = ?`,
+        )
+        .run(
+          JSON.stringify({ status: "completed", ...result }),
+          new Date().toISOString(),
+          scheduleId,
+          job.workspaceId,
+        );
     } else if (job.kind === "notification.dispatch") {
       const outboxId = typeof job.payload.outboxId === "string" ? job.payload.outboxId : "";
       if (!outboxId) throw new Error("The notification job does not contain an outbox reference.");
       const result = await dispatchOutbox(sqlite, outboxId, options.notificationDependencies);
       if (result.retry) {
-        retryJob(sqlite, job.id, "The email provider outcome was uncertain; retrying with the same key.", result.delayMs ?? 60_000);
+        retryJob(sqlite, job.id, "The email provider outcome was uncertain; retrying with the same key.", result.delayMs ?? 60_000, job.leaseToken);
         recordRunJobState(sqlite, job.id);
         return "retried";
       }
     } else {
       throw new Error(`No processor is installed for job type ${job.kind}.`);
     }
-    completeJob(sqlite, job.id);
+    completeJob(sqlite, job.id, job.leaseToken);
     recordRunJobState(sqlite, job.id);
     return "completed";
   } catch (error) {
@@ -211,14 +246,14 @@ export async function processNextJob(
       error.retryable &&
       job.attempts < 3
     ) {
-      retryJob(sqlite, job.id, jobFailureMessage(error), 1_000 * 2 ** (job.attempts - 1));
+      retryJob(sqlite, job.id, jobFailureMessage(error), 1_000 * 2 ** (job.attempts - 1), job.leaseToken);
       recordRunJobState(sqlite, job.id);
       return "retried";
     }
     if (!(error instanceof BoxGatewayError || error instanceof ParserError || error instanceof OcrError || error instanceof ProviderError || error instanceof ScanSetupError)) {
       console.error("Durable job failed", { jobId: job.id, kind: job.kind, error });
     }
-    failJob(sqlite, job.id, jobFailureMessage(error));
+    failJob(sqlite, job.id, jobFailureMessage(error), job.leaseToken);
     recordRunJobState(sqlite, job.id);
     return "failed";
   }

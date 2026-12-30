@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Dialog } from "@/components/ui";
+import { AskPanel } from "@/components/agent/ask-panel";
 import LogoutButton from "@/app/workspace/logout-button";
 
 type NavItem = {
@@ -17,6 +17,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Discover",
     items: [
       { href: "/workspace/overview", label: "Overview" },
+      { href: "/workspace/growth", label: "Growth" },
       { href: "/workspace/radar", label: "Radar" },
       { href: "/workspace/pipeline", label: "Pipeline" },
     ],
@@ -48,6 +49,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 
 const PAGE_TITLES: Record<string, string> = {
   "/workspace/overview": "Overview",
+  "/workspace/growth": "Growth",
   "/workspace/radar": "Radar",
   "/workspace/pipeline": "Pipeline",
   "/workspace/career": "Career",
@@ -307,26 +309,7 @@ export function WorkspaceShell({
         </>
       ) : null}
 
-      <Dialog open={askOpen} title="Ask Prospect Radar" onClose={closeAsk}>
-        <div className="stack-sm">
-          <p>
-            Agent tools are being connected in a later slice. For now, use the workspace screens to
-            prepare your profile and preferences.
-          </p>
-          <p className="small muted">
-            No model call is made from this dialog. It will remain available as the agent gains
-            verified, budgeted tools.
-          </p>
-          <div className="row">
-            <Link href="/workspace/onboarding" className="btn btn-primary btn-sm" onClick={closeAsk}>
-              Open profile setup
-            </Link>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={closeAsk}>
-              Close
-            </button>
-          </div>
-        </div>
-      </Dialog>
+      <AskPanel open={askOpen} onClose={closeAsk} />
     </>
   );
 }
