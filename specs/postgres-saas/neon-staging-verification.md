@@ -29,29 +29,32 @@ A named operator creates one dedicated Neon branch from an empty/synthetic
 source. It must not be the production branch. The operator then creates:
 
 - `pr_migrator`: owns the schema and runs migrations, bootstrap and import.
-- `pr_runtime`: used by the web app; it may read/write application rows but
-  must not own tables, create schemas or receive the Neon API key.
+- `pr_runtime`: used by the web app; it receives only the explicit application
+  table privileges below. It must not own tables, create schemas or receive the
+  Neon API key.
 
-After the migration has created the tables, the migration role grants runtime
-DML and sets default privileges for later migrations. Example SQL, to be run by
-the operator only after checking the actual role names:
+As the Neon database owner, grant the runtime role `CONNECT` on the database.
+Keep both connection URLs server-only in the approved secret store; neither may
+be a `NEXT_PUBLIC_` value or be exposed to the browser.
 
-```sql
-GRANT CONNECT ON DATABASE <staging_database> TO pr_runtime;
-GRANT USAGE ON SCHEMA public TO pr_runtime;
-REVOKE CREATE ON SCHEMA public FROM pr_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO pr_runtime;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO pr_runtime;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO pr_runtime;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO pr_runtime;
-```
+After the migration has created the tables, run
+[the runtime-role grant script](neon-runtime-role-grants.sql) with the migration
+role. It replaces any previous runtime table grants, has no blanket default
+privileges, denies `postgres_migrations` entirely and gives `legacy_aliases`
+only the read permission required to resolve imported evidence references.
+Then run [the runtime-role check](neon-runtime-role-check.sql) and confirm:
+
+- no expected-requirement rows are missing;
+- no unexpected privilege rows are returned;
+- `can_read_migrations` and `can_create_in_public` are `false`;
+- all three alias-write columns are `false`.
+
+Future application tables need an explicit reviewed grant addition. Do not add
+default privileges to make them appear automatically.
 
 Before proceeding, confirm from the two connection URLs that `current_user` is
-different for migration and runtime, and confirm the runtime role cannot create
-a schema. Record the role names and the verification result; do not record the
-secrets.
+different for migration and runtime, and keep the check output as evidence. Do
+not record the secrets.
 
 ## 2. Apply the baseline with the migration role
 
@@ -142,18 +145,23 @@ onboarding completion, reload and provider-request checks all pass. A re-import
 after the browser journey must fail because the journey intentionally edits
 PostgreSQL rows; that is the drift guard working, not a failure to fix.
 
-## 5. Evidence and cleanup
+## 5. Neon result record
 
-Record:
+Fill this table only from real, authorized execution on the dedicated staging
+branch. Do not copy local results into these rows.
 
-- Neon project/branch identifiers and approved purpose (not production).
-- The fact that migration and runtime `current_user` values differ and the
-  runtime role lacks schema creation.
-- Migration apply/no-op output, the synthetic bootstrap result and the Slice 1
-  browser result.
-- The 2A import report, the 2A browser result, the screenshot location and the
-  provider-disabled check.
-- Any limitation actually observed.
+| Required result | Result | Evidence to attach |
+| --- | --- | --- |
+| Neon project/branch identifier and approved purpose | Pending | Branch identity and confirmation it is not production |
+| Migration role run: `0001` and `0002` applied; rerun no-op | Pending | Apply/no-op output and migration `current_user` |
+| Runtime role check: required grants present; forbidden records denied; no schema creation | Pending | Output of [the role check](neon-runtime-role-check.sql) and runtime `current_user` |
+| Synthetic Slice 1 authentication and workspace browser journey | Pending | Bootstrap confirmation, Playwright result and screenshot |
+| Synthetic 2A import and verification | Pending | Dry-run and import report counts, identifiers and digests |
+| Synthetic 2A profile/tracks browser journey | Pending | Playwright result, screenshot and provider-disabled check |
+| Fresh or fresh-branch cleanup | Pending | Stop, revoke, delete and residual history record |
+
+Also record any limitation actually observed. Never record connection strings,
+password hashes, source customer content or the Neon API key in this table.
 
 After the recorded window, a named operator stops the staging app, revokes the
 staging credentials, deletes the dedicated branch and verifies it is not
@@ -163,5 +171,6 @@ staging deletion command on the production project/branch.
 ## Current state
 
 No branch, role, secret, production copy or Neon API key was created or used
-for the local checkpoint. This section must remain unexecuted until the operator
-authorizes it.
+for this verification. The runtime grants and result record are prepared but
+the procedure remains unexecuted until the operator authorizes the branch and
+separate roles.

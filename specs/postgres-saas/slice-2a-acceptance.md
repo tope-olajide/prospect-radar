@@ -1,7 +1,9 @@
 # Batch 2A acceptance evidence — workspace, profile, onboarding and tracks
 
-Status: **PM review received; acceptance pending.** This is the 2A checkpoint only.
-Batch 2B has not started, and this is not “Slice 2 complete.”
+Status: **Local checkpoints provisionally accepted; final 2A acceptance pending.**
+This is the 2A checkpoint only. Batch 2B has not started, and this is not “Slice 2
+complete.” Final acceptance still requires the authorized Neon staging
+verification and approval of the recorded decisions.
 
 ## PM review status — 2026-12-30
 
@@ -15,10 +17,12 @@ The PM described the local evidence as provisionally satisfactory and requested:
 | Verify Slice 1 on a dedicated Neon staging branch with separate roles | **Pending operator authorization.** No Neon branch or credential was created or used. |
 | Repeat the 2A import and browser journey on that branch | **Pending the preceding Neon authorization and Slice 1 check.** |
 | Document the data-handling policy before a real customer snapshot | **Recorded, approval pending.** No real customer snapshot was imported. |
+| Narrow the Neon runtime role to required application permissions | **Done locally; Neon role check still pending.** Explicit grants replace blanket table/default grants. Runtime reads `legacy_aliases` only to resolve imported evidence IDs; it cannot write that mapping and cannot read `postgres_migrations`. See [the grant script](neon-runtime-role-grants.sql) and [the check](neon-runtime-role-check.sql). |
 
-The decision record, staging-data policy and Neon verification procedure are
-linked from the sections below. Production remains unchanged and batch 2B has
-not started.
+The latest PM review provisionally accepted the local checkpoints and left final
+acceptance pending the authorized Neon run. The decision record, staging-data
+policy and Neon verification procedure are linked from the sections below.
+Production remains unchanged and batch 2B has not started.
 
 ## Scope delivered
 
@@ -120,6 +124,14 @@ workspaces, and a second import creates no new aliases and no duplicate rows.
 - The browser run captured no request matching Gemini, Box or OpenAI endpoints.
   The stage 2A routes import no provider client and contain no signup or
   registration route.
+- Local role-scoped verification — a disposable PostgreSQL 16 database used
+  separate `pr_migrator` and `pr_runtime` login roles. With the migration role
+  seeding/importing and the runtime role serving the app, the privilege check
+  returned zero missing and zero unexpected rows. Runtime could not read
+  `postgres_migrations`, could not create in `public`, and had no write
+  permission on `legacy_aliases`; it retained only the read needed for fact
+  resolution. Both the Slice 1 and 2A Playwright journeys passed under that
+  restricted runtime role. This is local evidence, not the pending Neon run.
 - Screenshot: `screenshots/slice2a-staging-profile-tracks.png`.
 
 Runbook: `specs/postgres-saas/slice-2a-runbook.md`.
@@ -139,14 +151,13 @@ Runbook: `specs/postgres-saas/slice-2a-runbook.md`.
 ## Limits of this evidence
 
 - Validation ran on a **local disposable PostgreSQL 16 cluster** with synthetic
-  data. No Neon staging branch was contacted in this run. If the checkpoint's
-  entry condition requires an approved Neon staging copy rather than a local
-  rehearsal, that import is still outstanding and must be reviewed before
-  acceptance.
+  data. No Neon staging branch was contacted in this run. The Slice 1 and 2A
+  local checkpoints are committed separately as reviewed, but the Neon
+  migration, authentication, import and browser results are still outstanding.
+- The local role-scoped check proves the explicit grants work for the current
+  app paths; it does not replace checking the actual Neon roles and privileges.
 - The production cutover, RLS enforcement and release-gate attacks are outside
   this batch and must not be inferred from this report.
-- The working tree at this review point includes the Slice 1 and 2A changes and
-  has not been committed as a reviewable checkpoint commit.
 
 ## PM decision
 

@@ -1,0 +1,62 @@
+-- Run as the migration/owner role after applying migrations 0001 and 0002.
+-- Create the pr_migrator and pr_runtime roles and grant database CONNECT as the
+-- Neon database owner before running this file. Never use this role for the
+-- application or give its connection URL to the web app.
+--
+-- The runtime role gets only the DML the current stage application uses. There
+-- are no blanket table grants, no default privileges and no sequence grants:
+-- all current IDs are UUIDs. A future migration that adds an application table
+-- must update this explicit list in the same reviewed change.
+
+BEGIN;
+
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM pr_runtime;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM pr_runtime;
+REVOKE CREATE ON SCHEMA public FROM pr_runtime;
+GRANT USAGE ON SCHEMA public TO pr_runtime;
+
+-- Authentication, session and login-throttle paths.
+GRANT SELECT ON public.users TO pr_runtime;
+GRANT SELECT ON public.workspace_memberships TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.sessions TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.auth_throttle TO pr_runtime;
+
+-- Workspace and profile paths.
+GRANT SELECT, UPDATE ON public.workspaces TO pr_runtime;
+GRANT SELECT, UPDATE ON public.profiles TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.profile_facts TO pr_runtime;
+
+-- Legacy alias resolution is a read-only dependency of imported fact
+-- decisions. Only the migration role may create or change these mappings.
+GRANT SELECT ON public.legacy_aliases TO pr_runtime;
+
+-- Resumable onboarding and saved track preferences.
+GRANT SELECT, INSERT, UPDATE ON public.onboarding_state TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.tracks TO pr_runtime;
+
+-- Explicitly verify the protected records stay inaccessible and the mapping is
+-- read-only through the table privilege path. (PUBLIC must not have been given
+-- table privileges either.)
+DO $$
+BEGIN
+  IF has_table_privilege('pr_runtime', 'public.postgres_migrations', 'SELECT') THEN
+    RAISE EXCEPTION 'pr_runtime must not read postgres_migrations';
+  END IF;
+  IF has_table_privilege('pr_runtime', 'public.legacy_aliases', 'INSERT')
+     OR has_table_privilege('pr_runtime', 'public.legacy_aliases', 'UPDATE')
+     OR has_table_privilege('pr_runtime', 'public.legacy_aliases', 'DELETE') THEN
+    RAISE EXCEPTION 'pr_runtime must not modify legacy_aliases';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.legacy_aliases', 'SELECT') THEN
+    RAISE EXCEPTION 'pr_runtime lost the read-only legacy_aliases mapping';
+  END IF;
+  IF has_schema_privilege('pr_runtime', 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'pr_runtime must not create objects in public';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.profile_facts', 'UPDATE') THEN
+    RAISE EXCEPTION 'pr_runtime lost a required profile_facts permission';
+  END IF;
+END
+$$;
+
+COMMIT;
