@@ -151,3 +151,12 @@
 ### Slice gate
 
 Run routing, provider, signal, project, scoring and contribution tests plus multi-track browser checks. Verify that disabled providers are never called.
+
+### Verification record — 2026-12-30
+
+- `npm run typecheck` passed.
+- `npm test` passed: 73 files and 318 tests.
+- `npm run build` passed.
+- `npm run test:e2e -- tests/e2e/multi-track.spec.ts --timeout=60000` passed: 4 tests.
+- `npm run test:e2e -- --timeout=60000` passed: 36 tests.
+- Provider adapter coverage uses isolated gateway responses and fixtures. No live provider connection is claimed from these checks; a connector remains unverified until an owner runs an authorized readiness probe.

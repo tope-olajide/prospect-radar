@@ -11,9 +11,24 @@ import { discoverConnector } from "@/integrations/gateway";
 import { createGatewaySend } from "@/integrations/provider-http";
 import { exaAdapterFactory, type ExaAdapter } from "@/integrations/exa";
 import { serpApiAdapterFactory, type SerpApiAdapter } from "@/integrations/serpapi";
+import { firecrawlAdapterFactory } from "@/integrations/firecrawl";
+import { tavilyAdapterFactory } from "@/integrations/tavily";
+import { geonodeAdapterFactory } from "@/integrations/geonode";
+import { hyperbrowserAdapterFactory } from "@/integrations/hyperbrowser";
+import { linkupAdapterFactory } from "@/integrations/linkup";
+import { browserbaseAdapterFactory } from "@/integrations/browserbase";
+import { clayAdapterFactory } from "@/integrations/clay";
+import { parallelAdapterFactory } from "@/integrations/parallel";
+import type { ConnectorAdapter, ProviderSearchResult } from "@/integrations/connector";
 import { fetchPublicBoard, type JobBoardResult } from "@/integrations/job-boards";
 import { ProviderError, type BudgetGuard, type SourceObservationDraft } from "@/integrations/provider-types";
 import { getCachedResult, reconcileUsage, reserveUsage, setCachedResult } from "@/integrations/usage";
+import { beginContribution, finishContribution } from "@/modules/discovery/contributions";
+import { routeProvider } from "@/modules/discovery/router";
+import { createBusinessSignal, extractPublicContact, listSignals } from "@/modules/signals";
+import { isDirectBusinessRequest } from "@/modules/sources";
+import { assessClientOpportunity, assessProjectOpportunity } from "@/modules/qualification";
+import { extractProjectDetails } from "@/modules/opportunities/project-details";
 import {
   getProviderPolicy,
   listProviderPolicies,
@@ -38,6 +53,7 @@ export class ScanSetupError extends Error {
 export interface ScanDependencies {
   exa?: ExaAdapter;
   serpapi?: SerpApiAdapter;
+  adapters?: Partial<Record<string, ConnectorAdapter>>;
   fetchBoard?: typeof fetchPublicBoard;
   resolveConnector?: typeof discoverConnector;
   now?: () => Date;
@@ -66,9 +82,19 @@ export function queueCareerScan(
   workspaceId: string,
   input: ScanQueueInput = {},
 ): ScanQueueResult {
-  const track = getTrack(sqlite, workspaceId, "career");
+  return queueTrackScan(sqlite, workspaceId, "career", input);
+}
+
+export function queueTrackScan(
+  sqlite: Database.Database,
+  workspaceId: string,
+  trackType: "career" | "client" | "project",
+  input: ScanQueueInput = {},
+): ScanQueueResult {
+  const label = trackType === "career" ? "Career" : trackType === "client" ? "Client Acquisition" : "Projects";
+  const track = getTrack(sqlite, workspaceId, trackType);
   if (!track || !track.active) {
-    throw new ScanSetupError("Activate a Career track before starting a scan.");
+    throw new ScanSetupError(`Activate a ${label} track before starting a scan.`);
   }
   const profile = getProfile(sqlite, workspaceId);
   const facts = profile ? listConfirmedFacts(sqlite, profile.id) : [];
@@ -83,7 +109,11 @@ export function queueCareerScan(
   const plan = buildSearchPlan([{ id: track.id, type: track.type, preferences: track.preferences }], planFacts)[0];
   if (!plan || plan.queries.length === 0) {
     throw new ScanSetupError(
-      "Confirm a role, skill, or title in your profile or add a role preference before scanning.",
+      trackType === "client"
+        ? "Add a service, target industry, or customer type to the Client Acquisition track before scanning."
+        : trackType === "project"
+          ? "Add a project type or skill to the Projects track before scanning."
+          : "Confirm a role, skill, or title in your profile or add a role preference before scanning.",
     );
   }
   let sources = plan.sources.filter((source) => {
@@ -116,18 +146,19 @@ export function queueCareerScan(
   if (plan.sources.includes("publicboards") && plan.boards.length === 0) {
     throw new ScanSetupError("Add a Greenhouse or Lever board before using public board search.");
   }
-  const normalizedPlan: SearchPlan = { ...plan, sources };
+  const normalizedPlan: SearchPlan = { ...plan, trackType, sources };
   const keyPart = input.idempotencyKey?.trim().slice(0, 100);
   const dedupeKey = `scan:${workspaceId}:${track.id}:${keyPart ?? crypto.randomUUID()}`;
+  const runKind = `${trackType}.scan`;
   const transaction = sqlite.transaction((): ScanQueueResult => {
     const queued = enqueueJob(sqlite, {
       workspaceId,
-      kind: "career.scan",
+      kind: runKind,
       payload: { trackId: track.id, plan: normalizedPlan },
       dedupeKey,
     });
     const existingRun = queued.created ? null : runForJob(sqlite, queued.job.id);
-    const runId = existingRun ?? createRun(sqlite, { workspaceId, kind: "career.scan", jobIds: [queued.job.id] });
+    const runId = existingRun ?? createRun(sqlite, { workspaceId, kind: runKind, jobIds: [queued.job.id] });
     const summary = getRun(sqlite, workspaceId, runId);
     if (!summary) throw new ScanSetupError("The scan could not be queued.");
     return { runId, jobId: queued.job.id, existing: Boolean(existingRun), summary };
@@ -139,6 +170,13 @@ function messageFor(error: unknown): string {
   if (error instanceof ProviderError) return error.message;
   if (error instanceof Error && /^(The|That|No|This|Provider)/.test(error.message)) return error.message;
   return "The source could not be searched safely.";
+}
+
+function temporaryFailure(error: unknown): boolean {
+  return (
+    error instanceof ProviderError &&
+    ["RATE_LIMITED", "TIMEOUT", "PROVIDER_UNAVAILABLE"].includes(error.code)
+  );
 }
 
 function budgetFor(
@@ -169,6 +207,23 @@ function budgetFor(
       if (reservationKey) reconcileUsage(sqlite, reservationKey, actual);
     },
   };
+}
+
+function optionalAdapter(
+  source: string,
+  input: Parameters<typeof firecrawlAdapterFactory>[0],
+): ConnectorAdapter | null {
+  const factories: Record<string, (value: Parameters<typeof firecrawlAdapterFactory>[0]) => ConnectorAdapter | null> = {
+    firecrawl: firecrawlAdapterFactory,
+    tavily: tavilyAdapterFactory,
+    geonode: geonodeAdapterFactory,
+    hyperbrowser: hyperbrowserAdapterFactory,
+    linkup: linkupAdapterFactory,
+    browserbase: browserbaseAdapterFactory,
+    clay: clayAdapterFactory,
+    parallel: parallelAdapterFactory,
+  };
+  return factories[source]?.(input) ?? null;
 }
 
 function getStep(
@@ -282,6 +337,24 @@ function sourceFromBoard(result: JobBoardResult): SourceObservationDraft {
   };
 }
 
+function sourceFromProvider(result: ProviderSearchResult): SourceObservationDraft {
+  return {
+    provider: result.provider,
+    sourceUrl: result.url,
+    canonicalUrl: result.url,
+    externalId: result.id,
+    title: result.title,
+    excerpt: result.excerpt,
+    description: result.excerpt,
+    organization: result.organization ?? null,
+    location: result.location ?? null,
+    observedAt: new Date().toISOString(),
+    publishedAt: result.publishedAt,
+    availability: "unknown",
+    primarySource: false,
+  };
+}
+
 function normalizeJob(
   sqlite: Database.Database,
   workspaceId: string,
@@ -290,7 +363,41 @@ function normalizeJob(
   source: SourceObservationDraft,
   dependencies: ScanDependencies,
 ): { id: string; ambiguous: boolean } {
-  const result = upsertOpportunity(sqlite, workspaceId, source);
+  const trackType: "career" | "client" | "project" =
+    plan.trackType === "client" || plan.trackType === "project" ? plan.trackType : "career";
+  const observedAt = source.observedAt || new Date().toISOString();
+  const projectDetails =
+    trackType === "project"
+      ? extractProjectDetails(
+          `${source.title}\n${source.description ?? source.excerpt}`,
+          source.sourceUrl,
+          observedAt,
+        )
+      : null;
+  const directRequest =
+    source.directRequest ||
+    isDirectBusinessRequest(`${source.title} ${source.description ?? source.excerpt}`);
+  const contact =
+    trackType === "client"
+      ? extractPublicContact(`${source.description ?? source.excerpt}`, source.sourceUrl)
+      : null;
+  const signalKind =
+    trackType === "client" ? (directRequest ? "direct_request" : "inferred_need") : null;
+  const deadlineAt = projectDetails?.deadlineAt ?? source.deadlineAt ?? null;
+  const expired = deadlineAt ? Date.parse(deadlineAt) < Date.parse(observedAt) : false;
+  const result = upsertOpportunity(sqlite, workspaceId, {
+    ...source,
+    trackType,
+    deadlineAt,
+    availability: expired ? "closed" : projectDetails?.deadlineAt ? "open" : source.availability,
+    eligibility: projectDetails?.eligibility,
+    deliverables: projectDetails?.deliverables,
+    submissionRules: projectDetails?.submissionRules,
+    signalKind,
+    potentialFit: signalKind === "inferred_need",
+    contact,
+    compensation: projectDetails?.budgetProvenance ?? source.compensation,
+  });
   if (source.directRequest) {
     const observation = sqlite
       .prepare(
@@ -308,29 +415,100 @@ function normalizeJob(
     work_mode: string | null;
     availability: "open" | "closed" | "unknown";
     published_at: string | null;
+    deadline_at: string | null;
     compensation_json: string | null;
+    eligibility_json: string | null;
+    deliverables_json: string | null;
   };
-  const track = getTrack(sqlite, workspaceId, "career");
+  const track = getTrack(sqlite, workspaceId, trackType);
   let compensation: unknown;
   try {
     compensation = opportunity.compensation_json ? JSON.parse(opportunity.compensation_json) : null;
   } catch {
     compensation = null;
   }
-  const assessment = assessCareerOpportunity({
-    title: opportunity.title,
-    description: opportunity.description ?? "",
-    location: opportunity.location,
-    workMode: opportunity.work_mode,
-    availability: opportunity.availability,
-    compensation,
-    publishedAt: opportunity.published_at,
-    preferences: track?.preferences ?? {},
-    weights: track?.scoringWeights ?? {},
-    now: dependencies.now?.() ?? new Date(),
-  });
+  let eligibility: unknown = {};
+  let deliverables: string[] = [];
+  try {
+    eligibility = opportunity.eligibility_json ? JSON.parse(opportunity.eligibility_json) : {};
+    const parsedDeliverables = opportunity.deliverables_json
+      ? (JSON.parse(opportunity.deliverables_json) as unknown)
+      : [];
+    deliverables = Array.isArray(parsedDeliverables)
+      ? parsedDeliverables.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    eligibility = {};
+  }
+  const now = dependencies.now?.() ?? new Date();
+  let assessment;
+  if (trackType === "client") {
+    const serviceFit = (Array.isArray(track?.preferences.services) ? track.preferences.services : [])
+      .filter((service): service is string => typeof service === "string")
+      .filter((service) => `${source.title} ${source.excerpt}`.toLowerCase().includes(service.toLowerCase()));
+    const existingSignal = listSignals(sqlite, workspaceId, result.id).some(
+      (signal) => signal.sourceUrl === source.sourceUrl,
+    );
+    if (!existingSignal) {
+      createBusinessSignal(sqlite, workspaceId, {
+        opportunityId: result.id,
+        kind: signalKind ?? "inferred_need",
+        title: source.title,
+        excerpt: source.excerpt || source.description || source.title,
+        sourceUrl: source.sourceUrl,
+        observedAt,
+        contact,
+        serviceFit,
+        discoveryQuestion:
+          signalKind === "direct_request"
+            ? "What delivery constraints did the published request state?"
+            : `Does ${source.organization ?? "this organization"} currently need ${serviceFit[0] ?? "this service"}?`,
+      });
+    }
+    assessment = assessClientOpportunity({
+      title: opportunity.title,
+      description: opportunity.description ?? "",
+      excerpt: source.excerpt,
+      organization: source.organization ?? null,
+      location: opportunity.location,
+      availability: opportunity.availability,
+      signalKind,
+      contact: null,
+      publishedAt: opportunity.published_at,
+      preferences: track?.preferences ?? {},
+      weights: track?.scoringWeights ?? {},
+      now,
+    });
+  } else if (trackType === "project") {
+    assessment = assessProjectOpportunity({
+      title: opportunity.title,
+      description: opportunity.description ?? "",
+      location: opportunity.location,
+      availability: opportunity.availability,
+      compensation,
+      publishedAt: opportunity.published_at,
+      deadlineAt: opportunity.deadline_at,
+      eligibility,
+      deliverables,
+      preferences: track?.preferences ?? {},
+      weights: track?.scoringWeights ?? {},
+      now,
+    });
+  } else {
+    assessment = assessCareerOpportunity({
+      title: opportunity.title,
+      description: opportunity.description ?? "",
+      location: opportunity.location,
+      workMode: opportunity.work_mode,
+      availability: opportunity.availability,
+      compensation,
+      publishedAt: opportunity.published_at,
+      preferences: track?.preferences ?? {},
+      weights: track?.scoringWeights ?? {},
+      now,
+    });
+  }
   persistAssessment(sqlite, { workspaceId, opportunityId: result.id, trackId, result: assessment });
-  void plan;
   return { id: result.id, ambiguous: result.ambiguous };
 }
 
@@ -347,6 +525,14 @@ export async function processCareerScanJob(
   job: DurableJob,
   dependencies: ScanDependencies = {},
 ): Promise<ScanExecution> {
+  return processTrackScanJob(sqlite, job, dependencies);
+}
+
+export async function processTrackScanJob(
+  sqlite: Database.Database,
+  job: DurableJob,
+  dependencies: ScanDependencies = {},
+): Promise<ScanExecution> {
   const plan = job.payload.plan as SearchPlan | undefined;
   const trackId = String(job.payload.trackId ?? "");
   const runId = runForJob(sqlite, job.id) ?? job.id;
@@ -358,6 +544,7 @@ export async function processCareerScanJob(
   const opportunities = new Set<string>();
   let sourcesSucceeded = 0;
   let sourcesFailed = 0;
+  let fallbackFrom: string | null = null;
   const now = dependencies.now?.() ?? new Date();
   const nowIso = now.toISOString();
   const resolveConnector = dependencies.resolveConnector ?? discoverConnector;
@@ -419,54 +606,105 @@ export async function processCareerScanJob(
       const message = readiness ?? "Unknown provider";
       errors.push(message);
       saveStep(sqlite, runId, `provider:${source}`, "failed", { error: message });
+      const skippedContribution = beginContribution(sqlite, {
+        workspaceId: job.workspaceId,
+        runId,
+        stepKey: `provider:${source}`,
+        provider: source,
+        operation: "search",
+        decision: "skipped",
+        reason: message,
+        usageUnit: "request",
+        estimatedUnits: 0,
+      });
+      finishContribution(sqlite, skippedContribution, {
+        outcome: "skipped",
+        actualUnits: 0,
+        usageProvenance: "none",
+      });
       sourcesFailed += 1;
       continue;
     }
-    let adapter: ExaAdapter | SerpApiAdapter | null = null;
-    if (source === "exa") {
-      if (dependencies.exa) adapter = dependencies.exa;
-      else {
-        const connector = await resolveConnector("exa");
-        if (connector.state !== "connected" || !connector.baseUrl) {
-          errors.push(connector.reason ?? "Exa is not connected.");
-          sourcesFailed += 1;
-          saveStep(sqlite, runId, "provider:exa", "failed", {
-            error: connector.reason ?? "Exa is not connected.",
-          });
-          continue;
-        }
-        const guard = budgetFor(sqlite, job, runId, attempt, "exa");
-        adapter = exaAdapterFactory({
-          available: true,
-          send: createGatewaySend(
-            { ...connector, baseUrl: connector.baseUrl } as typeof connector & { baseUrl: string },
-          ),
-          budget: guard,
-          contextKey: `${job.id}:${attempt}`,
+    let adapter: ExaAdapter | SerpApiAdapter | ConnectorAdapter | null = null;
+    const route = routeProvider({
+      operation: "search",
+      candidates: [
+        {
+          name: source,
+          operations: policy.allowedOperations,
+          verified: policy.verified,
+          freeEligible: policy.freeOnly,
+          allowanceRemaining: 1,
+          enabled: policy.enabled,
+          connectionState: policy.connectionState,
+          expiresAt: policy.expiresAt,
+          priority: policy.priority,
+        },
+      ],
+      now,
+    });
+    if (!route.selected) {
+      errors.push(route.reason);
+      saveStep(sqlite, runId, `provider:${source}`, "skipped", { reason: route.reason, skipped: route.skipped });
+      const skippedContribution = beginContribution(sqlite, {
+        workspaceId: job.workspaceId,
+        runId,
+        stepKey: `provider:${source}`,
+        provider: source,
+        operation: "search",
+        decision: "skipped",
+        reason: route.reason,
+        usageUnit: "request",
+        estimatedUnits: 0,
+      });
+      finishContribution(sqlite, skippedContribution, {
+        outcome: "skipped",
+        actualUnits: 0,
+        usageProvenance: "none",
+      });
+      sourcesFailed += 1;
+      continue;
+    }
+    if (source === "exa" && dependencies.exa) {
+      adapter = dependencies.exa;
+    } else if (source === "serpapi" && dependencies.serpapi) {
+      adapter = dependencies.serpapi;
+    } else if (dependencies.adapters?.[source]) {
+      adapter = dependencies.adapters[source] ?? null;
+    } else if (["exa", "serpapi", ...Object.keys({
+      firecrawl: true,
+      tavily: true,
+      geonode: true,
+      hyperbrowser: true,
+      linkup: true,
+      browserbase: true,
+      clay: true,
+      parallel: true,
+    })].includes(source)) {
+      const connector = await resolveConnector(source);
+      if (connector.state !== "connected" || !connector.baseUrl) {
+        errors.push(connector.reason ?? `${source} is not connected.`);
+        sourcesFailed += 1;
+        saveStep(sqlite, runId, `provider:${source}`, "failed", {
+          error: connector.reason ?? `${source} is not connected.`,
         });
+        continue;
       }
-    } else if (source === "serpapi") {
-      if (dependencies.serpapi) adapter = dependencies.serpapi;
-      else {
-        const connector = await resolveConnector("serpapi");
-        if (connector.state !== "connected" || !connector.baseUrl) {
-          errors.push(connector.reason ?? "SerpApi is not connected.");
-          sourcesFailed += 1;
-          saveStep(sqlite, runId, "provider:serpapi", "failed", {
-            error: connector.reason ?? "SerpApi is not connected.",
-          });
-          continue;
-        }
-        const guard = budgetFor(sqlite, job, runId, attempt, "serpapi");
-        adapter = serpApiAdapterFactory({
-          available: true,
-          send: createGatewaySend(
-            { ...connector, baseUrl: connector.baseUrl } as typeof connector & { baseUrl: string },
-          ),
-          budget: guard,
-          contextKey: `${job.id}:${attempt}`,
-        });
-      }
+      const guard = budgetFor(sqlite, job, runId, attempt, source);
+      const base = {
+        available: true,
+        send: createGatewaySend(
+          { ...connector, baseUrl: connector.baseUrl } as typeof connector & { baseUrl: string },
+        ),
+        budget: guard,
+        contextKey: `${job.id}:${attempt}`,
+      };
+      adapter =
+        source === "exa"
+          ? exaAdapterFactory(base)
+          : source === "serpapi"
+            ? serpApiAdapterFactory(base)
+            : optionalAdapter(source, base);
     } else {
       errors.push(`Unsupported scan source: ${source}`);
       sourcesFailed += 1;
@@ -491,25 +729,7 @@ export async function processCareerScanJob(
         continue;
       }
       const key = cacheKey([source, query, policy.policyRevision]);
-      const cached = getCachedResult<{
-        exa?: Array<{
-          id: string;
-          title: string;
-          url: string;
-          excerpt: string;
-          publishedAt: string | null;
-        }>;
-        serpapi?: Array<{
-          id: string;
-          title: string;
-          link: string;
-          applicationLink: string;
-          company: string;
-          location: string;
-          snippet: string;
-          postedAt: string | null;
-        }>;
-      }>(sqlite, {
+      const cached = getCachedResult<Record<string, unknown>>(sqlite, {
         workspaceId: job.workspaceId,
         provider: source,
         operation: "search",
@@ -517,14 +737,38 @@ export async function processCareerScanJob(
         policyRevision: policy.policyRevision,
         now,
       });
-      saveStep(sqlite, runId, stepKey, "running", { query });
+      saveStep(sqlite, runId, stepKey, "running", { query, routeReason: route.reason });
+      const routeDecision = fallbackFrom
+        ? "fallback"
+        : sourceFailed
+          ? "fallback"
+          : "selected";
+      const routeReason = fallbackFrom
+        ? `${route.reason} Fallback allowed after a temporary failure from ${fallbackFrom}.`
+        : sourceFailed
+          ? `${route.reason} Retry allowed after a temporary failure within this source.`
+          : route.reason;
+      const contributionId = beginContribution(sqlite, {
+        workspaceId: job.workspaceId,
+        runId,
+        stepKey,
+        provider: source,
+        operation: "search",
+        decision: routeDecision,
+        reason: routeReason,
+        usageUnit: "request",
+        estimatedUnits: 1,
+      });
       try {
         let drafts: SourceObservationDraft[];
-        if (cached) {
+        const cachedResults = cached?.[source];
+        if (Array.isArray(cachedResults)) {
           drafts =
             source === "exa"
-              ? (cached.exa ?? []).map(sourceFromExa)
-              : (cached.serpapi ?? []).map(sourceFromSerpApi);
+              ? (cachedResults as Parameters<typeof sourceFromExa>[0][]).map(sourceFromExa)
+              : source === "serpapi"
+                ? (cachedResults as Parameters<typeof sourceFromSerpApi>[0][]).map(sourceFromSerpApi)
+                : (cachedResults as ProviderSearchResult[]).map(sourceFromProvider);
         } else if (source === "exa") {
           const results = await (adapter as ExaAdapter).search(query, {
             contextKey: `${job.id}:${attempt}`,
@@ -536,11 +780,11 @@ export async function processCareerScanJob(
             operation: "search",
             cacheKey: key,
             policyRevision: policy.policyRevision,
-            result: { exa: results },
+            result: { [source]: results },
             ttlMs: 15 * 60_000,
             now,
           });
-        } else {
+        } else if (source === "serpapi") {
           const results = await (adapter as SerpApiAdapter).search(query, {
             pages: 2,
             contextKey: `${job.id}:${attempt}`,
@@ -552,12 +796,29 @@ export async function processCareerScanJob(
             operation: "search",
             cacheKey: key,
             policyRevision: policy.policyRevision,
-            result: { serpapi: results },
+            result: { [source]: results },
+            ttlMs: 15 * 60_000,
+            now,
+          });
+        } else {
+          const results = await (adapter as ConnectorAdapter).search(query, {
+            maxResults: 5,
+            contextKey: `${job.id}:${attempt}`,
+          });
+          drafts = results.map(sourceFromProvider);
+          setCachedResult(sqlite, {
+            workspaceId: job.workspaceId,
+            provider: source,
+            operation: "search",
+            cacheKey: key,
+            policyRevision: policy.policyRevision,
+            result: { [source]: results },
             ttlMs: 15 * 60_000,
             now,
           });
         }
         const ids: string[] = [];
+        const observationIds: string[] = [];
         for (const draft of drafts) {
           const normalized = normalizeJob(
             sqlite,
@@ -569,15 +830,40 @@ export async function processCareerScanJob(
           );
           ids.push(normalized.id);
           opportunities.add(normalized.id);
+          const observation = sqlite
+            .prepare(
+              `SELECT id FROM source_observations
+               WHERE opportunity_id = ? AND provider = ? AND source_url = ? LIMIT 1`,
+            )
+            .get(normalized.id, draft.provider, draft.sourceUrl) as { id: string } | undefined;
+          if (observation) observationIds.push(observation.id);
           if (normalized.ambiguous) errors.push("A possible duplicate needs review.");
         }
-        saveStep(sqlite, runId, stepKey, "completed", { opportunityIds: ids });
+        finishContribution(sqlite, contributionId, {
+          outcome: "succeeded",
+          opportunityIds: ids,
+          observationIds,
+          actualUnits: Array.isArray(cachedResults) ? 0 : 1,
+          usageProvenance: Array.isArray(cachedResults) ? "cache" : "usage-ledger",
+          cacheHit: Array.isArray(cachedResults),
+        });
+        saveStep(sqlite, runId, stepKey, "completed", { opportunityIds: ids, contributionId });
         sourceSucceeded = true;
       } catch (error) {
         const message = messageFor(error);
         errors.push(message);
-        saveStep(sqlite, runId, stepKey, "failed", { error: message });
+        finishContribution(sqlite, contributionId, {
+          outcome: "failed",
+          usageProvenance: "usage-ledger",
+          actualUnits: null,
+          errorMessage: message,
+        });
+        saveStep(sqlite, runId, stepKey, "failed", { error: message, contributionId });
         sourceFailed = true;
+        if (temporaryFailure(error)) {
+          fallbackFrom = source;
+          break;
+        }
       }
     }
     if (sourceSucceeded) sourcesSucceeded += 1;
@@ -632,9 +918,19 @@ export function getScanSteps(
 }
 
 export function lastCareerScan(sqlite: Database.Database, workspaceId: string): RunSummary | null {
+  return lastTrackScan(sqlite, workspaceId, "career");
+}
+
+export function lastTrackScan(
+  sqlite: Database.Database,
+  workspaceId: string,
+  trackType: "career" | "client" | "project",
+): RunSummary | null {
   const row = sqlite
-    .prepare("SELECT id FROM runs WHERE workspace_id = ? AND kind = 'career.scan' ORDER BY created_at DESC LIMIT 1")
-    .get(workspaceId) as { id: string } | undefined;
+    .prepare(
+      "SELECT id FROM runs WHERE workspace_id = ? AND kind = ? ORDER BY created_at DESC LIMIT 1",
+    )
+    .get(workspaceId, `${trackType}.scan`) as { id: string } | undefined;
   return row ? getRun(sqlite, workspaceId, row.id) : null;
 }
 

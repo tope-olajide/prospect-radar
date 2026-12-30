@@ -1404,6 +1404,34 @@ textarea.field-input {
   }
 }
 
+.selection-reveal {
+  animation: selection-reveal 180ms ease-out;
+  scroll-margin-top: 1rem;
+}
+
+@keyframes selection-reveal {
+  from {
+    opacity: 0.72;
+    transform: translateY(0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 640px) {
+  .selection-reveal {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 30;
+    max-height: 78vh;
+    overflow-y: auto;
+    border-radius: var(--radius) var(--radius) 0 0;
+    box-shadow: var(--shadow);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -354,6 +354,294 @@ export function assessCareerOpportunity(input: CareerAssessmentInput): Qualifica
   return calculateTrackScore([...eligibility, ...dimensions]);
 }
 
+function applyTrackOverrides(
+  dimensions: WeightedDimension[],
+  weights: Record<string, number> | undefined,
+  corrections: Record<string, number | null> | undefined,
+): WeightedDimension[] {
+  for (const dimension of dimensions) {
+    const weight = weights?.[dimension.name];
+    if (typeof weight === "number" && Number.isFinite(weight) && weight >= 0) dimension.weight = weight;
+    if (corrections && dimension.name in corrections) {
+      const correction = corrections[dimension.name];
+      dimension.score = correction === null ? null : clampScore(correction);
+      dimension.explanation = `Owner-corrected assessment: ${dimension.explanation}`;
+    }
+  }
+  return dimensions;
+}
+
+function freshnessDimension(
+  publishedAt: string | null,
+  maximumAgeDays: number | null,
+  now: Date,
+): WeightedDimension {
+  const ageDays = publishedAt
+    ? Math.max(0, (now.getTime() - Date.parse(publishedAt)) / 86_400_000)
+    : null;
+  return {
+    name: "freshness",
+    weight: 0.1,
+    score:
+      maximumAgeDays !== null && ageDays !== null && maximumAgeDays > 0
+        ? Math.max(0, 1 - ageDays / maximumAgeDays)
+        : null,
+    explanation:
+      maximumAgeDays === null
+        ? "No maximum listing age is saved."
+        : ageDays === null
+          ? "The source does not state a publication date."
+          : `${Math.round(ageDays)} days since the source was published.`,
+  };
+}
+
+export interface ClientAssessmentInput {
+  title: string;
+  description: string;
+  excerpt?: string;
+  organization?: string | null;
+  location: string | null;
+  availability: "open" | "closed" | "unknown";
+  signalKind?: "direct_request" | "inferred_need" | null;
+  contact?: unknown;
+  publishedAt: string | null;
+  preferences: Record<string, unknown>;
+  weights?: Record<string, number>;
+  corrections?: Record<string, number | null>;
+  now?: Date;
+}
+
+export function assessClientOpportunity(input: ClientAssessmentInput): QualificationResult {
+  const now = input.now ?? new Date();
+  const preferences = input.preferences;
+  const text = `${input.title} ${input.description} ${input.excerpt ?? ""} ${input.organization ?? ""}`;
+  const industries = [...values(preferences.targetIndustries), ...values(preferences.customerTypes)];
+  const services = values(preferences.services);
+  const portfolio = [...values(preferences.skills), ...values(preferences.portfolio)];
+  const geography = values(preferences.geography ?? preferences.location);
+  const maximumAgeDays =
+    typeof preferences.maxAgeDays === "number" && Number.isFinite(preferences.maxAgeDays)
+      ? preferences.maxAgeDays
+      : null;
+  const dimensions: WeightedDimension[] = [
+    {
+      name: "idealCustomerFit",
+      weight: 0.2,
+      score: industries.length > 0 ? hasTerms(text, industries) / industries.length : null,
+      explanation:
+        industries.length > 0
+          ? `${hasTerms(text, industries)} of ${industries.length} target industry or customer terms appear in the source.`
+          : "No target industries or customer types are saved.",
+    },
+    {
+      name: "signalStrength",
+      weight: 0.15,
+      score:
+        input.signalKind === "direct_request" ? 1 : input.signalKind === "inferred_need" ? 0.5 : null,
+      explanation:
+        input.signalKind === "direct_request"
+          ? "The source publishes a direct request."
+          : input.signalKind === "inferred_need"
+            ? "Potential fit only: the need is inferred from the published context."
+            : "No business signal is available.",
+    },
+    {
+      name: "serviceRelevance",
+      weight: 0.2,
+      score: services.length > 0 ? hasTerms(text, services) / services.length : null,
+      explanation:
+        services.length > 0
+          ? `${hasTerms(text, services)} of ${services.length} saved services appear in the source.`
+          : "No services are saved.",
+    },
+    {
+      name: "portfolioRelevance",
+      weight: 0.1,
+      score: portfolio.length > 0 ? hasTerms(text, portfolio) / portfolio.length : null,
+      explanation:
+        portfolio.length > 0
+          ? `${hasTerms(text, portfolio)} of ${portfolio.length} portfolio terms appear in the source.`
+          : "No portfolio or skill evidence is saved.",
+    },
+    {
+      name: "contactRoute",
+      weight: 0.1,
+      score: input.contact ? 1 : 0,
+      explanation: input.contact
+        ? "A relevant contact is publicly listed with its source."
+        : "Contact unknown: no relevant public contact is listed.",
+    },
+    {
+      name: "timing",
+      weight: 0.05,
+      score: input.availability === "open" ? 1 : input.availability === "closed" ? 0 : null,
+      explanation:
+        input.availability === "open"
+          ? "The source currently publishes an active request."
+          : input.availability === "closed"
+            ? "The source says the request is closed."
+            : "The source does not confirm timing.",
+    },
+    {
+      name: "geography",
+      weight: 0.05,
+      score: geography.length > 0 && input.location ? (hasTerms(input.location, geography) > 0 ? 1 : 0) : null,
+      explanation:
+        geography.length === 0
+          ? "No geography preference is saved."
+          : input.location
+            ? "The source location is compared with saved geography."
+            : "The source does not state a location.",
+    },
+    {
+      name: "capacity",
+      weight: 0.05,
+      score: null,
+      explanation: "Capacity is not stated by this client signal.",
+    },
+    freshnessDimension(input.publishedAt, maximumAgeDays, now),
+  ];
+  applyTrackOverrides(dimensions, input.weights, input.corrections);
+  const eligibility: WeightedDimension[] = [
+    {
+      name: "availability",
+      weight: 0,
+      score: null,
+      mandatory: true,
+      mandatoryStatus:
+        input.availability === "closed" ? "fail" : input.availability === "open" ? "pass" : "unknown",
+      explanation:
+        input.availability === "closed"
+          ? "The source says this signal is closed."
+          : input.availability === "open"
+            ? "The source currently publishes this request."
+            : "The source does not confirm current availability.",
+    },
+  ];
+  return calculateTrackScore([...eligibility, ...dimensions]);
+}
+
+export interface ProjectAssessmentInput {
+  title: string;
+  description: string;
+  location: string | null;
+  availability: "open" | "closed" | "unknown";
+  compensation?: unknown;
+  publishedAt: string | null;
+  deadlineAt?: string | null;
+  eligibility?: unknown;
+  deliverables?: string[];
+  preferences: Record<string, unknown>;
+  weights?: Record<string, number>;
+  corrections?: Record<string, number | null>;
+  now?: Date;
+}
+
+export function assessProjectOpportunity(input: ProjectAssessmentInput): QualificationResult {
+  const now = input.now ?? new Date();
+  const preferences = input.preferences;
+  const text = `${input.title} ${input.description}`;
+  const skills = [...values(preferences.skills), ...values(preferences.projectTypes), ...values(preferences.keywords)];
+  const budget = compensationNumber(input.compensation);
+  const budgetMin = compensationNumber(preferences.budgetMin);
+  const budgetMax = compensationNumber(preferences.budgetMax);
+  const maximumAgeDays =
+    typeof preferences.maxAgeDays === "number" && Number.isFinite(preferences.maxAgeDays)
+      ? preferences.maxAgeDays
+      : null;
+  const eligibilityText =
+    typeof input.eligibility === "string"
+      ? input.eligibility
+      : input.eligibility && typeof input.eligibility === "object"
+        ? JSON.stringify(input.eligibility)
+        : "";
+  const deliverables = input.deliverables ?? [];
+  const deliverableHits = deliverables.filter((item) => text.toLowerCase().includes(item.toLowerCase())).length;
+  const deadline = input.deadlineAt ? Date.parse(input.deadlineAt) : Number.NaN;
+  const deadlineKnown = Number.isFinite(deadline);
+  const dimensions: WeightedDimension[] = [
+    {
+      name: "skillFit",
+      weight: 0.2,
+      score: skills.length > 0 ? hasTerms(text, skills) / skills.length : null,
+      explanation:
+        skills.length > 0
+          ? `${hasTerms(text, skills)} of ${skills.length} saved project or skill terms appear.`
+          : "No project skills or types are saved.",
+    },
+    {
+      name: "deliverables",
+      weight: 0.15,
+      score: deliverables.length > 0 ? deliverableHits / deliverables.length : null,
+      explanation:
+        deliverables.length > 0
+          ? `${deliverableHits} of ${deliverables.length} published deliverables are explicit in the source.`
+          : "The source does not publish a structured deliverable list.",
+    },
+    {
+      name: "commercialFit",
+      weight: 0.15,
+      score:
+        budget !== null && (budgetMin !== null || budgetMax !== null)
+          ? (budgetMin === null || budget >= budgetMin) && (budgetMax === null || budget <= budgetMax)
+            ? 1
+            : 0
+          : null,
+      explanation:
+        budget === null
+          ? "No source-backed budget is available."
+          : budgetMin === null && budgetMax === null
+            ? "No budget preference is saved."
+            : "The published budget is compared with the saved range.",
+    },
+    {
+      name: "deadlineAndCapacity",
+      weight: 0.15,
+      score: deadlineKnown && input.availability !== "closed" ? (deadline > now.getTime() ? 1 : 0) : null,
+      explanation: deadlineKnown
+        ? deadline > now.getTime()
+          ? "The submission deadline is still open."
+          : "The submission deadline has passed."
+        : "No submission deadline is published.",
+    },
+    {
+      name: "eligibility",
+      weight: 0.15,
+      score: eligibilityText ? (/\b(not eligible|ineligible)\b/i.test(eligibilityText) ? 0 : 1) : null,
+      explanation: eligibilityText
+        ? "Published eligibility terms are present in the source."
+        : "The source does not publish eligibility terms.",
+    },
+    {
+      name: "evidenceStrength",
+      weight: 0.1,
+      score: input.description.trim() ? 1 : null,
+      explanation: input.description.trim()
+        ? "The opportunity includes an original source description."
+        : "No original source description is available.",
+    },
+    freshnessDimension(input.publishedAt, maximumAgeDays, now),
+  ];
+  applyTrackOverrides(dimensions, input.weights, input.corrections);
+  const eligibility: WeightedDimension[] = [
+    {
+      name: "availability",
+      weight: 0,
+      score: null,
+      mandatory: true,
+      mandatoryStatus:
+        input.availability === "closed" ? "fail" : input.availability === "open" ? "pass" : "unknown",
+      explanation:
+        input.availability === "closed"
+          ? "The source says this project is closed."
+          : input.availability === "open"
+            ? "The source currently publishes this project."
+            : "The source does not confirm current availability.",
+    },
+  ];
+  return calculateTrackScore([...eligibility, ...dimensions]);
+}
+
 export function recalculateCareerAssessments(
   sqlite: Database.Database,
   input: {

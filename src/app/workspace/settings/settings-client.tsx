@@ -31,6 +31,13 @@ type ProviderPolicy = {
   ready: boolean;
   disabledReason: string | null;
   usage: Record<string, { monthUsed: number; maximum: number | null; remaining: number | null; reserved: number }>;
+  readiness: Array<{
+    operation: string;
+    state: string;
+    detail: string | null;
+    lastProbeAt: string | null;
+    resultReference: string | null;
+  }>;
 };
 
 function ProviderCard({
@@ -86,6 +93,27 @@ function ProviderCard({
       setError(caught instanceof Error ? caught.message : "The provider settings could not be saved.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function probe() {
+    setChecking(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await mutateJson<{ message: string }>(
+        `/api/integrations/${encodeURIComponent(provider.provider)}/check`,
+        "POST",
+        { probe: true },
+      );
+      setMessage(result.message);
+      const refreshed = await readJson<{ providers: ProviderPolicy[] }>("/api/integrations");
+      const next = refreshed.providers.find((item) => item.provider === provider.provider);
+      if (next) onChange(next);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The live probe could not run.");
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -202,6 +230,11 @@ function ProviderCard({
               .join(" · ")}
             {" · "}Local conservative ledger; live provider balance is not assumed.
           </p>
+          {provider.readiness.length > 0 ? (
+            <p className="small muted" style={{ margin: 0 }}>
+              Readiness: {provider.readiness.map((item) => `${item.operation} ${item.state}${item.detail ? ` — ${item.detail}` : ""}`).join(" · ")}
+            </p>
+          ) : null}
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
             <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving}>
               {saving ? "Saving…" : "Save policy"}
@@ -209,6 +242,11 @@ function ProviderCard({
             {!isDirect ? (
               <button type="button" className="btn btn-secondary btn-sm" onClick={check} disabled={checking}>
                 {checking ? "Checking…" : "Check connection"}
+              </button>
+            ) : null}
+            {!isDirect && provider.connectionState === "connected" && provider.capabilities.some((item) => item.operation === "search") ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={probe} disabled={checking}>
+                Authorize live search probe
               </button>
             ) : null}
           </div>

@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 
 export default function LogoutButton() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   async function handleLogout() {
     if (pending) return;
@@ -45,7 +50,7 @@ export default function LogoutButton() {
 
   return (
     <div className="stack-sm">
-      <Button type="button" variant="ghost" size="sm" onClick={handleLogout} disabled={pending}>
+      <Button type="button" variant="ghost" size="sm" onClick={handleLogout} disabled={pending || !hydrated}>
         {pending ? "Signing out…" : "Log out"}
       </Button>
       {error ? (

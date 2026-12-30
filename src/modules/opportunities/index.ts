@@ -6,6 +6,13 @@ export type Availability = "open" | "closed" | "unknown";
 
 export interface OpportunitySourceInput {
   provider: string;
+  trackType?: "career" | "client" | "project";
+  eligibility?: unknown;
+  deliverables?: string[];
+  submissionRules?: string | null;
+  signalKind?: "direct_request" | "inferred_need" | null;
+  potentialFit?: boolean;
+  contact?: unknown;
   sourceUrl: string;
   canonicalUrl?: string;
   applicationUrl?: string | null;
@@ -147,7 +154,10 @@ export function upsertOpportunity(
              location = COALESCE(?, location), work_mode = COALESCE(?, work_mode),
              compensation_json = COALESCE(?, compensation_json), published_at = COALESCE(?, published_at),
              deadline_at = COALESCE(?, deadline_at), availability = ?, verified_at = NULL,
-             updated_at = ?, version = version + 1
+             type = ?, eligibility_json = COALESCE(?, eligibility_json),
+             deliverables_json = COALESCE(?, deliverables_json), submission_rules = COALESCE(?, submission_rules),
+             signal_kind = COALESCE(?, signal_kind), potential_fit = MAX(potential_fit, ?),
+             contact_json = COALESCE(?, contact_json), updated_at = ?, version = version + 1
            WHERE id = ? AND workspace_id = ?`,
         )
         .run(
@@ -165,6 +175,13 @@ export function upsertOpportunity(
           publishedAt,
           deadlineAt,
           input.availability ?? "unknown",
+          input.trackType ?? "career",
+          input.eligibility === undefined ? null : JSON.stringify(input.eligibility),
+          input.deliverables === undefined ? null : JSON.stringify(input.deliverables),
+          input.submissionRules ?? null,
+          input.signalKind ?? null,
+          input.potentialFit ? 1 : 0,
+          input.contact === undefined ? null : JSON.stringify(input.contact),
           new Date().toISOString(),
           existing.id,
           workspaceId,
@@ -180,30 +197,41 @@ export function upsertOpportunity(
         `INSERT INTO opportunities
           (id, workspace_id, title, url, source, status, score, explanation, created_at,
            canonical_url, external_id, provider, type, organization, description, location, work_mode,
-           compensation_json, published_at, deadline_at, first_seen_at, availability, stage, updated_at, version)
-         VALUES (?, ?, ?, ?, ?, 'new', NULL, NULL, ?, ?, ?, ?, 'career', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, 1)`,
+           compensation_json, published_at, deadline_at, first_seen_at, availability, stage, updated_at, version,
+           eligibility_json, deliverables_json, submission_rules, signal_kind, potential_fit, contact_json)
+         VALUES (@id, @workspaceId, @title, @url, @source, 'new', NULL, NULL, @createdAt,
+                 @canonicalUrl, @externalId, @provider, @type, @organization, @description, @location, @workMode,
+                 @compensationJson, @publishedAt, @deadlineAt, @firstSeenAt, @availability, 'new', @updatedAt, 1,
+                 @eligibilityJson, @deliverablesJson, @submissionRules, @signalKind, @potentialFit, @contactJson)`,
       )
-      .run(
+      .run({
         id,
         workspaceId,
         title,
+        url: canonicalUrl,
+        source: input.provider,
+        createdAt: now,
         canonicalUrl,
-        input.provider,
-        now,
-        canonicalUrl,
-        input.externalId ?? null,
-        input.provider,
-        input.organization?.trim() || null,
-        input.description?.slice(0, 20_000) ?? null,
-        input.location?.trim() || null,
-        input.workMode?.trim() || null,
-        input.compensation === undefined ? null : JSON.stringify(input.compensation),
+        externalId: input.externalId ?? null,
+        provider: input.provider,
+        type: input.trackType ?? "career",
+        organization: input.organization?.trim() || null,
+        description: input.description?.slice(0, 20_000) ?? null,
+        location: input.location?.trim() || null,
+        workMode: input.workMode?.trim() || null,
+        compensationJson: input.compensation === undefined ? null : JSON.stringify(input.compensation),
         publishedAt,
         deadlineAt,
-        observedAt,
-        input.availability ?? "unknown",
-        now,
-      );
+        firstSeenAt: observedAt,
+        availability: input.availability ?? "unknown",
+        updatedAt: now,
+        eligibilityJson: input.eligibility === undefined ? "{}" : JSON.stringify(input.eligibility),
+        deliverablesJson: input.deliverables === undefined ? "[]" : JSON.stringify(input.deliverables),
+        submissionRules: input.submissionRules ?? null,
+        signalKind: input.signalKind ?? null,
+        potentialFit: input.potentialFit ? 1 : 0,
+        contactJson: input.contact === undefined ? null : JSON.stringify(input.contact),
+      });
     upsertObservation(sqlite, workspaceId, id, input, sourceUrl, canonicalUrl, applyUrl, observedAt);
     return { id, created: true, ambiguous };
   });
@@ -311,10 +339,18 @@ export function updateOpportunityStage(
 
 export interface OpportunityDto {
   id: string;
+  type: string;
   title: string;
   url: string;
   provider: string;
   organization: string | null;
+  deadlineAt: string | null;
+  eligibility: unknown;
+  deliverables: string[];
+  submissionRules: string | null;
+  signalKind: string | null;
+  potentialFit: boolean;
+  contact: unknown;
   description: string | null;
   location: string | null;
   workMode: string | null;
@@ -347,9 +383,18 @@ export interface OpportunityDto {
 
 type OpportunityRow = {
   id: string;
+  workspace_id: string;
+  type: string;
   title: string;
   url: string;
   provider: string | null;
+  eligibility_json: string | null;
+  deliverables_json: string | null;
+  submission_rules: string | null;
+  signal_kind: string | null;
+  potential_fit: number;
+  contact_json: string | null;
+  deadline_at: string | null;
   organization: string | null;
   description: string | null;
   location: string | null;
@@ -382,16 +427,36 @@ function toOpportunity(
     .all(row.id) as Array<Record<string, unknown>>;
   const assessments = sqlite
     .prepare(
-      `SELECT track_id, assessment_json, score, priority, updated_at FROM opportunity_tracks
-       WHERE opportunity_id = ? ORDER BY track_id`,
+      `SELECT ot.track_id, ot.assessment_json, ot.score, ot.priority, ot.updated_at,
+              CASE WHEN p.id IS NOT NULL THEN t.type ELSE NULL END AS track_type
+       FROM opportunity_tracks ot
+       LEFT JOIN tracks t ON t.id = ot.track_id
+       LEFT JOIN profiles p ON p.id = t.profile_id AND p.workspace_id = ot.workspace_id
+       WHERE ot.opportunity_id = ? AND ot.workspace_id = ?
+       ORDER BY ot.track_id`,
     )
-    .all(row.id) as Array<Record<string, unknown>>;
+    .all(row.id, row.workspace_id) as Array<Record<string, unknown>>;
   return {
     id: row.id,
+    type: row.type ?? "career",
     title: row.title,
     url: row.url,
     provider: row.provider ?? "source",
     organization: row.organization,
+    deadlineAt: row.deadline_at,
+    eligibility: parseObject(row.eligibility_json),
+    deliverables: (() => {
+      try {
+        const parsed = JSON.parse(row.deliverables_json ?? "[]") as unknown;
+        return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+      } catch {
+        return [];
+      }
+    })(),
+    submissionRules: row.submission_rules,
+    signalKind: row.signal_kind,
+    potentialFit: row.potential_fit === 1,
+    contact: parseObject(row.contact_json),
     description: row.description,
     location: row.location,
     workMode: row.work_mode,
@@ -423,6 +488,7 @@ function toOpportunity(
       : [],
     assessments: assessments.map((item) => ({
       trackId: String(item.track_id),
+      trackType: item.track_type ? String(item.track_type) : null,
       assessment: parseObject(item.assessment_json),
       score: item.score === null ? null : Number(item.score),
       priority: item.priority ? String(item.priority) : null,
@@ -449,6 +515,15 @@ export function listOpportunities(
     priority?: string;
     stage?: string;
     provider?: string;
+    type?: string;
+    location?: string;
+    compensation?: string;
+    minScore?: number;
+    maxScore?: number;
+    publishedFrom?: string;
+    publishedTo?: string;
+    deadlineFrom?: string;
+    deadlineTo?: string;
     query?: string;
     limit?: number;
     cursor?: string;
@@ -467,6 +542,52 @@ export function listOpportunities(
   if (filters.provider) {
     clauses.push("provider = ?");
     params.push(filters.provider);
+  }
+  if (filters.type) {
+    clauses.push(
+      `(type = ? OR EXISTS (
+         SELECT 1 FROM opportunity_tracks ot
+         JOIN tracks t ON t.id = ot.track_id
+         JOIN profiles p ON p.id = t.profile_id
+         WHERE ot.opportunity_id = opportunities.id
+           AND ot.workspace_id = opportunities.workspace_id
+           AND p.workspace_id = opportunities.workspace_id
+           AND t.type = ?
+       ))`,
+    );
+    params.push(filters.type, filters.type);
+  }
+  if (filters.location?.trim()) {
+    clauses.push("lower(COALESCE(location, '')) LIKE ?");
+    params.push(`%${filters.location.trim().toLowerCase().replace(/[%_]/g, "")}%`);
+  }
+  if (filters.compensation?.trim()) {
+    clauses.push("lower(COALESCE(compensation_json, '')) LIKE ?");
+    params.push(`%${filters.compensation.trim().toLowerCase().replace(/[%_]/g, "")}%`);
+  }
+  if (filters.minScore !== undefined) {
+    clauses.push("score >= ?");
+    params.push(filters.minScore);
+  }
+  if (filters.maxScore !== undefined) {
+    clauses.push("score <= ?");
+    params.push(filters.maxScore);
+  }
+  if (filters.publishedFrom) {
+    clauses.push("COALESCE(published_at, first_seen_at) >= ?");
+    params.push(filters.publishedFrom);
+  }
+  if (filters.publishedTo) {
+    clauses.push("COALESCE(published_at, first_seen_at) <= ?");
+    params.push(filters.publishedTo);
+  }
+  if (filters.deadlineFrom) {
+    clauses.push("deadline_at IS NOT NULL AND deadline_at >= ?");
+    params.push(filters.deadlineFrom);
+  }
+  if (filters.deadlineTo) {
+    clauses.push("deadline_at IS NOT NULL AND deadline_at <= ?");
+    params.push(filters.deadlineTo);
   }
   if (filters.query?.trim()) {
     clauses.push("(lower(title) LIKE ? OR lower(COALESCE(organization, '')) LIKE ?)");

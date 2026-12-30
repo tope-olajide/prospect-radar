@@ -233,8 +233,8 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/overview.spec.ts`. Check empty and populated workspaces and navigation to a result.  
     **Requirements** — REQ-32, REQ-35.
 
-- [ ] 4. Client and Project discovery with provider failover
-  - [ ] 4.1 Implement policy-aware routing
+- [x] 4. Client and Project discovery with provider failover
+  - [x] 4.1 Implement policy-aware routing
 
     **Guide** — [Open task 4.1](completion-guides/04-multi-track.md#task-4-1).
 
@@ -242,7 +242,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/routing.test.ts`. Test rate limits, exhausted budgets, cached results and forbidden-source failover.  
     **Requirements** — REQ-08, REQ-41.
 
-  - [ ] 4.2 Connect complementary providers
+  - [x] 4.2 Connect complementary providers
 
     **Guide** — [Open task 4.2](completion-guides/04-multi-track.md#task-4-2).
 
@@ -250,7 +250,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/search-extract.test.ts`. Verify each operation contract and denial behavior with isolated provider responses.  
     **Requirements** — REQ-08, REQ-09, REQ-41, REQ-51.
 
-  - [ ] 4.3 Connect optional specialists
+  - [x] 4.3 Connect optional specialists
 
     **Guide** — [Open task 4.3](completion-guides/04-multi-track.md#task-4-3).
 
@@ -258,7 +258,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/optional-connectors.test.ts`. Test session cleanup on errors, public-field filtering, free eligibility and bounded Parallel search/extract.  
     **Requirements** — REQ-49, REQ-50, REQ-51.
 
-  - [ ] 4.4 Gate live connector readiness
+  - [x] 4.4 Gate live connector readiness
 
     **Guide** — [Open task 4.4](completion-guides/04-multi-track.md#task-4-4).
 
@@ -266,7 +266,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/connector-validation.test.ts`. Test no-budget and failed probes using doubles. Run a bounded real search only with authorized free allowance.  
     **Requirements** — REQ-10, REQ-42, REQ-50, REQ-51.
 
-  - [ ] 4.5 Investigate business signals
+  - [x] 4.5 Investigate business signals
 
     **Guide** — [Open task 4.5](completion-guides/04-multi-track.md#task-4-5).
 
@@ -274,7 +274,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/business-signals.test.ts`. Distinguish published requests, hypotheses and unknown contacts with source provenance.  
     **Requirements** — REQ-09, REQ-15.
 
-  - [ ] 4.6 Discover published projects
+  - [x] 4.6 Discover published projects
 
     **Guide** — [Open task 4.6](completion-guides/04-multi-track.md#task-4-6).
 
@@ -282,7 +282,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/project-discovery.test.ts`. Test deadline boundaries, missing budget, capacity gaps and eligibility.  
     **Requirements** — REQ-16, REQ-38.
 
-  - [ ] 4.7 Connect track-specific scoring
+  - [x] 4.7 Connect track-specific scoring
 
     **Guide** — [Open task 4.7](completion-guides/04-multi-track.md#task-4-7).
 
@@ -290,7 +290,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/qualification.test.ts`. Test all three tracks, disqualification, recalculation and unsupported dimensions.  
     **Requirements** — REQ-13, REQ-38.
 
-  - [ ] 4.8 Connect track views and filters
+  - [x] 4.8 Connect track views and filters
 
     **Guide** — [Open task 4.8](completion-guides/04-multi-track.md#task-4-8).
 
@@ -298,7 +298,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/multi-track.spec.ts`. Test cross-track results, filters, source links and distinct mobile detail views.  
     **Requirements** — REQ-14, REQ-15, REQ-16, REQ-17, REQ-35.
 
-  - [ ] 4.9 Expose contribution evidence
+  - [x] 4.9 Expose contribution evidence
 
     **Guide** — [Open task 4.9](completion-guides/04-multi-track.md#task-4-9).
 

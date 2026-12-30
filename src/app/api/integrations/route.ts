@@ -6,6 +6,7 @@ import {
   providerReadyForUnattended,
 } from "@/modules/discovery/settings";
 import { usageSnapshot } from "@/integrations/usage";
+import { listReadiness } from "@/modules/discovery/readiness";
 
 export async function GET(request: Request) {
   const resolved = resolveWorkspace(request);
@@ -37,6 +38,7 @@ export async function GET(request: Request) {
         policyRevision: policy.policyRevision,
         ready: providerReadyForUnattended(policy) === null,
         disabledReason: providerReadyForUnattended(policy),
+        readiness: listReadiness(resolved.sqlite, resolved.workspaceId, policy.provider),
         usage: Object.fromEntries(
           catalog.units.map((unit) => [
             unit,

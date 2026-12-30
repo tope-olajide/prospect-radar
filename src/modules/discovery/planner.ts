@@ -74,6 +74,15 @@ export function buildSearchPlan(
       }
     }
     const rolePreferences = unique([
+      ...(track.type === "client"
+        ? [
+            ...strings(preferences.services),
+            ...strings(preferences.targetIndustries),
+            ...strings(preferences.customerTypes),
+          ]
+        : track.type === "project"
+          ? [...strings(preferences.projectTypes)]
+          : []),
       ...strings(preferences.roles),
       ...strings(preferences.titles),
       ...strings(preferences.keywords),
@@ -85,6 +94,7 @@ export function buildSearchPlan(
     const locations = unique([
       ...strings(preferences.locations),
       ...strings(preferences.location),
+      ...strings(preferences.geography),
       ...factStrings(facts, ["location", "locations"], ["location"]),
     ]);
     const rationale: string[] = [];
@@ -98,17 +108,44 @@ export function buildSearchPlan(
       rationale.push("Skill query comes from confirmed profile facts.");
     }
     if (locations.length > 0) rationale.push("Location terms come from saved preferences or confirmed profile facts.");
+    const queryPhrase =
+      track.type === "client"
+        ? (value: string) => `companies seeking ${value}`
+        : track.type === "project"
+          ? (value: string) => `published projects ${value}`
+          : (value: string) => value;
     const queries = unique(
       roles.slice(0, 5).flatMap((role) =>
         locations.length > 0
-          ? locations.slice(0, 2).map((location) => `${role} ${location}`)
-          : [role],
+          ? locations.slice(0, 2).map((location) => `${queryPhrase(role)} ${location}`)
+          : [queryPhrase(role)],
       ),
     ).slice(0, 5);
-    if (queries.length === 0) rationale.push("No confirmed role, skill, or title is available to plan a search.");
+    if (queries.length === 0) {
+      rationale.push(
+        track.type === "client"
+          ? "No confirmed service, industry, customer type, skill, or title is available to plan a search."
+          : track.type === "project"
+            ? "No confirmed project type, skill, or title is available to plan a search."
+            : "No confirmed role, skill, or title is available to plan a search.",
+      );
+    }
     const configuredSources = strings(preferences.sources);
     const sources = unique(configuredSources).filter((source) =>
-      ["exa", "serpapi", "publicboards", "job-boards"].includes(source),
+      [
+        "exa",
+        "serpapi",
+        "publicboards",
+        "job-boards",
+        "firecrawl",
+        "tavily",
+        "geonode",
+        "hyperbrowser",
+        "linkup",
+        "browserbase",
+        "clay",
+        "parallel",
+      ].includes(source),
     );
     const boardInput = Array.isArray(preferences.boards) ? preferences.boards : [];
     const boards = boardInput.flatMap((raw) => {

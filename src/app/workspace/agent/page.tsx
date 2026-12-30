@@ -1,13 +1,9 @@
-import { SetupNotice } from "@/components/shell/setup-notice";
 import { requireWorkspacePage } from "@/lib/workspace-page";
+import { ActivityClient } from "./activity-client";
+
+export const dynamic = "force-dynamic";
 
 export default async function WorkspaceAgentPage() {
   await requireWorkspacePage();
-  return (
-    <SetupNotice
-      eyebrow="Agent"
-      title="Agent activity"
-      description="Run timelines, checkpoints and pause controls are connected with the agent runtime slice."
-    />
-  );
+  return <ActivityClient />;
 }

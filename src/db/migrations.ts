@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 
-export const CURRENT_SCHEMA_VERSION = 8;
+export const CURRENT_SCHEMA_VERSION = 9;
 
 const BASELINE_TABLES_SQL = `
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -779,6 +779,77 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
       sqlite.exec(
         `CREATE INDEX IF NOT EXISTS idx_opportunities_radar ON opportunities(workspace_id, stage, priority, updated_at);`,
       );
+    },
+  },
+  {
+    version: 9,
+    up(sqlite) {
+      for (const column of [
+        "project_details_json TEXT NOT NULL DEFAULT '{}'",
+        "eligibility_json TEXT NOT NULL DEFAULT '{}'",
+        "submission_rules TEXT",
+        "deliverables_json TEXT NOT NULL DEFAULT '[]'",
+        "contact_json TEXT",
+        "signal_kind TEXT",
+        "potential_fit INTEGER NOT NULL DEFAULT 0",
+      ]) {
+        sqlite.exec(`ALTER TABLE opportunities ADD COLUMN ${column};`);
+      }
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS business_signals (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('direct_request', 'inferred_need')),
+        title TEXT NOT NULL,
+        excerpt TEXT NOT NULL,
+        source_url TEXT NOT NULL,
+        observed_at TEXT NOT NULL,
+        contact_json TEXT,
+        service_fit_json TEXT NOT NULL DEFAULT '[]',
+        discovery_question TEXT,
+        created_at TEXT NOT NULL
+      );`);
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_business_signals_workspace ON business_signals(workspace_id, opportunity_id, observed_at);`,
+      );
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS provider_contributions (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        run_id TEXT,
+        step_key TEXT,
+        provider TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        decision TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        outcome TEXT NOT NULL DEFAULT 'started',
+        usage_unit TEXT NOT NULL DEFAULT 'request',
+        estimated_units INTEGER NOT NULL DEFAULT 0,
+        actual_units INTEGER,
+        usage_provenance TEXT NOT NULL DEFAULT 'unknown',
+        cache_hit INTEGER NOT NULL DEFAULT 0,
+        fixture INTEGER NOT NULL DEFAULT 0,
+        opportunity_ids_json TEXT NOT NULL DEFAULT '[]',
+        observation_ids_json TEXT NOT NULL DEFAULT '[]',
+        error_message TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`);
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_contributions_run ON provider_contributions(workspace_id, run_id, created_at);`,
+      );
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS connector_readiness (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        provider TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        state TEXT NOT NULL,
+        last_probe_at TEXT,
+        last_success_at TEXT,
+        result_reference TEXT,
+        usage_provenance TEXT,
+        detail TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, provider, operation)
+      );`);
     },
   },
 ];

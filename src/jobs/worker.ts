@@ -18,6 +18,7 @@ import { OcrError } from "@/modules/evidence/ocr";
 import { ProviderError } from "@/integrations/provider-types";
 import {
   processCareerScanJob,
+  processTrackScanJob,
   ScanSetupError,
   type ScanDependencies,
 } from "@/modules/discovery/scan";
@@ -154,6 +155,8 @@ export async function processNextJob(
       });
     } else if (job.kind === "career.scan") {
       await processCareerScanJob(sqlite, job, options.scanDependencies);
+    } else if (job.kind === "client.scan" || job.kind === "project.scan") {
+      await processTrackScanJob(sqlite, job, options.scanDependencies);
     } else {
       throw new Error(`No processor is installed for job type ${job.kind}.`);
     }

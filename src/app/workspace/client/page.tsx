@@ -1,13 +1,9 @@
-import { SetupNotice } from "@/components/shell/setup-notice";
 import { requireWorkspacePage } from "@/lib/workspace-page";
+import { RadarClient } from "@/app/workspace/radar/radar-client";
+
+export const dynamic = "force-dynamic";
 
 export default async function ClientPage() {
   await requireWorkspacePage();
-  return (
-    <SetupNotice
-      eyebrow="Client Acquisition track"
-      title="Client Acquisition"
-      description="Client discovery will use your target industries, geography, customer types and service fit."
-    />
-  );
+  return <RadarClient trackType="client" />;
 }

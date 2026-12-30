@@ -55,5 +55,6 @@ export interface SourceObservationDraft {
   primarySource?: boolean;
   description?: string;
   availability?: "open" | "closed" | "unknown";
+  deadlineAt?: string | null;
   directRequest?: boolean;
 }
