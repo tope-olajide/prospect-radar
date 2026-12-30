@@ -1,0 +1,13 @@
+.git
+.next
+.playwright-data
+test-results
+playwright-report
+node_modules
+.env
+.env.*
+*.log
+tsconfig.tsbuildinfo
+tests
+docs
+specs

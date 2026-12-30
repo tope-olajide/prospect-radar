@@ -1,0 +1,34 @@
+app = "prospect-radar-olajide"
+org = "temitope-olajide"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PROSPECT_RADAR_DATA_DIR = "/data/prospect-radar"
+  TRUSTED_PROXY = "true"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[mounts]]
+  source = "prospect_radar_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/login"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
