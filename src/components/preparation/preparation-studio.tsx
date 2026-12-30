@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Panel, PanelBody, PanelHeader, StatusBadge } from "@/components/ui";
 import { ApiRequestError, mutateJson, readJson } from "@/lib/client-api";
 
@@ -179,6 +179,7 @@ export function PreparationStudio() {
   const [exportFormat, setExportFormat] = useState<"txt" | "docx">("txt");
   const [boxFolders, setBoxFolders] = useState<string[]>([]);
   const [boxFolderId, setBoxFolderId] = useState("");
+  const loadSequence = useRef(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -194,14 +195,17 @@ export function PreparationStudio() {
   );
 
   const loadOpportunity = useCallback(async (id: string) => {
-    if (!id) return;
+    if (!id) return false;
+    const sequence = ++loadSequence.current;
     const data = await readJson<OpportunityPreparation>(`/api/opportunities/${id}/prepare`);
+    if (sequence !== loadSequence.current) return false;
     setPreparation(data);
     setProfile(data.profile);
     setSelectedPacketId((current) =>
       data.packets.some((packet) => packet.id === current) ? current : (data.packets[0]?.id ?? ""),
     );
     setOpportunityId(id);
+    return true;
   }, []);
 
   const refresh = useCallback(async () => {

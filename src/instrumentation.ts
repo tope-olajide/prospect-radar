@@ -1,3 +1,5 @@
+import { errorSummary, logError } from "@/lib/logging";
+
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.PR_DISABLE_EMBEDDED_WORKER === "1") return;
@@ -9,6 +11,6 @@ export async function register() {
     const { startWorker } = await import("@/jobs/worker");
     return startWorker({ pollMs: 750 });
   })().catch((error) => {
-    console.error("Embedded worker failed to start", error);
+    logError("Embedded worker failed to start", errorSummary(error));
   });
 }

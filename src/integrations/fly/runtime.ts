@@ -9,14 +9,15 @@ export const flyRuntimeSchema = z
     serviceName: z.string().min(1).default("prospect-radar"),
     httpPort: z.coerce.number().int().positive(),
     workerPrivate: z.boolean().default(true),
-    durableDataDir: z.string().startsWith("/data/"),
+    durableRoot: z.string().min(1).default("/data"),
+    durableDataDir: z.string().min(1),
     publicService: z.boolean().default(false),
     publicServiceAuthRequired: z.boolean().default(true),
     webCommand: z.string().min(1).default(DEFAULT_WEB_COMMAND),
     workerCommand: z.string().min(1).default(DEFAULT_WORKER_COMMAND),
   })
-  .refine((value) => isDurablePath(value.durableDataDir), {
-    message: "Durable data path must be under /data/",
+  .refine((value) => isDurablePath(value.durableDataDir, value.durableRoot), {
+    message: "Durable data path must be under the configured durable root",
     path: ["durableDataDir"],
   })
   .refine((value) => !value.publicService || value.publicServiceAuthRequired, {
@@ -81,6 +82,7 @@ export function loadFlyRuntimeFromEnv(): FlyRuntimeConfig {
     serviceName: process.env.FLY_APP_NAME ?? "prospect-radar",
     httpPort: process.env.PORT ?? 3000,
     workerPrivate: process.env.FLY_WORKER_PRIVATE !== "false",
+    durableRoot: process.env.PROSPECT_RADAR_DURABLE_ROOT ?? "/data",
     durableDataDir: process.env.PROSPECT_RADAR_DATA_DIR ?? "/data/prospect-radar",
     publicService: process.env.PROSPECT_RADAR_PUBLIC_SERVICE === "true",
     publicServiceAuthRequired: process.env.PROSPECT_RADAR_PUBLIC_SERVICE_AUTH !== "false",

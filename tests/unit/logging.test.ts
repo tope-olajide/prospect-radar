@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { redact, validateServerOnlyConfig } from "@/lib/logging";
+import { errorSummary, redact, validateServerOnlyConfig } from "@/lib/logging";
 
 describe("logging", () => {
   it("I34.1 - redacts credentials and private content", () => {
@@ -13,6 +13,16 @@ describe("logging", () => {
   it("I36.4 - rejects public exposure of secrets", () => {
     const violations = validateServerOnlyConfig({ NEXT_PUBLIC_API_KEY: "x", SAFE: "y" });
     expect(violations).toContain("NEXT_PUBLIC_API_KEY");
+  });
+
+  it("limits unexpected error logs to a safe name and code", () => {
+    const error = Object.assign(new Error("provider said token=secret-value"), {
+      code: "BOX_RESTRICTED",
+    });
+    expect(errorSummary(error)).toEqual({ name: "Error", code: "BOX_RESTRICTED" });
+    expect(
+      errorSummary(Object.assign(new Error("bad"), { code: "token=secret-value" })),
+    ).toEqual({ name: "Error" });
   });
 
   it("I36.5 - no violations for safe config", () => {

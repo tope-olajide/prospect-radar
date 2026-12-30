@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   EmptyState,
   Panel,
@@ -383,6 +384,7 @@ export function RadarClient({ trackType = "career" }: { trackType?: "career" | "
               {stepErrors.slice(0, 3).map((message, index) => (
                 <p key={`${message}-${index}`} className="notice notice-info" style={{ margin: 0 }}>{message}</p>
               ))}
+              {run ? <Link href={`/workspace/runs/${encodeURIComponent(run.id)}`}>Open run receipt</Link> : null}
             </div>
           </div>
         </PanelBody>

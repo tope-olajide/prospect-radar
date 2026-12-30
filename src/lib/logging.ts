@@ -24,6 +24,17 @@ export function redact(value: unknown): unknown {
   return value;
 }
 
+export function errorSummary(error: unknown): { name: string; code?: string } {
+  const name = error instanceof Error ? error.name : "UnknownError";
+  const rawCode =
+    error && typeof error === "object" && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+  return typeof rawCode === "string" && /^[A-Z0-9_]{1,64}$/.test(rawCode)
+    ? { name, code: rawCode }
+    : { name };
+}
+
 export function logInfo(message: string, data?: unknown): void {
   console.log(message, data ? JSON.stringify(redact(data)) : "");
 }

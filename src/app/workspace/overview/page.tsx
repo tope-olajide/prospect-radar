@@ -6,6 +6,8 @@ import { lastCareerScan, getScanSteps } from "@/modules/discovery/scan";
 import { listOpportunities } from "@/modules/opportunities";
 import { listDueFollowups } from "@/modules/followups";
 import { OverviewScanButton } from "./overview-scan-button";
+import { RuntimeReadinessCard } from "@/components/runtime/runtime-readiness-card";
+import { getRuntimeReadiness } from "@/modules/runtime/readiness";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +55,7 @@ export default async function WorkspaceOverviewPage() {
     (step) => step.checkpoint.error && typeof step.checkpoint.error === "string",
   ).length;
   const dueFollowups = listDueFollowups(sqlite, session.workspaceId, new Date().toISOString()).length;
+  const readiness = await getRuntimeReadiness(sqlite, session.workspaceId);
   const confirmedOutcomes = (
     sqlite
       .prepare(
@@ -93,6 +96,8 @@ export default async function WorkspaceOverviewPage() {
         </div>
         <OverviewScanButton hasCareerTrack={hasCareerTrack} />
       </header>
+
+      <RuntimeReadinessCard readiness={readiness} />
 
       {confirmedFacts === 0 && activeTracks === 0 ? (
         <EmptyState

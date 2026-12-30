@@ -1,8 +1,9 @@
+import fs from "node:fs";
 import { classifyConnector, type ConnectorHealth } from "@/integrations/connector-health";
 
 // Server-side gateway discovery for Fly Sprites connectors.
 //
-// `sprite-env connectors find <name> --json` prints a JSON document with a
+// `sprite-env connectors find <name>` prints a JSON document with a
 // top-level `match` (connected, restricted, available, unsupported or none)
 // and a nested `connector` object that carries the connector metadata,
 // including `gateway_base_url`. The state is read from the top-level
@@ -311,6 +312,7 @@ export type DiscoveryCommandRunner = (args: string[]) => string | Promise<string
 export interface DiscoverConnectorOptions {
   runner?: DiscoveryCommandRunner;
   timeoutMs?: number;
+  providers?: string[];
 }
 
 export class DiscoveryTimeoutError extends Error {
@@ -321,7 +323,7 @@ export class DiscoveryTimeoutError extends Error {
 }
 
 export function spriteEnvFindArgs(name: string): string[] {
-  return ["connectors", "find", name, "--json"];
+  return ["connectors", "find", name];
 }
 
 function isTimeoutError(err: unknown): boolean {
@@ -363,8 +365,11 @@ export async function defaultSpriteEnvRunner(
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
   const execFileAsync = promisify(execFile);
+  const spriteEnvBinary =
+    process.env.PROSPECT_RADAR_SPRITE_ENV_BIN?.trim() ||
+    (fs.existsSync("/.sprite/bin/sprite-env") ? "/.sprite/bin/sprite-env" : "sprite-env");
   try {
-    const { stdout } = await execFileAsync("sprite-env", args, {
+    const { stdout } = await execFileAsync(spriteEnvBinary, args, {
       timeout: timeoutMs,
       maxBuffer: MAX_DISCOVERY_BYTES,
     });
@@ -523,7 +528,14 @@ export const DISCOVERY_CONCURRENCY = 4;
 export async function getConnectorHealth(
   options?: DiscoverConnectorOptions,
 ): Promise<ConnectorHealth[]> {
-  const names = Object.keys(OPERATION_MAP);
+  const requested = options?.providers ?? Object.keys(OPERATION_MAP);
+  const names = Array.from(
+    new Set(
+      requested
+        .map(normalizeProviderName)
+        .filter((name) => isKnownProvider(name)),
+    ),
+  );
   const discovered: DiscoveredConnector[] = [];
   for (let i = 0; i < names.length; i += DISCOVERY_CONCURRENCY) {
     const batch = names.slice(i, i + DISCOVERY_CONCURRENCY);

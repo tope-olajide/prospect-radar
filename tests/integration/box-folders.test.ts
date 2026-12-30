@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { openDatabase, closeDatabase } from "@/db/client";
 import { persistConsent } from "@/modules/box";
-import { BoxClient } from "@/integrations/box";
+import { BoxClient, parseBoxFolder } from "@/integrations/box";
 import { listApprovedFolder } from "@/modules/box";
 
 function json(value: unknown): Response {
@@ -33,6 +33,42 @@ describe("box folders", () => {
   afterEach(() => {
     closeDatabase(sqlite);
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("uploads through the Sprite gateway's documented upload endpoint", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      expect(new URL(String(input)).pathname).toBe(
+        "/box/connection/upload/files/content",
+      );
+      return json({
+        entries: [
+          {
+            id: "file1",
+            type: "file",
+            name: "draft.md",
+            size: 1,
+            file_version: { id: "v1", type: "file_version" },
+          },
+        ],
+      });
+    });
+    const client = new BoxClient({
+      baseUrl: "https://gateway.test/box/connection",
+      fetchImpl: fetchImpl as typeof fetch,
+    });
+    const file = await client.uploadFile({
+      parentId: "0",
+      name: "draft.md",
+      bytes: Buffer.from("x"),
+      contentType: "text/markdown",
+    });
+    expect(file.versionId).toBe("v1");
+  });
+
+  it("accepts the root folder's null parent from Box", () => {
+    expect(
+      parseBoxFolder({ id: "0", type: "folder", name: "All Files", parent: null }),
+    ).toEqual({ id: "0", name: "All Files", parentId: null });
   });
 
   it("I04.3 - lists a folder only through its currently verified path", async () => {

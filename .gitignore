@@ -3,6 +3,8 @@ node_modules/
 test-results/
 playwright-report/
 .playwright-data/
+videos/
+images/
 *.log
 .env*
 tsconfig.tsbuildinfo

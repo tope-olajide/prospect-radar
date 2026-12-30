@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import * as gateway from "@/integrations/gateway";
 import { assertServerSideGatewayAccess } from "@/integrations/policies";
 
-// Realistic Fly `sprite-env connectors find <name> --json` fixtures.
+// Realistic Fly `sprite-env connectors find <name>` fixtures.
 const boxConnectedFixture = {
   query: "box",
   match: "connected",
@@ -344,18 +344,17 @@ describe("gateway", () => {
         "connectors",
         "find",
         "box",
-        "--json",
       ]);
     });
 
-    it("runs sprite-env connectors find <name> --json in the injected runner", async () => {
+    it("runs sprite-env connectors find <name> in the injected runner", async () => {
       const calls: string[][] = [];
       const runner = (args: string[]) => {
         calls.push(args);
         return fixtureJson(boxConnectedFixture);
       };
       const result = await gateway.discoverConnector("box", runner);
-      expect(calls).toEqual([["connectors", "find", "box", "--json"]]);
+      expect(calls).toEqual([["connectors", "find", "box"]]);
       expect(result.state).toBe("connected");
       expect(result.baseUrl).toBe(
         "https://box-gw.example/v1/gateway/box/conn-box-1",
@@ -563,6 +562,20 @@ describe("gateway", () => {
       for (const h of health.filter((h) => h.name !== "box")) {
         expect(h.state).toBe("setup");
       }
+    });
+
+    it("discovers only the requested providers for readiness", async () => {
+      const calls: string[][] = [];
+      const runner = (args: string[]) => {
+        calls.push(args);
+        return fixtureJson(noneFixture);
+      };
+      const health = await gateway.getConnectorHealth({
+        runner,
+        providers: ["box", "tavily", "gemini", "github"],
+      });
+      expect(health.map((entry) => entry.name)).toEqual(["box", "tavily", "gemini", "github"]);
+      expect(calls).toHaveLength(4);
     });
   });
 

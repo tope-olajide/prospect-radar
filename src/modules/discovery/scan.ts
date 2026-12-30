@@ -36,6 +36,7 @@ import {
 } from "@/modules/discovery/settings";
 import { buildSearchPlan, type SearchPlan } from "@/modules/discovery/planner";
 import { getProfile, listConfirmedFacts } from "@/modules/profile";
+import { errorSummary, logError } from "@/lib/logging";
 import { getTrack } from "@/modules/tracks";
 import {
   recordSourceVerification,
@@ -513,10 +514,10 @@ function normalizeJob(
   try {
     queueEligibleAlert(sqlite, { workspaceId, opportunityId: result.id, now });
   } catch (error) {
-    console.error("Notification eligibility evaluation failed", {
+    logError("Notification eligibility evaluation failed", {
       workspaceId,
       opportunityId: result.id,
-      error: error instanceof Error ? error.message : "unknown",
+      ...errorSummary(error),
     });
   }
   return { id: result.id, ambiguous: result.ambiguous };

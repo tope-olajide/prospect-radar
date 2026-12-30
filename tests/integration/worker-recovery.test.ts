@@ -20,6 +20,22 @@ describe("worker recovery", () => {
     const loaded = loadCheckpoint(sqlite, "cp1");
     expect(loaded?.steps).toHaveLength(1);
   });
+  it("does not let a second claimant own a live job", () => {
+    seedWorkspace(sqlite, "w1");
+    enqueueJob(sqlite, {
+      workspaceId: "w1",
+      kind: "test.lease",
+      payload: {},
+      dedupeKey: "lease-live",
+    });
+    const first = claimNextJob(sqlite, { workerId: "worker-a" });
+    const second = claimNextJob(sqlite, { workerId: "worker-b" });
+    expect(first?.id).toBeTruthy();
+    expect(second).toBeNull();
+    expect(sqlite.prepare("SELECT COUNT(*) AS count FROM jobs WHERE state = 'running'").get()).toEqual({
+      count: 1,
+    });
+  });
   it("renews a fenced lease and rejects a stale owner", () => {
     seedWorkspace(sqlite, "w1");
     enqueueJob(sqlite, {

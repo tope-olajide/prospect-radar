@@ -44,6 +44,16 @@ describe("fly runtime", () => {
     ).toThrow();
   });
 
+  it("accepts a Sprite durable path under the configured root", () => {
+    const config = validateFlyRuntime({
+      httpPort: 3000,
+      durableRoot: "/home/sprite",
+      durableDataDir: "/home/sprite/prospect-radar/data",
+    });
+    expect(config.durableDataDir).toBe("/home/sprite/prospect-radar/data");
+    expect(getFlyRuntimeHealth(config).durableDataDir).toBe("/home/sprite/prospect-radar/data");
+  });
+
   it("I36.5 - public service requires authentication", () => {
     expect(() =>
       validateFlyRuntime({

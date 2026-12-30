@@ -1,5 +1,6 @@
 import { apiError, apiJson } from "@/lib/api-response";
 import { resolveWorkspace } from "@/lib/authorization";
+import { errorSummary, logError } from "@/lib/logging";
 import { validateMutationCsrf } from "@/lib/session";
 import {
   getScanSteps,
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
     if (error instanceof ScanSetupError) {
       return apiError(422, "SCAN_SETUP_REQUIRED", error.message);
     }
-    console.error("Scan queue failed", error);
+    logError("Scan queue failed", errorSummary(error));
     return apiError(500, "SCAN_QUEUE_FAILED", "The scan could not be queued.");
   }
 }

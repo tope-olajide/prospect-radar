@@ -19,8 +19,11 @@ test("declining Box access stays disconnected and performs no Box write", async 
   await expect(page.getByText("Not connected")).toBeVisible();
   await expect(page.getByText("Review the access scope before consenting.")).toBeVisible();
   await expect(
-    page.getByText(/Box account consent can grant this connector access beyond the folder you choose/),
+    page.getByText(/The Fly Box connector grant can reach files beyond the folder you choose here/),
   ).toBeVisible();
+  await expect(page.getByText(/application-level folder allowlist/)).toBeVisible();
+  await expect(page.getByText(/Only files you explicitly select are downloaded/)).toBeVisible();
+  await expect(page.getByText(/reconnect Box in the connector setup/)).toBeVisible();
   await page.getByRole("checkbox", { name: /I am authorized to connect this Box account/ }).check();
   await page.getByRole("button", { name: "Decline" }).click();
   await expect(
@@ -34,9 +37,9 @@ test("reloading restores the same approved folder", async ({ page }) => {
   seedBoxConsent();
   await signIn(page);
   await page.goto("/workspace/evidence");
-  await expect(page.getByText("Connected")).toBeVisible();
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
   await expect(page.getByText(/Approved root: root/)).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Connected")).toBeVisible();
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
   await expect(page.getByText(/Approved root: root/)).toBeVisible();
 });

@@ -505,7 +505,7 @@ export function EvidenceWorkspace() {
       <Panel>
         <PanelHeader
           title="Box workspace"
-          description="Choose exactly which folder and files Prospect Radar may read."
+          description="Choose the folder and files Prospect Radar may read."
           action={
             <StatusBadge tone={consent ? "cyan" : "neutral"}>
               {consent ? "Connected" : "Not connected"}
@@ -516,12 +516,29 @@ export function EvidenceWorkspace() {
           <div className="stack-sm">
             <div className="notice notice-info">
               <strong>Review the access scope before consenting.</strong>
-              <p style={{ margin: "4px 0 0" }}>
-                Box account consent can grant this connector access beyond the folder you choose.
-                Prospect Radar only lists the approved root and its descendants, and only downloads
-                files you explicitly select. It does not delete files, change sharing permissions,
-                or modify original content.
-              </p>
+              <ul className="small" style={{ margin: "6px 0 0", paddingLeft: "1.2rem" }}>
+                <li>
+                  The Fly Box connector grant can reach files beyond the folder you choose here.
+                  Use a dedicated Box demo account or workspace when practical.
+                </li>
+                <li>
+                  In Fly, grant only the named Sprite or its narrow label scope. The connector&apos;s
+                  account-level access is not changed by this page.
+                </li>
+                <li>
+                  Prospect Radar enforces an application-level folder allowlist: it lists only the
+                  approved root and its descendants. This allowlist does not change the connector&apos;s
+                  broader grant.
+                </li>
+                <li>
+                  Only files you explicitly select are downloaded. Drafts are uploaded only after a
+                  human approval, and original files are not deleted, shared, or modified.
+                </li>
+                <li>
+                  If Fly reports that authorization needs renewal, reconnect Box in the connector
+                  setup before continuing. Restricted or missing access is never shown as connected.
+                </li>
+              </ul>
             </div>
 
             {!consent ? (

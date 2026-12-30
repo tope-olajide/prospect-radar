@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 import type Database from "better-sqlite3";
 import type { FlyRuntimeConfig } from "@/integrations/fly/runtime";
 import { runtimeConfig, databaseFilePath } from "@/lib/config";
+import { errorSummary, logError } from "@/lib/logging";
 import { openDatabase, closeDatabase } from "@/db/client";
 import {
   claimNextJob,
@@ -251,7 +252,7 @@ export async function processNextJob(
       return "retried";
     }
     if (!(error instanceof BoxGatewayError || error instanceof ParserError || error instanceof OcrError || error instanceof ProviderError || error instanceof ScanSetupError)) {
-      console.error("Durable job failed", { jobId: job.id, kind: job.kind, error });
+      logError("Durable job failed", { jobId: job.id, kind: job.kind, ...errorSummary(error) });
     }
     failJob(sqlite, job.id, jobFailureMessage(error), job.leaseToken);
     recordRunJobState(sqlite, job.id);
@@ -280,7 +281,7 @@ export async function startWorker(options: WorkerStartOptions = {}): Promise<Wor
         const outcome = await processNextJob(sqlite, options);
         if (!stopped) timer = setTimeout(tick, outcome === "empty" ? pollMs : 0);
       } catch (error) {
-        console.error("Worker loop error", error);
+        logError("Worker loop error", errorSummary(error));
         if (!stopped) timer = setTimeout(tick, pollMs);
       }
     })();

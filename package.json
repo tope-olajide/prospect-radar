@@ -7,9 +7,12 @@
     "build": "next build",
     "start": "next start",
     "worker": "tsx src/jobs/worker.ts",
+    "radar-cycle": "tsx src/jobs/radar-cycle.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "provision-owner": "tsx scripts/provision-owner.ts",
+    "backup": "tsx scripts/backup-database.ts",
+    "seed-demo": "tsx scripts/seed-demo.ts",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "lint": "next lint"

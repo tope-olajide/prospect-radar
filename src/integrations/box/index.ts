@@ -52,7 +52,7 @@ export const boxFolderSchema = z.object({
   id: boxIdSchema,
   type: z.literal("folder"),
   name: z.string().min(1),
-  parent: z.object({ id: boxIdSchema, type: z.literal("folder").optional() }).optional(),
+  parent: z.object({ id: boxIdSchema, type: z.literal("folder").optional() }).nullable().optional(),
 });
 
 export const boxFileVersionSchema = z.object({
@@ -72,7 +72,7 @@ export const boxFileSchema = z.object({
   sha1: z.string().optional(),
   content_modified_at: z.string().optional(),
   file_version: boxFileVersionSchema.optional(),
-  parent: z.object({ id: boxIdSchema, type: z.literal("folder").optional() }).optional(),
+  parent: z.object({ id: boxIdSchema, type: z.literal("folder").optional() }).nullable().optional(),
 });
 
 export interface BoxFolder {
@@ -434,7 +434,7 @@ export class BoxClient {
       input.name,
     );
     const response = await this.request(
-      "/2.0/files/content?fields=id,name,size,mime_type,extension,sha1,content_modified_at,parent,file_version",
+      "/upload/files/content",
       { method: "POST", body: form },
       this.maxMetadataBytes,
     );
