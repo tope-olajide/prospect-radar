@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { resolveLegacyIdentifier } from "@/db/postgres/legacy-ids";
-import { withPostgresTransaction } from "@/db/postgres/pool";
+import {
+  withPostgresTransaction,
+  type PostgresTenantContext,
+} from "@/db/postgres/pool";
 
 export type StagingFactStatus = "proposed" | "confirmed" | "rejected";
 export type PgQueryable = Pool | PoolClient;
@@ -90,116 +93,183 @@ function toFactDto(row: FactRow): StagingProfileFactDto {
 }
 
 export async function getStagingProfile(
-  db: PgQueryable,
-  workspaceId: string,
+  pool: Pool,
+  tenant: PostgresTenantContext,
 ): Promise<StagingProfileDto | null> {
-  const result = await db.query<ProfileRow>(
-    `SELECT id, display_name, headline, location, timezone, summary,
-            ai_processing_consent, updated_at
-       FROM profiles WHERE workspace_id = $1`,
-    [workspaceId],
-  );
-  return result.rows[0] ? toProfileDto(result.rows[0]) : null;
+  return withPostgresTransaction(pool, tenant, async (client) => {
+    const result = await client.query<ProfileRow>(
+      `SELECT id, display_name, headline, location, timezone, summary,
+              ai_processing_consent, updated_at
+         FROM profiles WHERE workspace_id = $1`,
+      [tenant.workspaceId],
+    );
+    return result.rows[0] ? toProfileDto(result.rows[0]) : null;
+  });
 }
 
 export async function listStagingProfileFacts(
-  db: PgQueryable,
-  workspaceId: string,
+  pool: Pool,
+  tenant: PostgresTenantContext,
 ): Promise<StagingProfileFactDto[]> {
-  const result = await db.query<FactRow>(
-    `SELECT f.id, f.type, f.key, f.value_json, f.source_type, f.evidence_item_id,
-            f.legacy_evidence_item_id, f.confidence, f.status, f.confirmed_at, f.checked_at
-       FROM profile_facts f
-      WHERE f.workspace_id = $1
-      ORDER BY f.checked_at DESC, f.id DESC`,
-    [workspaceId],
-  );
-  return result.rows.map(toFactDto);
+  return withPostgresTransaction(pool, tenant, async (client) => {
+    const result = await client.query<FactRow>(
+      `SELECT f.id, f.type, f.key, f.value_json, f.source_type, f.evidence_item_id,
+              f.legacy_evidence_item_id, f.confidence, f.status, f.confirmed_at, f.checked_at
+         FROM profile_facts f
+        WHERE f.workspace_id = $1
+        ORDER BY f.checked_at DESC, f.id DESC`,
+      [tenant.workspaceId],
+    );
+    return result.rows.map(toFactDto);
+  });
 }
 
 export async function createStagingManualFact(
   pool: Pool,
-  workspaceId: string,
+  tenant: PostgresTenantContext,
   input: { type: string; key: string; value: unknown },
 ): Promise<StagingProfileFactDto | null> {
-  return withPostgresTransaction(pool, workspaceId, async (client) => {
+  const { workspaceId } = tenant;
+  return withPostgresTransaction(pool, tenant, async (client) => {
     const profile = await client.query<{ id: string }>(
       "SELECT id FROM profiles WHERE workspace_id = $1",
       [workspaceId],
     );
     if (!profile.rows[0]) return null;
 
-    const now = new Date();
-    const inserted = await client.query<FactRow>(
-      `INSERT INTO profile_facts
-         (id, workspace_id, profile_id, type, key, value_json, source_type,
-          evidence_item_id, legacy_evidence_item_id, confidence, status,
-          confirmed_at, checked_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'manual', NULL, NULL, '1', 'confirmed', $7, $7)
-       RETURNING ${FACT_COLUMNS}`,
-      [
-        randomUUID(),
-        workspaceId,
-        profile.rows[0].id,
-        input.type,
-        input.key,
-        JSON.stringify(input.value),
-        now,
-      ],
+    const duplicate = await client.query(
+      `SELECT 1
+         FROM profile_facts
+        WHERE workspace_id = $1
+          AND profile_id = $2
+          AND type = $3
+          AND status = 'confirmed'
+          AND lower(btrim(key)) = lower(btrim($4))
+        LIMIT 1`,
+      [workspaceId, profile.rows[0].id, input.type, input.key],
     );
-    return toFactDto(inserted.rows[0]);
+    if (duplicate.rows[0]) throw new StagingProfileFactConflictError();
+
+    const now = new Date();
+    try {
+      const inserted = await client.query<FactRow>(
+        `INSERT INTO profile_facts
+           (id, workspace_id, profile_id, type, key, value_json, source_type,
+            evidence_item_id, legacy_evidence_item_id, confidence, status,
+            confirmed_at, checked_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'manual', NULL, NULL, '1', 'confirmed', $7, $7)
+         RETURNING ${FACT_COLUMNS}`,
+        [
+          randomUUID(),
+          workspaceId,
+          profile.rows[0].id,
+          input.type,
+          input.key,
+          JSON.stringify(input.value),
+          now,
+        ],
+      );
+      return toFactDto(inserted.rows[0]);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new StagingProfileFactConflictError();
+      throw error;
+    }
   });
 }
 
 export async function decideStagingProfileFact(
   pool: Pool,
-  workspaceId: string,
+  tenant: PostgresTenantContext,
   identifier: string,
   decision: "confirm" | "edit" | "reject",
   value?: unknown,
 ): Promise<StagingProfileFactDto | null> {
-  const factId = await resolveLegacyIdentifier(
-    pool,
-    workspaceId,
-    "profile_fact",
-    identifier,
-  );
-  if (!factId) return null;
   if (decision === "edit" && value === undefined) {
     throw new Error("Edited value is required");
   }
 
-  return withPostgresTransaction(pool, workspaceId, async (client) => {
+  const { workspaceId } = tenant;
+  return withPostgresTransaction(pool, tenant, async (client) => {
+    const factId = await resolveLegacyIdentifier(
+      client,
+      workspaceId,
+      "profile_fact",
+      identifier,
+    );
+    if (!factId) return null;
+    if (decision !== "reject") {
+      const target = await client.query<{ type: string; key: string }>(
+        `SELECT type, key FROM profile_facts
+          WHERE id = $1 AND workspace_id = $2`,
+        [factId, workspaceId],
+      );
+      if (!target.rows[0]) return null;
+      const duplicate = await client.query(
+        `SELECT 1
+           FROM profile_facts
+          WHERE workspace_id = $1
+            AND profile_id IN (SELECT id FROM profiles WHERE workspace_id = $1)
+            AND type = $2
+            AND status = 'confirmed'
+            AND lower(btrim(key)) = lower(btrim($3))
+            AND id <> $4
+          LIMIT 1`,
+        [workspaceId, target.rows[0].type, target.rows[0].key, factId],
+      );
+      if (duplicate.rows[0]) throw new StagingProfileFactConflictError();
+    }
+
     const now = new Date();
-    const result =
-      decision === "reject"
-        ? await client.query<FactRow>(
-            `UPDATE profile_facts
-                SET status = 'rejected', confirmed_at = NULL, checked_at = $2
-              WHERE id = $1 AND workspace_id = $3
-                AND profile_id IN (SELECT id FROM profiles WHERE workspace_id = $3)
-              RETURNING ${FACT_COLUMNS}`,
-            [factId, now, workspaceId],
-          )
-        : decision === "edit"
+    try {
+      const result =
+        decision === "reject"
           ? await client.query<FactRow>(
               `UPDATE profile_facts
-                  SET value_json = $2, status = 'confirmed', confirmed_at = $3, checked_at = $3
-                WHERE id = $1 AND workspace_id = $4
-                  AND profile_id IN (SELECT id FROM profiles WHERE workspace_id = $4)
-                RETURNING ${FACT_COLUMNS}`,
-              [factId, JSON.stringify(value), now, workspaceId],
-            )
-          : await client.query<FactRow>(
-              `UPDATE profile_facts
-                  SET status = 'confirmed', confirmed_at = $2, checked_at = $2
+                  SET status = 'rejected', confirmed_at = NULL, checked_at = $2
                 WHERE id = $1 AND workspace_id = $3
                   AND profile_id IN (SELECT id FROM profiles WHERE workspace_id = $3)
                 RETURNING ${FACT_COLUMNS}`,
               [factId, now, workspaceId],
-            );
-    return result.rows[0] ? toFactDto(result.rows[0]) : null;
+            )
+          : decision === "edit"
+            ? await client.query<FactRow>(
+                `UPDATE profile_facts
+                    SET value_json = $2, status = 'confirmed', confirmed_at = $3, checked_at = $3
+                  WHERE id = $1 AND workspace_id = $4
+                    AND profile_id IN (SELECT id FROM profiles WHERE workspace_id = $4)
+                  RETURNING ${FACT_COLUMNS}`,
+                [factId, JSON.stringify(value), now, workspaceId],
+              )
+            : await client.query<FactRow>(
+                `UPDATE profile_facts
+                    SET status = 'confirmed', confirmed_at = $2, checked_at = $2
+                  WHERE id = $1 AND workspace_id = $3
+                    AND profile_id IN (SELECT id FROM profiles WHERE workspace_id = $3)
+                  RETURNING ${FACT_COLUMNS}`,
+                [factId, now, workspaceId],
+              );
+      return result.rows[0] ? toFactDto(result.rows[0]) : null;
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new StagingProfileFactConflictError();
+      throw error;
+    }
   });
+}
+
+export class StagingProfileFactConflictError extends Error {
+  constructor() {
+    super("A confirmed fact with this label already exists.");
+    this.name = "StagingProfileFactConflictError";
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "23505"
+  );
 }
 
 export type StagingProfileUpdate = {
@@ -218,11 +288,12 @@ export type StagingProfileUpdateResult =
 
 export async function updateStagingProfile(
   pool: Pool,
-  workspaceId: string,
+  tenant: PostgresTenantContext,
   expectedVersion: string,
   fields: StagingProfileUpdate,
 ): Promise<StagingProfileUpdateResult> {
-  return withPostgresTransaction(pool, workspaceId, async (client) => {
+  const { workspaceId } = tenant;
+  return withPostgresTransaction(pool, tenant, async (client) => {
     const existing = await client.query<ProfileRow>(
       `SELECT id, display_name, headline, location, timezone, summary,
               ai_processing_consent, updated_at

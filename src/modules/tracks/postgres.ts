@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { withPostgresTransaction } from "@/db/postgres/pool";
-import type { PgQueryable } from "@/modules/profile/postgres";
+import {
+  withPostgresTransaction,
+  type PostgresTenantContext,
+} from "@/db/postgres/pool";
 
 export type StagingTrackType = "career" | "client" | "project" | "growth";
 
@@ -47,28 +49,32 @@ const TRACK_COLUMNS = `id, type, active, preferences_json, scoring_weights_json,
   search_strategy_json, updated_at`;
 
 export async function listStagingTracks(
-  db: PgQueryable,
-  workspaceId: string,
+  pool: Pool,
+  tenant: PostgresTenantContext,
 ): Promise<StagingTrackDto[]> {
-  const result = await db.query<TrackRow>(
-    `SELECT ${TRACK_COLUMNS} FROM tracks
-      WHERE workspace_id = $1 ORDER BY type`,
-    [workspaceId],
-  );
-  return result.rows.map(toTrackDto);
+  return withPostgresTransaction(pool, tenant, async (client) => {
+    const result = await client.query<TrackRow>(
+      `SELECT ${TRACK_COLUMNS} FROM tracks
+        WHERE workspace_id = $1 ORDER BY type`,
+      [tenant.workspaceId],
+    );
+    return result.rows.map(toTrackDto);
+  });
 }
 
 export async function getStagingTrack(
-  db: PgQueryable,
-  workspaceId: string,
+  pool: Pool,
+  tenant: PostgresTenantContext,
   type: StagingTrackType,
 ): Promise<StagingTrackDto | null> {
-  const result = await db.query<TrackRow>(
-    `SELECT ${TRACK_COLUMNS} FROM tracks
-      WHERE workspace_id = $1 AND type = $2`,
-    [workspaceId, type],
-  );
-  return result.rows[0] ? toTrackDto(result.rows[0]) : null;
+  return withPostgresTransaction(pool, tenant, async (client) => {
+    const result = await client.query<TrackRow>(
+      `SELECT ${TRACK_COLUMNS} FROM tracks
+        WHERE workspace_id = $1 AND type = $2`,
+      [tenant.workspaceId, type],
+    );
+    return result.rows[0] ? toTrackDto(result.rows[0]) : null;
+  });
 }
 
 export type UpsertStagingTrackInput = {
@@ -81,14 +87,15 @@ export type UpsertStagingTrackInput = {
 
 export async function upsertStagingTrack(
   pool: Pool,
-  workspaceId: string,
+  tenant: PostgresTenantContext,
   input: UpsertStagingTrackInput,
 ): Promise<StagingTrackDto | null> {
   if (input.active && !input.activationConfirmed) {
     throw new Error("Activation confirmation required");
   }
+  const { workspaceId } = tenant;
 
-  return withPostgresTransaction(pool, workspaceId, async (client) => {
+  return withPostgresTransaction(pool, tenant, async (client) => {
     const profile = await client.query<{ id: string }>(
       "SELECT id FROM profiles WHERE workspace_id = $1",
       [workspaceId],

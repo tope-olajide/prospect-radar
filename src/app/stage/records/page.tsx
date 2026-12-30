@@ -54,7 +54,7 @@ export default async function StagingRecordsPage() {
   const pool = getPostgresStagingPool();
   const workspace = await readStagingWorkspace(pool, session);
   if (!workspace) redirect("/stage/login");
-  const records = await getStagingRecordOverview(pool, session.workspaceId);
+  const records = await getStagingRecordOverview(pool, session);
   const { counts } = records;
 
   return (

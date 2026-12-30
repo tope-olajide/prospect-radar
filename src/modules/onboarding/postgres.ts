@@ -1,5 +1,8 @@
 import type { Pool } from "pg";
-import { withPostgresTransaction } from "@/db/postgres/pool";
+import {
+  withPostgresTransaction,
+  type PostgresTenantContext,
+} from "@/db/postgres/pool";
 import type { PgQueryable } from "@/modules/profile/postgres";
 import { ONBOARDING_TOTAL_STEPS } from "./index";
 
@@ -95,22 +98,25 @@ async function writeState(
 }
 
 export async function getStagingOnboardingState(
-  db: PgQueryable,
-  workspaceId: string,
+  pool: Pool,
+  tenant: PostgresTenantContext,
 ): Promise<StagingOnboardingState> {
-  return readState(db, workspaceId);
+  return withPostgresTransaction(pool, tenant, (client) =>
+    readState(client, tenant.workspaceId),
+  );
 }
 
 export async function saveStagingOnboardingState(
   pool: Pool,
-  workspaceId: string,
+  tenant: PostgresTenantContext,
   input: {
     currentStep?: number;
     completedSteps?: number[];
     draft?: Record<string, unknown>;
   },
 ): Promise<StagingOnboardingState> {
-  return withPostgresTransaction(pool, workspaceId, async (client) => {
+  const { workspaceId } = tenant;
+  return withPostgresTransaction(pool, tenant, async (client) => {
     const existing = await readState(client, workspaceId);
     return writeState(client, workspaceId, {
       currentStep: input.currentStep ?? existing.currentStep,
@@ -136,12 +142,12 @@ async function completeStep(
 
 export async function completeStagingOnboardingStep(
   pool: Pool,
-  workspaceId: string,
+  tenant: PostgresTenantContext,
   step: number,
   draft?: Record<string, unknown>,
 ): Promise<StagingOnboardingState> {
-  return withPostgresTransaction(pool, workspaceId, (client) =>
-    completeStep(client, workspaceId, step, draft),
+  return withPostgresTransaction(pool, tenant, (client) =>
+    completeStep(client, tenant.workspaceId, step, draft),
   );
 }
 
@@ -153,9 +159,10 @@ export type FinishStagingOnboardingResult =
 
 export async function finishStagingOnboarding(
   pool: Pool,
-  workspaceId: string,
+  tenant: PostgresTenantContext,
 ): Promise<FinishStagingOnboardingResult> {
-  return withPostgresTransaction(pool, workspaceId, async (client) => {
+  const { workspaceId } = tenant;
+  return withPostgresTransaction(pool, tenant, async (client) => {
     const profile = await client.query<{ id: string }>(
       "SELECT id FROM profiles WHERE workspace_id = $1",
       [workspaceId],

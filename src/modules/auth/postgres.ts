@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { withPostgresTransaction } from "@/db/postgres/pool";
+import {
+  setPostgresContext,
+  withPostgresContext,
+  withPostgresTransaction,
+} from "@/db/postgres/pool";
 import { logEvent } from "@/lib/structured-log";
 import { hashPassword, verifyPassword } from "./password";
 
@@ -136,20 +140,26 @@ export async function loginWithPassword(
     return { kind: "throttled", ...throttled };
   }
 
-  const candidates = await pool.query<{
-    userId: string;
-    passwordHash: string;
-    email: string | null;
-    username: string | null;
-    emailVerifiedAt: Date | null;
-  }>(
-    `SELECT u.id AS "userId", u.password_hash AS "passwordHash",
-            u.email, u.username, u.email_verified_at AS "emailVerifiedAt"
-       FROM users u
-      WHERE (u.email IS NOT NULL AND lower(u.email) = lower($1))
-         OR (u.username IS NOT NULL AND lower(u.username) = lower($1))
-      LIMIT 2`,
-    [normalizeIdentifier(input.identifier)],
+  const identifier = normalizeIdentifier(input.identifier);
+  const candidates = await withPostgresContext(
+    pool,
+    { loginIdentifier: identifier },
+    (client) =>
+      client.query<{
+        userId: string;
+        passwordHash: string;
+        email: string | null;
+        username: string | null;
+        emailVerifiedAt: Date | null;
+      }>(
+        `SELECT u.id AS "userId", u.password_hash AS "passwordHash",
+                u.email, u.username, u.email_verified_at AS "emailVerifiedAt"
+           FROM users u
+          WHERE (u.email IS NOT NULL AND lower(u.email) = lower($1))
+             OR (u.username IS NOT NULL AND lower(u.username) = lower($1))
+          LIMIT 2`,
+        [identifier],
+      ),
   );
 
   const candidate = candidates.rows.length === 1 ? candidates.rows[0] : null;
@@ -169,13 +179,15 @@ export async function loginWithPassword(
     return { kind: "invalid" };
   }
 
-  const owners = await pool.query<{ workspaceId: string; role: string }>(
-    `SELECT wm.workspace_id AS "workspaceId", wm.role
-       FROM workspace_memberships wm
-      WHERE wm.user_id = $1 AND wm.role = 'owner'
-      ORDER BY wm.created_at
-      LIMIT 2`,
-    [candidate.userId],
+  const owners = await withPostgresContext(pool, { userId: candidate.userId }, (client) =>
+    client.query<{ workspaceId: string; role: string }>(
+      `SELECT wm.workspace_id AS "workspaceId", wm.role
+         FROM workspace_memberships wm
+        WHERE wm.user_id = $1 AND wm.role = 'owner'
+        ORDER BY wm.created_at
+        LIMIT 2`,
+      [candidate.userId],
+    ),
   );
   if (owners.rows.length !== 1) {
     await recordFailure(pool, throttleKey, now);
@@ -188,14 +200,18 @@ export async function loginWithPassword(
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date(now.getTime() + ttlSeconds * 1000).toISOString();
 
-  await withPostgresTransaction(pool, workspaceId, async (client) => {
-    await client.query("DELETE FROM auth_throttle WHERE throttle_key = $1", [throttleKey]);
-    await client.query(
-      `INSERT INTO sessions (user_id, workspace_id, token_hash, expires_at)
-       VALUES ($1, $2, $3, $4)`,
-      [candidate.userId, workspaceId, sessionTokenHash(token), expiresAt],
-    );
-  });
+  await withPostgresTransaction(
+    pool,
+    { workspaceId, userId: candidate.userId },
+    async (client) => {
+      await client.query("DELETE FROM auth_throttle WHERE throttle_key = $1", [throttleKey]);
+      await client.query(
+        `INSERT INTO sessions (user_id, workspace_id, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4)`,
+        [candidate.userId, workspaceId, sessionTokenHash(token), expiresAt],
+      );
+    },
+  );
 
   logEvent("stage_login_success", {
     userId: candidate.userId,
@@ -216,24 +232,38 @@ export async function resolveStagingSession(
   now = new Date(),
 ): Promise<StagingSession | null> {
   if (!tokenLooksValid(token)) return null;
-  const result = await pool.query<{
-    sessionId: string;
-    userId: string;
-    workspaceId: string;
-    role: string;
-  }>(
-    `SELECT s.id AS "sessionId", s.user_id AS "userId",
-            s.workspace_id AS "workspaceId", wm.role
-       FROM sessions s
-       JOIN workspace_memberships wm
-         ON wm.workspace_id = s.workspace_id
-        AND wm.user_id = s.user_id
-      WHERE s.token_hash = $1
-        AND s.revoked_at IS NULL
-        AND s.expires_at > $2`,
-    [sessionTokenHash(token), now],
-  );
-  return result.rows.length === 1 ? result.rows[0] : null;
+  const tokenHash = sessionTokenHash(token);
+  return withPostgresContext(pool, { sessionTokenHash: tokenHash }, async (client) => {
+    const result = await client.query<{
+      sessionId: string;
+      userId: string;
+      workspaceId: string;
+    }>(
+      `SELECT s.id AS "sessionId", s.user_id AS "userId",
+              s.workspace_id AS "workspaceId"
+         FROM sessions s
+        WHERE s.token_hash = $1
+          AND s.revoked_at IS NULL
+          AND s.expires_at > $2`,
+      [tokenHash, now],
+    );
+    const session = result.rows[0];
+    if (!session) return null;
+
+    // Only after the secret token identifies the session do we bind the
+    // user/workspace context and verify that the membership still exists.
+    await setPostgresContext(client, {
+      workspaceId: session.workspaceId,
+      userId: session.userId,
+    });
+    const membership = await client.query<{ role: string }>(
+      `SELECT role FROM workspace_memberships
+        WHERE workspace_id = $1 AND user_id = $2`,
+      [session.workspaceId, session.userId],
+    );
+    if (!membership.rows[0]) return null;
+    return { ...session, role: membership.rows[0].role };
+  });
 }
 
 export async function revokeStagingSession(
@@ -242,36 +272,43 @@ export async function revokeStagingSession(
   now = new Date(),
 ): Promise<boolean> {
   if (!tokenLooksValid(token)) return false;
-  const result = await pool.query(
-    `UPDATE sessions SET revoked_at = $2
-      WHERE token_hash = $1 AND revoked_at IS NULL`,
-    [sessionTokenHash(token), now],
-  );
-  return (result.rowCount ?? 0) > 0;
+  const session = await resolveStagingSession(pool, token, now);
+  if (!session) return false;
+  return withPostgresTransaction(pool, session, async (client) => {
+    const result = await client.query(
+      `UPDATE sessions SET revoked_at = $2
+        WHERE id = $1 AND workspace_id = $3 AND user_id = $4
+          AND revoked_at IS NULL`,
+      [session.sessionId, now, session.workspaceId, session.userId],
+    );
+    return (result.rowCount ?? 0) > 0;
+  });
 }
 
 export async function readStagingWorkspace(
   pool: Pool,
   session: StagingSession,
 ): Promise<StagingWorkspace | null> {
-  const result = await pool.query<{
-    id: string;
-    name: string;
-    userId: string;
-    email: string | null;
-    username: string | null;
-  }>(
-    `SELECT w.id, w.name, u.id AS "userId", u.email, u.username
-       FROM workspaces w
-       JOIN workspace_memberships wm
-         ON wm.workspace_id = w.id
-        AND wm.user_id = $2
-        AND wm.role = 'owner'
-       JOIN users u ON u.id = wm.user_id
-      WHERE w.id = $1`,
-    [session.workspaceId, session.userId],
-  );
-  return result.rows[0] ?? null;
+  return withPostgresTransaction(pool, session, async (client) => {
+    const result = await client.query<{
+      id: string;
+      name: string;
+      userId: string;
+      email: string | null;
+      username: string | null;
+    }>(
+      `SELECT w.id, w.name, u.id AS "userId", u.email, u.username
+         FROM workspaces w
+         JOIN workspace_memberships wm
+           ON wm.workspace_id = w.id
+          AND wm.user_id = $2
+          AND wm.role = 'owner'
+         JOIN users u ON u.id = wm.user_id
+        WHERE w.id = $1`,
+      [session.workspaceId, session.userId],
+    );
+    return result.rows[0] ?? null;
+  });
 }
 
 export async function renameStagingWorkspace(
@@ -281,7 +318,7 @@ export async function renameStagingWorkspace(
 ): Promise<{ id: string; name: string } | null> {
   const parsed = workspaceNameSchema.safeParse({ name });
   if (!parsed.success) return null;
-  const result = await withPostgresTransaction(pool, session.workspaceId, async (client) => {
+  const result = await withPostgresTransaction(pool, session, async (client) => {
     const updated = await client.query<{ id: string; name: string }>(
       `UPDATE workspaces w
           SET name = $2, updated_at = now()

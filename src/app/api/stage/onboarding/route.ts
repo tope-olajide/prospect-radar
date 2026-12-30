@@ -30,7 +30,7 @@ export async function GET(request: Request) {
 
   const state = await getStagingOnboardingState(
     getPostgresStagingPool(),
-    session.workspaceId,
+    session,
   );
   return stageJson({ state });
 }
@@ -48,7 +48,7 @@ export async function PUT(request: Request) {
 
   const state = await saveStagingOnboardingState(
     getPostgresStagingPool(),
-    session.workspaceId,
+    session,
     parsed.data,
   );
   return stageJson({ state });
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
 
   const result = await finishStagingOnboarding(
     getPostgresStagingPool(),
-    session.workspaceId,
+    session,
   );
   if (result.kind === "profile_missing") {
     return stageJson({ error: "Profile not found" }, 404);

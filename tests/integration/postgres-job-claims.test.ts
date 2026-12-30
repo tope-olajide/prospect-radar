@@ -11,13 +11,28 @@ import {
 
 const describePg = TEST_DATABASE_URL ? describe : describe.skip;
 
-async function createWorkspace(pool: Pool): Promise<string> {
-  const id = randomUUID();
+type JobTenant = {
+  workspaceId: string;
+  userId: string;
+};
+
+async function createWorkspace(pool: Pool): Promise<JobTenant> {
+  const workspaceId = randomUUID();
+  const userId = randomUUID();
+  await pool.query(
+    "INSERT INTO users (id, email, password_hash) VALUES ($1, $2, $3)",
+    [userId, `${userId}@example.test`, "synthetic-test-hash"],
+  );
   await pool.query("INSERT INTO workspaces (id, name) VALUES ($1, $2)", [
-    id,
+    workspaceId,
     "Synthetic job-claim workspace",
   ]);
-  return id;
+  await pool.query(
+    `INSERT INTO workspace_memberships (workspace_id, user_id, role)
+     VALUES ($1, $2, 'owner')`,
+    [workspaceId, userId],
+  );
+  return { workspaceId, userId };
 }
 
 async function queueJob(
@@ -54,7 +69,8 @@ describePg("PostgreSQL staging job claims", () => {
   });
 
   it("claims the oldest due job and returns its workspace, lease token and attempt", async () => {
-    const workspaceId = await createWorkspace(isolated.pool);
+    const tenant = await createWorkspace(isolated.pool);
+    const { workspaceId } = tenant;
     await queueJob(isolated.pool, workspaceId, {
       availableAt: "2026-02-02T10:00:00.000Z",
       dedupeKey: "older",
@@ -69,7 +85,7 @@ describePg("PostgreSQL staging job claims", () => {
     });
 
     const first = await claimStagingJob(isolated.pool, {
-      workspaceId,
+      tenant,
       workerId: "worker-a",
       leaseSeconds: 120,
     });
@@ -83,7 +99,7 @@ describePg("PostgreSQL staging job claims", () => {
     expect(first?.dedupeKey).toBe("older");
 
     const second = await claimStagingJob(isolated.pool, {
-      workspaceId,
+      tenant,
       workerId: "worker-b",
     });
     expect(second?.id).toBe(newerId);
@@ -91,36 +107,36 @@ describePg("PostgreSQL staging job claims", () => {
   });
 
   it("never claims a job owned by another workspace", async () => {
-    const workspaceA = await createWorkspace(isolated.pool);
-    const workspaceB = await createWorkspace(isolated.pool);
-    const jobB = await queueJob(isolated.pool, workspaceB);
+    const tenantA = await createWorkspace(isolated.pool);
+    const tenantB = await createWorkspace(isolated.pool);
+    const jobB = await queueJob(isolated.pool, tenantB.workspaceId);
 
     expect(
       await claimStagingJob(isolated.pool, {
-        workspaceId: workspaceA,
+        tenant: tenantA,
         workerId: "worker-a",
       }),
     ).toBeNull();
 
     const claim = await claimStagingJob(isolated.pool, {
-      workspaceId: workspaceB,
+      tenant: tenantB,
       workerId: "worker-b",
     });
     expect(claim?.id).toBe(jobB);
-    expect(claim?.workspaceId).toBe(workspaceB);
+    expect(claim?.workspaceId).toBe(tenantB.workspaceId);
   });
 
   it("gives concurrent workers distinct jobs through SKIP LOCKED", async () => {
-    const workspaceId = await createWorkspace(isolated.pool);
+    const tenant = await createWorkspace(isolated.pool);
     const jobIds = [];
     for (let index = 0; index < 8; index += 1) {
-      jobIds.push(await queueJob(isolated.pool, workspaceId));
+      jobIds.push(await queueJob(isolated.pool, tenant.workspaceId));
     }
 
     const claims = await Promise.all(
       Array.from({ length: 12 }, (_, index) =>
         claimStagingJob(isolated.pool, {
-          workspaceId,
+          tenant,
           workerId: `worker-${index}`,
           leaseSeconds: 120,
         }),
@@ -133,10 +149,10 @@ describePg("PostgreSQL staging job claims", () => {
   });
 
   it("reclaims an expired running lease and increments attempts", async () => {
-    const workspaceId = await createWorkspace(isolated.pool);
-    const jobId = await queueJob(isolated.pool, workspaceId);
+    const tenant = await createWorkspace(isolated.pool);
+    const jobId = await queueJob(isolated.pool, tenant.workspaceId);
     const first = await claimStagingJob(isolated.pool, {
-      workspaceId,
+      tenant,
       workerId: "worker-a",
       leaseSeconds: 60,
     });
@@ -147,7 +163,7 @@ describePg("PostgreSQL staging job claims", () => {
       [jobId],
     );
     const reclaimed = await claimStagingJob(isolated.pool, {
-      workspaceId,
+      tenant,
       workerId: "worker-b",
       leaseSeconds: 60,
     });

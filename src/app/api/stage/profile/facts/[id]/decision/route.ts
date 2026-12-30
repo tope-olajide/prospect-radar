@@ -2,7 +2,10 @@ import { z } from "zod";
 import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { hasValidStageCsrf, stageGuard, stageJson } from "@/lib/stage-http";
 import { getStagingSessionFromRequest } from "@/lib/stage-session";
-import { decideStagingProfileFact } from "@/modules/profile/postgres";
+import {
+  decideStagingProfileFact,
+  StagingProfileFactConflictError,
+} from "@/modules/profile/postgres";
 
 const decisionSchema = z
   .object({
@@ -37,13 +40,23 @@ export async function POST(
   }
 
   const { id } = await params;
-  const fact = await decideStagingProfileFact(
-    getPostgresStagingPool(),
-    session.workspaceId,
-    id,
-    parsed.data.decision,
-    parsed.data.value,
-  );
-  if (!fact) return stageJson({ error: "That profile fact is not available" }, 404);
-  return stageJson({ fact });
+  try {
+    const fact = await decideStagingProfileFact(
+      getPostgresStagingPool(),
+      session,
+      id,
+      parsed.data.decision,
+      parsed.data.value,
+    );
+    if (!fact) return stageJson({ error: "That profile fact is not available" }, 404);
+    return stageJson({ fact });
+  } catch (error) {
+    if (error instanceof StagingProfileFactConflictError) {
+      return stageJson(
+        { error: "A confirmed fact with this label already exists." },
+        409,
+      );
+    }
+    throw error;
+  }
 }

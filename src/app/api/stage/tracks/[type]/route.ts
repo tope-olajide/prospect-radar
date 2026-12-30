@@ -56,8 +56,8 @@ export async function PUT(
   const pool = getPostgresStagingPool();
   const existing = hasSuppliedWeights
     ? null
-    : await getStagingTrack(pool, session.workspaceId, type);
-  const track = await upsertStagingTrack(pool, session.workspaceId, {
+    : await getStagingTrack(pool, session, type);
+  const track = await upsertStagingTrack(pool, session, {
     type,
     active: parsed.data.active,
     preferences,

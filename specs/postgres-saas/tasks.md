@@ -1,6 +1,6 @@
 # Prospect Radar SaaS — approved PostgreSQL and multi-tenant implementation plan
 
-**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B was accepted by the PM, closing Slice 2. Slice 3 is implemented and locally verified, awaiting PM acceptance; production registration remains disabled.
+**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B was accepted by the PM, closing Slice 2. Slice 3 is implemented and locally verified, awaiting PM acceptance. Slices 4 and 5 are implemented and locally verified, awaiting PM acceptance; production registration remains disabled.
 
 **Date:** 2026-12-30
 **Baseline:** `main` @ `2c8ca85edac8`
@@ -527,12 +527,12 @@ The current `resolveWorkspace` derives a workspace from the cookie and returns a
 
 #### 7. Implementation checklist
 
-- [ ] Implement role separation without changing the migration owner into the runtime role.
-- [ ] Apply RLS to every delivered tenant table, including membership/session/identity relationships where tenant-scoped.
-- [ ] Remove every unchecked `workspace_id` argument as sufficient authorization; verify session → membership → tenant context on the server.
-- [ ] Add composite tenant constraints and a migration test that tries to attach an A child to a B parent.
-- [ ] Add an interleaved two-session/pool test and a failure-path cleanup test.
-- [ ] Ensure feature flags keep later Box, Gemini and automation modules unavailable; signup remains disabled in production.
+- [x] Implement role separation without changing the migration owner into the runtime role.
+- [x] Apply RLS to every delivered tenant table, including membership/session/identity relationships where tenant-scoped.
+- [x] Remove every unchecked `workspace_id` argument as sufficient authorization; verify session → membership → tenant context on the server.
+- [x] Add composite tenant constraints and a migration test that tries to attach an A child to a B parent.
+- [x] Add an interleaved two-session/pool test and a failure-path cleanup test.
+- [x] Ensure feature flags keep later Box, Gemini and automation modules unavailable; signup remains disabled in production.
 
 #### 8. Acceptance criteria
 
@@ -616,11 +616,11 @@ The authoritative completion tasks 1.8 (Create real profile review), 1.10 (Finis
 
 #### 7. Implementation checklist
 
-- [ ] Build onboarding and profile-review screens with accessible validation, clear saved states and resume.
-- [ ] Wire confirmation, rejection and manual editing to tenant-scoped Postgres repositories.
-- [ ] Ensure a reload after partial completion restores only the signed-in customer's state.
-- [ ] Hide or disable model-extraction actions until Slice 8; no background extraction is scheduled.
-- [ ] Re-run focus, reduced-motion and mobile-layout browser tests after changes.
+- [x] Build onboarding and profile-review screens with accessible validation, clear saved states and resume.
+- [x] Wire confirmation, rejection and manual editing to tenant-scoped Postgres repositories.
+- [x] Ensure a reload after partial completion restores only the signed-in customer's state.
+- [x] Hide or disable model-extraction actions until Slice 8; no background extraction is scheduled.
+- [x] Re-run focus, reduced-motion and mobile-layout browser tests after changes.
 
 #### 8. Acceptance criteria
 

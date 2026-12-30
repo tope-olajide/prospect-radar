@@ -26,12 +26,12 @@ describePg("PostgreSQL migration runner", () => {
 
   it("applies the current baseline once and is a no-op on rerun", async () => {
     const first = await runPostgresMigrations(isolated.pool);
-    expect(first.applied).toEqual(["0001", "0002", "0003", "0004"]);
+    expect(first.applied).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]);
     expect(first.alreadyApplied).toEqual([]);
 
     const second = await runPostgresMigrations(isolated.pool);
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toEqual(["0001", "0002", "0003", "0004"]);
+    expect(second.alreadyApplied).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]);
 
     const tables = await isolated.pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -159,7 +159,7 @@ describePg("PostgreSQL migration runner", () => {
       );
 
       const second = await runPostgresMigrations(existing.pool);
-      expect(second.applied).toEqual(["0003", "0004"]);
+      expect(second.applied).toEqual(["0003", "0004", "0005", "0006", "0007", "0008"]);
       expect(second.alreadyApplied).toEqual(["0001", "0002"]);
       const retained = await existing.pool.query<{ name: string }>(
         "SELECT name FROM workspaces WHERE id = $1",
@@ -188,8 +188,8 @@ describePg("PostgreSQL migration runner", () => {
         runPostgresMigrations(fresh.pool),
       ]);
       const applied = [...left.applied, ...right.applied];
-      expect(applied).toEqual(["0001", "0002", "0003", "0004"]);
-      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(4);
+      expect(applied).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]);
+      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(8);
     } finally {
       await fresh.teardown();
     }
@@ -207,13 +207,17 @@ describePg("PostgreSQL migration runner", () => {
       );
 
       const readContext = async (workspaceId: string) =>
-        withPostgresTransaction(oneConnection.pool, workspaceId, async (client) => {
-          await client.query("SELECT pg_sleep(0.05)");
-          const result = await client.query<{ workspaceId: string | null }>(
-            "SELECT current_setting('app.workspace_id', true) AS \"workspaceId\"",
-          );
-          return result.rows[0].workspaceId;
-        });
+        withPostgresTransaction(
+          oneConnection.pool,
+          { workspaceId, userId: randomUUID() },
+          async (client) => {
+            await client.query("SELECT pg_sleep(0.05)");
+            const result = await client.query<{ workspaceId: string | null }>(
+              "SELECT current_setting('app.workspace_id', true) AS \"workspaceId\"",
+            );
+            return result.rows[0].workspaceId;
+          },
+        );
 
       const [contextA, contextB] = await Promise.all([
         readContext(workspaceA),

@@ -1,4 +1,4 @@
--- Run as the migration/owner role after applying migrations 0001 through 0004.
+-- Run as the migration/owner role after applying migrations 0001 through 0008.
 -- Create the pr_migrator and pr_runtime roles and grant database CONNECT as the
 -- Neon database owner before running this file. Never use this role for the
 -- application or give its connection URL to the web app.
@@ -35,6 +35,18 @@ GRANT SELECT ON public.legacy_aliases TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.onboarding_state TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.tracks TO pr_runtime;
 
+-- Batch 2B imported records are shown in the staging review screens but are
+-- not written by the web runtime. Keep these SELECT-only until a reviewed
+-- change adds a runtime write path.
+GRANT SELECT ON public.evidence_files, public.evidence_items, public.fact_evidence,
+  public.review_flags, public.opportunities, public.opportunity_tracks,
+  public.source_observations, public.business_signals, public.jobs, public.runs,
+  public.run_jobs, public.run_steps, public.outbox, public.worker_leases,
+  public.provider_contributions, public.packets, public.generated_documents,
+  public.generated_document_facts, public.document_revisions, public.provider_policies,
+  public.provider_cache, public.connector_readiness, public.usage_ledger
+  TO pr_runtime;
+
 -- Explicitly verify the protected records stay inaccessible and the mapping is
 -- read-only through the table privilege path. (PUBLIC must not have been given
 -- table privileges either.)
@@ -64,6 +76,9 @@ BEGIN
   END IF;
   IF NOT has_table_privilege('pr_runtime', 'public.users', 'INSERT') THEN
     RAISE EXCEPTION 'pr_runtime lost the self-service user INSERT permission';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.generated_documents', 'SELECT') THEN
+    RAISE EXCEPTION 'pr_runtime lost read access to imported staging records';
   END IF;
 END
 $$;

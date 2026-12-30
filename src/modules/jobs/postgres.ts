@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { withPostgresTransaction } from "@/db/postgres/pool";
+import {
+  withPostgresTransaction,
+  type PostgresTenantContext,
+} from "@/db/postgres/pool";
 
 export const STAGING_JOB_STATES = ["queued", "running", "completed", "failed"] as const;
 
@@ -33,7 +36,7 @@ type JobRow = {
 };
 
 export type ClaimStagingJobOptions = {
-  workspaceId: string;
+  tenant: PostgresTenantContext;
   workerId: string;
   leaseSeconds?: number;
 };
@@ -47,15 +50,16 @@ export async function claimStagingJob(
   pool: Pool,
   options: ClaimStagingJobOptions,
 ): Promise<StagingJobClaim | null> {
-  const { workspaceId, workerId } = options;
+  const { tenant, workerId } = options;
+  const { workspaceId } = tenant;
   const leaseSeconds = options.leaseSeconds ?? 60;
-  if (!workspaceId || !workerId) throw new Error("workspaceId and workerId are required");
+  if (!workspaceId || !workerId) throw new Error("tenant and workerId are required");
   if (!Number.isInteger(leaseSeconds) || leaseSeconds < 1 || leaseSeconds > 3600) {
     throw new Error("leaseSeconds must be an integer from 1 to 3600");
   }
   const leaseToken = randomUUID();
 
-  return withPostgresTransaction(pool, workspaceId, async (client) => {
+  return withPostgresTransaction(pool, tenant, async (client) => {
     const result = await client.query<JobRow>(
       `WITH candidate AS (
          SELECT id

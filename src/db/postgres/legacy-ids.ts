@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import type { PgQueryable } from "@/modules/profile/postgres";
 
 export type LegacyEntityType =
   | "workspace"
@@ -63,12 +64,12 @@ const ENTITY_TABLES: Record<LegacyEntityType, string> = {
  * without an alias in that workspace.
  */
 export async function resolveLegacyIdentifier(
-  pool: Pool,
+  db: PgQueryable,
   workspaceId: string,
   entityType: LegacyEntityType,
   identifier: string,
 ): Promise<string | null> {
-  const alias = await pool.query<{ entity_id: string }>(
+  const alias = await db.query<{ entity_id: string }>(
     `SELECT entity_id FROM legacy_aliases
       WHERE workspace_id = $1 AND entity_type = $2 AND legacy_id = $3`,
     [workspaceId, entityType, identifier],

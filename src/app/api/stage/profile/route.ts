@@ -33,11 +33,11 @@ export async function GET(request: Request) {
   if (!session) return stageJson({ error: "Unauthorized" }, 401);
 
   const pool = getPostgresStagingPool();
-  const profile = await getStagingProfile(pool, session.workspaceId);
+  const profile = await getStagingProfile(pool, session);
   if (!profile) return stageJson({ error: "Profile not found" }, 404);
   const [facts, tracks] = await Promise.all([
-    listStagingProfileFacts(pool, session.workspaceId),
-    listStagingTracks(pool, session.workspaceId),
+    listStagingProfileFacts(pool, session),
+    listStagingTracks(pool, session),
   ]);
   return stageJson({ profile, facts, tracks });
 }
@@ -57,20 +57,15 @@ export async function PATCH(request: Request) {
 
   const { expectedVersion, ...fields } = parsed.data;
   const pool = getPostgresStagingPool();
-  const updated = await updateStagingProfile(
-    pool,
-    session.workspaceId,
-    expectedVersion,
-    fields,
-  );
+  const updated = await updateStagingProfile(pool, session, expectedVersion, fields);
   if (updated.kind === "not_found") return stageJson({ error: "Profile not found" }, 404);
   if (updated.kind === "stale") {
     return stageJson({ error: "This profile changed. Reload it before saving." }, 409);
   }
 
   const [facts, tracks] = await Promise.all([
-    listStagingProfileFacts(pool, session.workspaceId),
-    listStagingTracks(pool, session.workspaceId),
+    listStagingProfileFacts(pool, session),
+    listStagingTracks(pool, session),
   ]);
   return stageJson({ profile: updated.profile, facts, tracks });
 }

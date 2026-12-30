@@ -366,7 +366,8 @@ export function ProfileWorkbench({
     });
   }
 
-  const confirmedFacts = facts.filter((fact) => fact.status === "confirmed").length;
+  const confirmedFactItems = facts.filter((fact) => fact.status === "confirmed");
+  const confirmedFacts = confirmedFactItems.length;
   const activeTracks = tracks.filter((track) => track.active).length;
 
   return (
@@ -381,6 +382,12 @@ export function ProfileWorkbench({
           {message}
         </p>
       ) : null}
+
+      <p role="note" className="small muted">
+        <strong>Manual entry only.</strong> Model-assisted extraction is disabled in this
+        staging release. Adding, editing, confirming or rejecting facts here does not call
+        a model or spend provider credits.
+      </p>
 
       <section className="panel" id="profile">
         <PanelHeader
@@ -693,6 +700,29 @@ export function ProfileWorkbench({
                       </div>
                     </>
                   )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </PanelBody>
+      </section>
+
+      <section className="panel" id="confirmed-profile">
+        <PanelHeader
+          title="Confirmed profile output"
+          description="Only confirmed facts are available to downstream matching. Rejected facts remain in the audit list above but are excluded here."
+        />
+        <PanelBody>
+          {confirmedFactItems.length === 0 ? (
+            <p className="small muted">
+              No confirmed facts yet. Confirm or add a manual fact to build the profile
+              output.
+            </p>
+          ) : (
+            <ul style={{ margin: 0, paddingLeft: "1.25rem" }}>
+              {confirmedFactItems.map((fact) => (
+                <li key={fact.id}>
+                  <strong>{fact.key}:</strong> {factText(fact.value)}
                 </li>
               ))}
             </ul>

@@ -2,7 +2,10 @@ import { z } from "zod";
 import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { hasValidStageCsrf, stageGuard, stageJson } from "@/lib/stage-http";
 import { getStagingSessionFromRequest } from "@/lib/stage-session";
-import { createStagingManualFact } from "@/modules/profile/postgres";
+import {
+  createStagingManualFact,
+  StagingProfileFactConflictError,
+} from "@/modules/profile/postgres";
 
 const factSchema = z
   .object({
@@ -37,11 +40,21 @@ export async function POST(request: Request) {
     return stageJson({ error: "Add a type, label and value for the fact" }, 422);
   }
 
-  const fact = await createStagingManualFact(
-    getPostgresStagingPool(),
-    session.workspaceId,
-    parsed.data,
-  );
-  if (!fact) return stageJson({ error: "Profile not found" }, 404);
-  return stageJson({ fact }, 201);
+  try {
+    const fact = await createStagingManualFact(
+      getPostgresStagingPool(),
+      session,
+      parsed.data,
+    );
+    if (!fact) return stageJson({ error: "Profile not found" }, 404);
+    return stageJson({ fact }, 201);
+  } catch (error) {
+    if (error instanceof StagingProfileFactConflictError) {
+      return stageJson(
+        { error: "A confirmed fact with this label already exists." },
+        409,
+      );
+    }
+    throw error;
+  }
 }

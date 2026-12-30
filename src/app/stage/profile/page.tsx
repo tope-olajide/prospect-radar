@@ -18,10 +18,10 @@ export default async function StagingProfilePage() {
   if (!workspace) redirect("/stage/login");
 
   const [profile, facts, tracks, onboarding] = await Promise.all([
-    getStagingProfile(pool, session.workspaceId),
-    listStagingProfileFacts(pool, session.workspaceId),
-    listStagingTracks(pool, session.workspaceId),
-    getStagingOnboardingState(pool, session.workspaceId),
+    getStagingProfile(pool, session),
+    listStagingProfileFacts(pool, session),
+    listStagingTracks(pool, session),
+    getStagingOnboardingState(pool, session),
   ]);
 
   return (
@@ -38,6 +38,7 @@ export default async function StagingProfilePage() {
           </div>
           <div className="row">
             <a href="/stage/workspace">Workspace settings</a>
+            <a href="#onboarding">Onboarding</a>
             <a href="/stage/records">Imported records</a>
           </div>
         </header>

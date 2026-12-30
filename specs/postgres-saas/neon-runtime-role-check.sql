@@ -4,6 +4,7 @@
 -- Result 3: migration reads, alias writes and schema creation must all be false;
 --           the separate "missing" result already proves alias SELECT is present.
 
+-- Required runtime privileges. Batch 2B imported records are read-only.
 WITH expected(table_name, privilege_name) AS (
   VALUES
     ('users', 'SELECT'), ('users', 'INSERT'), ('users', 'UPDATE'),
@@ -19,14 +20,30 @@ WITH expected(table_name, privilege_name) AS (
     ('legacy_aliases', 'SELECT'),
     ('onboarding_state', 'SELECT'), ('onboarding_state', 'INSERT'),
     ('onboarding_state', 'UPDATE'),
-    ('tracks', 'SELECT'), ('tracks', 'INSERT'), ('tracks', 'UPDATE')
+    ('tracks', 'SELECT'), ('tracks', 'INSERT'), ('tracks', 'UPDATE'),
+    ('evidence_files', 'SELECT'), ('evidence_items', 'SELECT'), ('fact_evidence', 'SELECT'),
+    ('review_flags', 'SELECT'), ('opportunities', 'SELECT'), ('opportunity_tracks', 'SELECT'),
+    ('source_observations', 'SELECT'), ('business_signals', 'SELECT'), ('jobs', 'SELECT'),
+    ('runs', 'SELECT'), ('run_jobs', 'SELECT'), ('run_steps', 'SELECT'),
+    ('outbox', 'SELECT'), ('worker_leases', 'SELECT'), ('provider_contributions', 'SELECT'),
+    ('packets', 'SELECT'), ('generated_documents', 'SELECT'),
+    ('generated_document_facts', 'SELECT'), ('document_revisions', 'SELECT'),
+    ('provider_policies', 'SELECT'), ('provider_cache', 'SELECT'),
+    ('connector_readiness', 'SELECT'), ('usage_ledger', 'SELECT')
 ),
 actual AS (
   SELECT t.table_name, p.privilege_name
     FROM (VALUES
       ('users'), ('workspace_memberships'), ('sessions'), ('auth_tokens'),
       ('auth_throttle'), ('workspaces'), ('profiles'), ('profile_facts'),
-      ('legacy_aliases'), ('onboarding_state'), ('tracks')
+      ('legacy_aliases'), ('onboarding_state'), ('tracks'),
+      ('evidence_files'), ('evidence_items'), ('fact_evidence'), ('review_flags'),
+      ('opportunities'), ('opportunity_tracks'), ('source_observations'),
+      ('business_signals'), ('jobs'), ('runs'), ('run_jobs'), ('run_steps'),
+      ('outbox'), ('worker_leases'), ('provider_contributions'), ('packets'),
+      ('generated_documents'), ('generated_document_facts'), ('document_revisions'),
+      ('provider_policies'), ('provider_cache'), ('connector_readiness'),
+      ('usage_ledger')
     ) AS t(table_name)
     CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'))
       AS p(privilege_name)
@@ -55,14 +72,30 @@ WITH expected(table_name, privilege_name) AS (
     ('legacy_aliases', 'SELECT'),
     ('onboarding_state', 'SELECT'), ('onboarding_state', 'INSERT'),
     ('onboarding_state', 'UPDATE'),
-    ('tracks', 'SELECT'), ('tracks', 'INSERT'), ('tracks', 'UPDATE')
+    ('tracks', 'SELECT'), ('tracks', 'INSERT'), ('tracks', 'UPDATE'),
+    ('evidence_files', 'SELECT'), ('evidence_items', 'SELECT'), ('fact_evidence', 'SELECT'),
+    ('review_flags', 'SELECT'), ('opportunities', 'SELECT'), ('opportunity_tracks', 'SELECT'),
+    ('source_observations', 'SELECT'), ('business_signals', 'SELECT'), ('jobs', 'SELECT'),
+    ('runs', 'SELECT'), ('run_jobs', 'SELECT'), ('run_steps', 'SELECT'),
+    ('outbox', 'SELECT'), ('worker_leases', 'SELECT'), ('provider_contributions', 'SELECT'),
+    ('packets', 'SELECT'), ('generated_documents', 'SELECT'),
+    ('generated_document_facts', 'SELECT'), ('document_revisions', 'SELECT'),
+    ('provider_policies', 'SELECT'), ('provider_cache', 'SELECT'),
+    ('connector_readiness', 'SELECT'), ('usage_ledger', 'SELECT')
 ),
 actual AS (
   SELECT t.table_name, p.privilege_name
     FROM (VALUES
       ('users'), ('workspace_memberships'), ('sessions'), ('auth_tokens'),
       ('auth_throttle'), ('workspaces'), ('profiles'), ('profile_facts'),
-      ('legacy_aliases'), ('onboarding_state'), ('tracks')
+      ('legacy_aliases'), ('onboarding_state'), ('tracks'),
+      ('evidence_files'), ('evidence_items'), ('fact_evidence'), ('review_flags'),
+      ('opportunities'), ('opportunity_tracks'), ('source_observations'),
+      ('business_signals'), ('jobs'), ('runs'), ('run_jobs'), ('run_steps'),
+      ('outbox'), ('worker_leases'), ('provider_contributions'), ('packets'),
+      ('generated_documents'), ('generated_document_facts'), ('document_revisions'),
+      ('provider_policies'), ('provider_cache'), ('connector_readiness'),
+      ('usage_ledger')
     ) AS t(table_name)
     CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'))
       AS p(privilege_name)

@@ -8,6 +8,24 @@ export type PostgresPoolOptions = {
   schema?: string;
 };
 
+export type PostgresTenantContext = {
+  workspaceId: string;
+  userId: string;
+};
+
+/**
+ * Contexts other than a full tenant context are restricted to the auth
+ * bootstrap paths. They expose one token or one exact login identifier at a
+ * time and are always scoped to a single transaction.
+ */
+export type PostgresAccessContext = {
+  workspaceId?: string | null;
+  userId?: string | null;
+  sessionTokenHash?: string | null;
+  authTokenHash?: string | null;
+  loginIdentifier?: string | null;
+};
+
 function validateSchema(schema: string): string {
   if (!/^[a-z_][a-z0-9_]*$/.test(schema)) {
     throw new Error("PostgreSQL schema must be a simple lower-case identifier");
@@ -67,25 +85,67 @@ export async function closePostgresStagingPool(): Promise<void> {
   if (pool) await pool.end();
 }
 
+const CONTEXT_SETTINGS: Array<{
+  key: keyof PostgresAccessContext;
+  setting: string;
+}> = [
+  { key: "workspaceId", setting: "app.workspace_id" },
+  { key: "userId", setting: "app.user_id" },
+  { key: "sessionTokenHash", setting: "app.session_token_hash" },
+  { key: "authTokenHash", setting: "app.auth_token_hash" },
+  { key: "loginIdentifier", setting: "app.login_identifier" },
+];
+
 /**
- * Bind a workspace to one checked-out connection for exactly one transaction.
- * SET LOCAL / set_config(..., true) guarantees the value is not reused by the
- * next request that receives this pooled connection.
+ * Bind only the context fields supplied by server-side authentication. The
+ * third set_config argument makes every value transaction-local. PostgreSQL
+ * clears it on commit, rollback and connection return; a pool borrower never
+ * inherits a previous tenant.
+ */
+export async function setPostgresContext(
+  client: PoolClient,
+  context: PostgresAccessContext,
+): Promise<void> {
+  for (const { key, setting } of CONTEXT_SETTINGS) {
+    const value = context[key];
+    if (value !== undefined && value !== null) {
+      await client.query("SELECT set_config($1, $2, true)", [setting, value]);
+    }
+  }
+}
+
+/** Run one auth bootstrap read with only its narrow lookup context. */
+export async function withPostgresContext<T>(
+  pool: Pool,
+  context: PostgresAccessContext,
+  work: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  return runPostgresTransaction(pool, context, work);
+}
+
+/**
+ * Bind a verified workspace and user to one checked-out connection for exactly
+ * one transaction. Callers must derive both values from a verified session and
+ * membership check, never from a client-supplied workspace id.
  */
 export async function withPostgresTransaction<T>(
   pool: Pool,
-  workspaceId: string | null,
+  tenant: PostgresTenantContext | null,
+  work: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  return runPostgresTransaction(pool, tenant, work);
+}
+
+async function runPostgresTransaction<T>(
+  pool: Pool,
+  context: PostgresAccessContext | null,
   work: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
   let releaseError: Error | undefined;
   try {
     await client.query("BEGIN");
-    if (workspaceId) {
-      await client.query("SELECT set_config('app.workspace_id', $1, true)", [
-        workspaceId,
-      ]);
-    }
+    if (context) await setPostgresContext(client, context);
     const result = await work(client);
     await client.query("COMMIT");
     return result;

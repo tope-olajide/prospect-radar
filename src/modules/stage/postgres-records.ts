@@ -1,4 +1,9 @@
 import type { Pool } from "pg";
+import {
+  withPostgresTransaction,
+  type PostgresTenantContext,
+} from "@/db/postgres/pool";
+import type { PgQueryable } from "@/modules/profile/postgres";
 
 export interface StagingRecordCounts {
   evidenceFiles: number;
@@ -214,11 +219,20 @@ function iso(value: Date | null): string | null {
  */
 export async function getStagingRecordOverview(
   pool: Pool,
+  tenant: PostgresTenantContext,
+): Promise<StagingRecordOverview> {
+  return withPostgresTransaction(pool, tenant, (client) =>
+    readStagingRecordOverview(client, tenant.workspaceId),
+  );
+}
+
+async function readStagingRecordOverview(
+  db: PgQueryable,
   workspaceId: string,
 ): Promise<StagingRecordOverview> {
   const [counts, evidenceFiles, opportunities, documents, jobs, runs, reviewFlags, providerPolicies, usage, outboxStates] =
     await Promise.all([
-      pool.query<CountRow>(
+      db.query<CountRow>(
         `SELECT
            (SELECT count(*)::int FROM evidence_files WHERE workspace_id = $1) AS evidence_files,
            (SELECT count(*)::int FROM evidence_items WHERE workspace_id = $1) AS evidence_items,
@@ -238,7 +252,7 @@ export async function getStagingRecordOverview(
            (SELECT count(*)::int FROM usage_ledger WHERE workspace_id = $1) AS usage_entries`,
         [workspaceId],
       ),
-      pool.query<EvidenceFileRow>(
+      db.query<EvidenceFileRow>(
         `SELECT ef.id, ef.name, ef.mime, ef.size::text AS size, ef.status, ef.indexed_at,
                 (SELECT count(*)::int FROM evidence_items ei
                   WHERE ei.workspace_id = ef.workspace_id AND ei.evidence_file_id = ef.id)
@@ -249,7 +263,7 @@ export async function getStagingRecordOverview(
           LIMIT 8`,
         [workspaceId],
       ),
-      pool.query<OpportunityRow>(
+      db.query<OpportunityRow>(
         `SELECT o.id, o.title, o.organization, o.source, o.status, o.stage,
                 o.potential_fit, o.score,
                 (SELECT count(*)::int FROM source_observations so
@@ -264,7 +278,7 @@ export async function getStagingRecordOverview(
           LIMIT 8`,
         [workspaceId],
       ),
-      pool.query<DocumentRow>(
+      db.query<DocumentRow>(
         `SELECT gd.id, gd.type, gd.status, gd.revision, o.title AS opportunity_title,
                 gd.created_at
            FROM generated_documents gd
@@ -275,7 +289,7 @@ export async function getStagingRecordOverview(
           LIMIT 8`,
         [workspaceId],
       ),
-      pool.query<JobRow>(
+      db.query<JobRow>(
         `SELECT id, kind, state, attempts, available_at, lease_until,
                 payload_json->>'source' AS payload_source
            FROM jobs
@@ -284,7 +298,7 @@ export async function getStagingRecordOverview(
           LIMIT 8`,
         [workspaceId],
       ),
-      pool.query<RunRow>(
+      db.query<RunRow>(
         `SELECT id, kind, status, started_at, finished_at
            FROM runs
           WHERE workspace_id = $1
@@ -292,7 +306,7 @@ export async function getStagingRecordOverview(
           LIMIT 5`,
         [workspaceId],
       ),
-      pool.query<ReviewFlagRow>(
+      db.query<ReviewFlagRow>(
         `SELECT id, entity_type, entity_id, reason, status, created_at
            FROM review_flags
           WHERE workspace_id = $1
@@ -300,14 +314,14 @@ export async function getStagingRecordOverview(
           LIMIT 5`,
         [workspaceId],
       ),
-      pool.query<ProviderPolicyRow>(
+      db.query<ProviderPolicyRow>(
         `SELECT provider, enabled, connection_state, priority
            FROM provider_policies
           WHERE workspace_id = $1
           ORDER BY priority, provider`,
         [workspaceId],
       ),
-      pool.query<UsageRow>(
+      db.query<UsageRow>(
         `SELECT provider, unit_type, sum(units)::int AS units
            FROM usage_ledger
           WHERE workspace_id = $1
@@ -315,7 +329,7 @@ export async function getStagingRecordOverview(
           ORDER BY provider, unit_type`,
         [workspaceId],
       ),
-      pool.query<OutboxStateRow>(
+      db.query<OutboxStateRow>(
         `SELECT status, count(*)::int AS count
            FROM outbox
           WHERE workspace_id = $1

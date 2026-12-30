@@ -1,7 +1,11 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { withPostgresTransaction } from "@/db/postgres/pool";
+import {
+  setPostgresContext,
+  withPostgresContext,
+  withPostgresTransaction,
+} from "@/db/postgres/pool";
 import { logEvent } from "@/lib/structured-log";
 import {
   buildStageAuthLink,
@@ -238,25 +242,28 @@ export async function registerWithEmail(
 
   const passwordHash = await hashPassword(parsed.password);
   let rawToken = "";
-  let userId = "";
-  let workspaceId = "";
+  const userId = randomUUID();
+  const workspaceId = randomUUID();
 
   try {
-    await withPostgresTransaction(pool, null, async (client) => {
+    await withPostgresTransaction(pool, { workspaceId, userId }, async (client) => {
       const user = await client.query<{ id: string }>(
-        `INSERT INTO users (email, password_hash)
-         VALUES ($1, $2)
+        `INSERT INTO users (id, email, password_hash)
+         VALUES ($1, $2, $3)
          RETURNING id`,
-        [email, passwordHash],
+        [userId, email, passwordHash],
       );
-      userId = user.rows[0].id;
+      if (user.rows[0]?.id !== userId) throw new Error("Signup identity was not created");
 
       const workspace = await client.query<{ id: string }>(
-        `INSERT INTO workspaces (name)
-         VALUES ('Personal workspace')
+        `INSERT INTO workspaces (id, name)
+         VALUES ($1, 'Personal workspace')
          RETURNING id`,
+        [workspaceId],
       );
-      workspaceId = workspace.rows[0].id;
+      if (workspace.rows[0]?.id !== workspaceId) {
+        throw new Error("Signup workspace was not created");
+      }
 
       await client.query(
         `INSERT INTO workspace_memberships (workspace_id, user_id, role)
@@ -265,8 +272,8 @@ export async function registerWithEmail(
       );
       await client.query(
         `INSERT INTO profiles (id, workspace_id, updated_at)
-         VALUES (gen_random_uuid(), $1, $2)`,
-        [workspaceId, now],
+         VALUES ($1, $2, $3)`,
+        [randomUUID(), workspaceId, now],
       );
       await client.query(
         `INSERT INTO onboarding_state (workspace_id, updated_at)
@@ -332,7 +339,7 @@ export async function requestEmailVerification(
   }
 
   let rawToken: string | null = null;
-  await withPostgresTransaction(pool, null, async (client) => {
+  await withPostgresContext(pool, { loginIdentifier: email }, async (client) => {
     const user = await client.query<{
       id: string;
       email: string | null;
@@ -346,6 +353,7 @@ export async function requestEmailVerification(
     );
     const account = user.rows[0];
     if (!account || !account.email || account.emailVerifiedAt !== null) return;
+    await setPostgresContext(client, { userId: account.id });
     rawToken = await issueToken(client, {
       userId: account.id,
       purpose: "verify_email",
@@ -398,7 +406,7 @@ export async function requestPasswordReset(
   }
 
   let rawToken: string | null = null;
-  await withPostgresTransaction(pool, null, async (client) => {
+  await withPostgresContext(pool, { loginIdentifier: email }, async (client) => {
     const user = await client.query<{
       id: string;
       email: string | null;
@@ -412,6 +420,7 @@ export async function requestPasswordReset(
     );
     const account = user.rows[0];
     if (!account || !account.email || account.emailVerifiedAt === null) return;
+    await setPostgresContext(client, { userId: account.id });
     rawToken = await issueToken(client, {
       userId: account.id,
       purpose: "reset_password",
@@ -444,61 +453,69 @@ export async function verifyEmailToken(
   }
   const now = input.now ?? new Date();
 
-  return withPostgresTransaction(pool, null, async (client) => {
-    const result = await client.query<{
-      tokenId: string;
-      userId: string;
-      email: string | null;
-      usedAt: Date | null;
-      revokedAt: Date | null;
-      expiresAt: Date;
-      purpose: TokenPurpose;
-    }>(
-      `SELECT t.id AS "tokenId", t.user_id AS "userId", u.email,
-              t.used_at AS "usedAt", t.revoked_at AS "revokedAt",
-              t.expires_at AS "expiresAt", t.purpose
-         FROM auth_tokens t
-         JOIN users u ON u.id = t.user_id
-        WHERE t.token_hash = $1
-        FOR UPDATE OF t`,
-      [tokenHash(input.token)],
-    );
-    const token = result.rows[0];
-    if (
-      !token ||
-      token.purpose !== "verify_email" ||
-      !token.email ||
-      token.usedAt !== null ||
-      token.revokedAt !== null ||
-      token.expiresAt.getTime() <= now.getTime()
-    ) {
-      return { kind: "invalid" };
-    }
+  return withPostgresContext(
+    pool,
+    { authTokenHash: tokenHash(input.token) },
+    async (client) => {
+      const result = await client.query<{
+        tokenId: string;
+        userId: string;
+        usedAt: Date | null;
+        revokedAt: Date | null;
+        expiresAt: Date;
+        purpose: TokenPurpose;
+      }>(
+        `SELECT t.id AS "tokenId", t.user_id AS "userId",
+                t.used_at AS "usedAt", t.revoked_at AS "revokedAt",
+                t.expires_at AS "expiresAt", t.purpose
+           FROM auth_tokens t
+          WHERE t.token_hash = $1
+          FOR UPDATE`,
+        [tokenHash(input.token)],
+      );
+      const token = result.rows[0];
+      if (
+        !token ||
+        token.purpose !== "verify_email" ||
+        token.usedAt !== null ||
+        token.revokedAt !== null ||
+        token.expiresAt.getTime() <= now.getTime()
+      ) {
+        return { kind: "invalid" };
+      }
 
-    await client.query(
-      `UPDATE users
-          SET email_verified_at = COALESCE(email_verified_at, $2)
-        WHERE id = $1`,
-      [token.userId, now],
-    );
-    await client.query(
-      `UPDATE auth_tokens
-          SET used_at = $2
-        WHERE id = $1`,
-      [token.tokenId, now],
-    );
-    await client.query(
-      `UPDATE auth_tokens
-          SET revoked_at = $2
-        WHERE user_id = $1
-          AND purpose = 'verify_email'
-          AND id <> $3
-          AND used_at IS NULL
-          AND revoked_at IS NULL`,
-      [token.userId, now, token.tokenId],
-    );
-    return { kind: "verified", userId: token.userId };
-  });
+      await setPostgresContext(client, { userId: token.userId });
+      const user = await client.query<{ email: string | null }>(
+        "SELECT email FROM users WHERE id = $1",
+        [token.userId],
+      );
+      if (!user.rows[0]?.email) return { kind: "invalid" };
+
+      await client.query(
+        `UPDATE users
+            SET email_verified_at = COALESCE(email_verified_at, $2)
+          WHERE id = $1`,
+        [token.userId, now],
+      );
+      await client.query(
+        `UPDATE auth_tokens
+            SET used_at = $2
+          WHERE id = $1`,
+        [token.tokenId, now],
+      );
+      await client.query(
+        `UPDATE auth_tokens
+            SET revoked_at = $2
+          WHERE user_id = $1
+            AND purpose = 'verify_email'
+            AND id <> $3
+            AND used_at IS NULL
+            AND revoked_at IS NULL`,
+        [token.userId, now, token.tokenId],
+      );
+      return { kind: "verified", userId: token.userId };
+    },
+  );
 }
 
 /**
@@ -514,64 +531,73 @@ export async function resetPasswordWithToken(
   const now = input.now ?? new Date();
   const passwordHash = await hashPassword(parsed.data.password);
 
-  return withPostgresTransaction(pool, null, async (client) => {
-    const result = await client.query<{
-      tokenId: string;
-      userId: string;
-      usedAt: Date | null;
-      revokedAt: Date | null;
-      expiresAt: Date;
-      purpose: TokenPurpose;
-      emailVerifiedAt: Date | null;
-    }>(
-      `SELECT t.id AS "tokenId", t.user_id AS "userId",
-              t.used_at AS "usedAt", t.revoked_at AS "revokedAt",
-              t.expires_at AS "expiresAt", t.purpose,
-              u.email_verified_at AS "emailVerifiedAt"
-         FROM auth_tokens t
-         JOIN users u ON u.id = t.user_id
-        WHERE t.token_hash = $1
-        FOR UPDATE OF t`,
-      [tokenHash(parsed.data.token)],
-    );
-    const token = result.rows[0];
-    if (
-      !token ||
-      token.purpose !== "reset_password" ||
-      token.emailVerifiedAt === null ||
-      token.usedAt !== null ||
-      token.revokedAt !== null ||
-      token.expiresAt.getTime() <= now.getTime()
-    ) {
-      return { kind: "not_reset" };
-    }
+  return withPostgresContext(
+    pool,
+    { authTokenHash: tokenHash(parsed.data.token) },
+    async (client) => {
+      const result = await client.query<{
+        tokenId: string;
+        userId: string;
+        usedAt: Date | null;
+        revokedAt: Date | null;
+        expiresAt: Date;
+        purpose: TokenPurpose;
+      }>(
+        `SELECT t.id AS "tokenId", t.user_id AS "userId",
+                t.used_at AS "usedAt", t.revoked_at AS "revokedAt",
+                t.expires_at AS "expiresAt", t.purpose
+           FROM auth_tokens t
+          WHERE t.token_hash = $1
+          FOR UPDATE`,
+        [tokenHash(parsed.data.token)],
+      );
+      const token = result.rows[0];
+      if (!token || token.purpose !== "reset_password") {
+        return { kind: "not_reset" };
+      }
 
-    await client.query(
-      `UPDATE users SET password_hash = $2 WHERE id = $1`,
-      [token.userId, passwordHash],
-    );
-    await client.query(
-      `UPDATE sessions
-          SET revoked_at = $2
-        WHERE user_id = $1 AND revoked_at IS NULL`,
-      [token.userId, now],
-    );
-    await client.query(
-      `UPDATE auth_tokens
-          SET used_at = $2
-        WHERE id = $1`,
-      [token.tokenId, now],
-    );
-    await client.query(
-      `UPDATE auth_tokens
-          SET revoked_at = $2
-        WHERE user_id = $1
-          AND purpose = 'reset_password'
-          AND id <> $3
-          AND used_at IS NULL
-          AND revoked_at IS NULL`,
-      [token.userId, now, token.tokenId],
-    );
-    return { kind: "reset" };
-  });
+      await setPostgresContext(client, { userId: token.userId });
+      const user = await client.query<{ emailVerifiedAt: Date | null }>(
+        `SELECT email_verified_at AS "emailVerifiedAt"
+           FROM users WHERE id = $1`,
+        [token.userId],
+      );
+      if (
+        token.usedAt !== null ||
+        token.revokedAt !== null ||
+        user.rows[0]?.emailVerifiedAt === null ||
+        token.expiresAt.getTime() <= now.getTime()
+      ) {
+        return { kind: "not_reset" };
+      }
+
+      await client.query(
+        `UPDATE users SET password_hash = $2 WHERE id = $1`,
+        [token.userId, passwordHash],
+      );
+      await client.query(
+        `UPDATE sessions
+            SET revoked_at = $2
+          WHERE user_id = $1 AND revoked_at IS NULL`,
+        [token.userId, now],
+      );
+      await client.query(
+        `UPDATE auth_tokens
+            SET used_at = $2
+          WHERE id = $1`,
+        [token.tokenId, now],
+      );
+      await client.query(
+        `UPDATE auth_tokens
+            SET revoked_at = $2
+          WHERE user_id = $1
+            AND purpose = 'reset_password'
+            AND id <> $3
+            AND used_at IS NULL
+            AND revoked_at IS NULL`,
+        [token.userId, now, token.tokenId],
+      );
+      return { kind: "reset" };
+    },
+  );
 }
