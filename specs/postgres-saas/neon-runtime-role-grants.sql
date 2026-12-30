@@ -35,10 +35,18 @@ GRANT SELECT ON public.legacy_aliases TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.onboarding_state TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.tracks TO pr_runtime;
 
+-- Per-customer Box authorization and imported evidence. Provider tokens are
+-- only accessible through the tenant-context runtime role, but remain encrypted.
+GRANT SELECT, INSERT, UPDATE ON public.box_connections TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.box_oauth_states TO pr_runtime;
+GRANT SELECT, INSERT, DELETE ON public.box_folders TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.evidence_files TO pr_runtime;
+GRANT SELECT, INSERT, DELETE ON public.evidence_items TO pr_runtime;
+
 -- Batch 2B imported records are shown in the staging review screens but are
 -- not written by the web runtime. Keep these SELECT-only until a reviewed
 -- change adds a runtime write path.
-GRANT SELECT ON public.evidence_files, public.evidence_items, public.fact_evidence,
+GRANT SELECT ON public.fact_evidence,
   public.review_flags, public.opportunities, public.opportunity_tracks,
   public.source_observations, public.business_signals, public.jobs, public.runs,
   public.run_jobs, public.run_steps, public.outbox, public.worker_leases,

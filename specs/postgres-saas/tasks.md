@@ -1,6 +1,6 @@
 # Prospect Radar SaaS — approved PostgreSQL and multi-tenant implementation plan
 
-**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B was accepted by the PM, closing Slice 2. Slice 3 is implemented and locally verified, awaiting PM acceptance. Slices 4 and 5 are implemented and locally verified, awaiting PM acceptance. Slice 6 is implemented and locally verified, awaiting PM acceptance; production registration remains disabled.
+**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B was accepted by the PM, closing Slice 2. Slice 3 is implemented and locally verified, awaiting PM acceptance. Slices 4 and 5 are implemented and locally verified, awaiting PM acceptance. Slices 6 and 7 are implemented and locally verified, awaiting PM acceptance; production registration remains disabled.
 
 **Date:** 2026-12-30
 **Baseline:** `main` @ `2c8ca85edac8`
@@ -779,12 +779,12 @@ Box is currently a global Fly connector and its folder allowlist is workspace da
 
 #### 7. Implementation checklist
 
-- [ ] Implement OAuth state/nonce/PKCE, callback validation and least-privilege scopes.
-- [ ] Encrypt tokens at rest, support key rotation and never log or return them.
-- [ ] Enforce the folder allowlist on every read and write, including background jobs.
-- [ ] Add connection status, reauthorization and disconnect/revoke UI and server handling.
-- [ ] Disable Box entry points until configured; keep unrelated manual evidence journeys working.
-- [ ] Add a provider double for deterministic failure tests and separately record any live check.
+- [x] Implement OAuth state/nonce/PKCE, callback validation and least-privilege scopes.
+- [x] Encrypt tokens at rest, support key rotation and never log or return them.
+- [x] Enforce the folder allowlist on every read and write, including background jobs.
+- [x] Add connection status, reauthorization and disconnect/revoke UI and server handling.
+- [x] Disable Box entry points until configured; keep unrelated manual evidence journeys working.
+- [x] Add a provider double for deterministic failure tests and separately record any live check.
 
 #### 8. Acceptance criteria
 
