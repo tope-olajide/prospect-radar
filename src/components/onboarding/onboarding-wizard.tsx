@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Panel, PanelBody, PanelHeader, StatusBadge } from "@/components/ui";
+import { NotificationEmailControls } from "@/components/notifications/notification-email-controls";
 import { ApiRequestError, mutateJson } from "@/lib/client-api";
 import { FactReview } from "./fact-review";
 import { TrackCards } from "./track-cards";
@@ -634,23 +635,22 @@ export function OnboardingWizard() {
               <Panel>
                 <PanelHeader
                   title="Optional connections"
-                  description="Not required and not connected in this slice."
+                  description="Email is optional. Other connections are not required for setup and stay off until verified."
                 />
                 <PanelBody>
-                  <ul className="check-list">
-                    <li>
-                      <span>Email delivery</span>
-                      <StatusBadge tone="neutral">Setup pending</StatusBadge>
-                    </li>
-                    <li>
-                      <span>Box evidence library</span>
-                      <StatusBadge tone="neutral">Setup pending</StatusBadge>
-                    </li>
-                    <li>
-                      <span>Discovery connectors</span>
-                      <StatusBadge tone="neutral">Setup pending</StatusBadge>
-                    </li>
-                  </ul>
+                  <div className="stack">
+                    <NotificationEmailControls />
+                    <ul className="check-list">
+                      <li>
+                        <span>Box evidence library</span>
+                        <StatusBadge tone="neutral">Setup pending</StatusBadge>
+                      </li>
+                      <li>
+                        <span>Discovery connectors</span>
+                        <StatusBadge tone="neutral">Setup pending</StatusBadge>
+                      </li>
+                    </ul>
+                  </div>
                 </PanelBody>
               </Panel>
 

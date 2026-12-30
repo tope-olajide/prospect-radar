@@ -193,3 +193,88 @@ export const generatedDocumentFacts = sqliteTable("generated_document_facts", {
   evidenceFileId: text("evidence_file_id"),
   boxVersion: text("box_version"),
 });
+
+export const notificationSettings = sqliteTable("notification_settings", {
+  workspaceId: text("workspace_id").primaryKey().references(() => workspaces.id),
+  addressEncrypted: text("address_encrypted"),
+  addressHash: text("address_hash"),
+  addressStatus: text("address_status").notNull().default("unset"),
+  verifiedAt: text("verified_at"),
+  consent: integer("consent").notNull().default(0),
+  consentAt: text("consent_at"),
+  trackIdsJson: text("track_ids_json").notNull().default("[]"),
+  minFit: integer("min_fit").notNull().default(60),
+  exclusionsJson: text("exclusions_json").notNull().default("[]"),
+  cadence: text("cadence").notNull().default("immediate"),
+  timezone: text("timezone").notNull().default("UTC"),
+  suppressed: integer("suppressed").notNull().default(0),
+  suppressionReason: text("suppression_reason"),
+  lastDigestAt: text("last_digest_at"),
+  nextDigestAt: text("next_digest_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const verificationTokens = sqliteTable("verification_tokens", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  addressHash: text("address_hash").notNull(),
+  purpose: text("purpose").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: text("expires_at").notNull(),
+  usedAt: text("used_at"),
+  revokedAt: text("revoked_at"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const notificationItems = sqliteTable("notification_items", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  opportunityId: text("opportunity_id").notNull().references(() => opportunities.id),
+  generationKey: text("generation_key").notNull(),
+  trackIdsJson: text("track_ids_json").notNull().default("[]"),
+  title: text("title").notNull(),
+  matchReasonsJson: text("match_reasons_json").notNull().default("[]"),
+  sourceJson: text("source_json").notNull().default("{}"),
+  score: integer("score"),
+  status: text("status").notNull().default("queued"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const notificationOutbox = sqliteTable("notification_outbox", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  purpose: text("purpose").notNull(),
+  recipientRef: text("recipient_ref").notNull(),
+  payloadEncrypted: text("payload_encrypted").notNull().default(""),
+  payloadHash: text("payload_hash").notNull().default(""),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  status: text("status").notNull(),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  nextAttemptAt: text("next_attempt_at"),
+  windowExpiresAt: text("window_expires_at"),
+  lastErrorCode: text("last_error_code"),
+  lastError: text("last_error"),
+  providerMessageId: text("provider_message_id"),
+  acceptedAt: text("accepted_at"),
+  deliveredAt: text("delivered_at"),
+  lastEventAt: text("last_event_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const notificationOutboxItems = sqliteTable("notification_outbox_items", {
+  outboxId: text("outbox_id").notNull().references(() => notificationOutbox.id),
+  itemId: text("item_id").notNull().references(() => notificationItems.id),
+});
+
+export const notificationWebhookEvents = sqliteTable("notification_webhook_events", {
+  providerEventId: text("provider_event_id").primaryKey(),
+  providerMessageId: text("provider_message_id"),
+  eventType: text("event_type").notNull(),
+  occurredAt: text("occurred_at"),
+  receivedAt: text("received_at").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+  outcome: text("outcome").notNull(),
+});

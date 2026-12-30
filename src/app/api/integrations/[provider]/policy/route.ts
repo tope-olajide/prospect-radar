@@ -23,10 +23,17 @@ export async function PUT(
   if (!catalog) return apiError(404, "PROVIDER_NOT_FOUND", "That provider is not available.");
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return apiError(422, "INVALID_INPUT", "Check the provider settings and try again.");
+  const paidProvider = catalog.paid === true;
   if (body.enabled === true && body.verified !== true) {
-    return apiError(422, "VERIFICATION_REQUIRED", "Verify free-only eligibility before enabling this provider.");
+    return apiError(
+      422,
+      "VERIFICATION_REQUIRED",
+      paidProvider
+        ? "Confirm the sender readiness and budget before enabling this provider."
+        : "Verify free-only eligibility before enabling this provider.",
+    );
   }
-  if (body.freeOnly === false) {
+  if (!paidProvider && body.freeOnly === false) {
     return apiError(422, "PAID_NOT_SUPPORTED", "Paid overages are not supported.");
   }
   const allowedOperations = Array.isArray(body.allowedOperations)
@@ -57,7 +64,7 @@ export async function PUT(
     provider,
     priority,
     enabled: body.enabled === true,
-    freeOnly: true,
+    freeOnly: paidProvider ? false : true,
     verified: body.verified === true,
     allowedOperations,
     limits,
@@ -68,7 +75,7 @@ export async function PUT(
     const policy = upsertProviderPolicy(resolved.sqlite, resolved.workspaceId, provider, {
       enabled: body.enabled === true,
       priority,
-      freeOnly: true,
+      freeOnly: paidProvider ? false : true,
       verified: body.verified === true,
       allowedOperations,
       limits,

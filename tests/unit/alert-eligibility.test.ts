@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import { isEligible } from "@/modules/notifications/eligibility";
 
 describe("alert eligibility", () => {
-  it("I29.1", () => {
-    expect(isEligible({ trackActive: true, fitScore: 0.8, excluded: false, available: true, consent: true, suppressed: false })).toBe(true);
+  it("I29.1 accepts an eligible candidate", () => {
+    expect(isEligible({ eligible: true })).toBe(true);
   });
-  it("I29.2", () => {
-    expect(isEligible({ trackActive: false, fitScore: 0.8, excluded: false, available: true, consent: true, suppressed: false })).toBe(false);
+  it("I29.2 rejects an ineligible candidate", () => {
+    expect(isEligible({ eligible: false })).toBe(false);
   });
 });

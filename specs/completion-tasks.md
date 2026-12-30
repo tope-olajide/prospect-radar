@@ -306,8 +306,8 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/contributions.test.ts`. Test two eligible providers, failover and provenance in the run view.  
     **Requirements** — REQ-37, REQ-46, REQ-51.
 
-- [ ] 5. Verified email and relevant alerts
-  - [ ] 5.1 Persist email consent and verification
+- [x] 5. Verified email and relevant alerts
+  - [x] 5.1 Persist email consent and verification
 
     **Guide** — [Open task 5.1](completion-guides/05-notifications.md#task-5-1).
 
@@ -315,7 +315,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/verification-tokens.test.ts`. Test replay, expiration, concurrent use, new addresses and rate limits.  
     **Requirements** — REQ-28, REQ-39.
 
-  - [ ] 5.2 Send through the Fly Resend connector
+  - [x] 5.2 Send through the Fly Resend connector
 
     **Guide** — [Open task 5.2](completion-guides/05-notifications.md#task-5-2).
 
@@ -323,7 +323,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/resend-dispatch.test.ts`. Test provider errors, identical retry payloads, unknown outcomes and expired idempotency windows.  
     **Requirements** — REQ-30, REQ-31.
 
-  - [ ] 5.3 Connect email onboarding and settings
+  - [x] 5.3 Connect email onboarding and settings
 
     **Guide** — [Open task 5.3](completion-guides/05-notifications.md#task-5-3).
 
@@ -331,7 +331,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/email-onboarding.spec.ts`. Test opt-in, declined consent, verification and changing address.  
     **Requirements** — REQ-28, REQ-35.
 
-  - [ ] 5.4 Evaluate and queue eligible alerts
+  - [x] 5.4 Evaluate and queue eligible alerts
 
     **Guide** — [Open task 5.4](completion-guides/05-notifications.md#task-5-4).
 
@@ -339,7 +339,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/outbox.test.ts`. Test exclusions, empty digests, changed preferences and repeated scans.  
     **Requirements** — REQ-29, REQ-39.
 
-  - [ ] 5.5 Verify delivery events and retries
+  - [x] 5.5 Verify delivery events and retries
 
     **Guide** — [Open task 5.5](completion-guides/05-notifications.md#task-5-5).
 
@@ -347,7 +347,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/resend-webhook.test.ts`. Test invalid signatures, out-of-order events, duplicate events and exhausted retries.  
     **Requirements** — REQ-30, REQ-39.
 
-  - [ ] 5.6 Connect unsubscribe and delivery visibility
+  - [x] 5.6 Connect unsubscribe and delivery visibility
 
     **Guide** — [Open task 5.6](completion-guides/05-notifications.md#task-5-6).
 
@@ -355,7 +355,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/unsubscribe.spec.ts`. Test valid and invalid tokens, disabled tracks, in-app Radar access and truthful status.  
     **Requirements** — REQ-29, REQ-31, REQ-39.
 
-  - [ ] 5.7 Add controlled test email
+  - [x] 5.7 Add controlled test email
 
     **Guide** — [Open task 5.7](completion-guides/05-notifications.md#task-5-7).
 

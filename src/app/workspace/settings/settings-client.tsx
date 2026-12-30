@@ -9,6 +9,7 @@ import {
   StatusBadge,
 } from "@/components/ui";
 import { mutateJson, readJson } from "@/lib/client-api";
+import { NotificationSettingsPanel } from "./notification-settings";
 
 type ProviderPolicy = {
   provider: string;
@@ -20,6 +21,7 @@ type ProviderPolicy = {
   priority: number;
   enabled: boolean;
   freeOnly: boolean;
+  paid: boolean;
   verified: boolean;
   verifiedAt: string | null;
   expiresAt: string | null;
@@ -73,7 +75,7 @@ function ProviderCard({
           enabled,
           verified,
           priority,
-          freeOnly: true,
+          freeOnly: provider.paid ? false : true,
           allowedOperations: operations,
           limits: {
             request: {
@@ -162,7 +164,9 @@ function ProviderCard({
           <div className="row-between" style={{ alignItems: "flex-start", gap: "1rem", flexWrap: "wrap" }}>
             <label className="checkbox-row">
               <input type="checkbox" checked={verified} onChange={(event) => setVerified(event.target.checked)} />
-              I verified this provider offers the operations I selected at zero cost.
+              {provider.paid
+                ? "I verified this sender configuration and set an explicit request budget."
+                : "I verified this provider offers the operations I selected at zero cost."}
             </label>
             <label className="checkbox-row">
               <input
@@ -171,7 +175,7 @@ function ProviderCard({
                 onChange={(event) => setEnabled(event.target.checked)}
                 disabled={!verified && !isDirect}
               />
-              Enable for unattended scans
+              {provider.paid ? "Enable for request-budgeted email sending" : "Enable for unattended scans"}
             </label>
           </div>
           <label className="field">
@@ -208,7 +212,7 @@ function ProviderCard({
           </fieldset>
           <div className="grid-three" style={{ gap: "0.75rem" }}>
             <label className="field">
-              <span className="field-label">Free request allowance / month</span>
+              <span className="field-label">{provider.paid ? "Paid request allowance / month" : "Free request allowance / month"}</span>
               <input className="field-input" type="number" min={0} value={monthly} onChange={(event) => setMonthly(Number(event.target.value))} />
             </label>
             <label className="field">
@@ -278,8 +282,10 @@ export function SettingsClient() {
   return (
     <div className="stack" style={{ gap: "1rem" }}>
       <p className="notice notice-info" style={{ margin: 0 }}>
-        Unattended calls stay off until you confirm zero-cost eligibility. Paid overages are blocked.
+        Unattended calls stay off until readiness is confirmed. Discovery providers remain free-only. Resend email sending
+        requires an explicit request budget and only runs after you choose to send.
       </p>
+      <NotificationSettingsPanel />
       {providers.map((provider) => (
         <ProviderCard
           key={provider.provider}

@@ -5,6 +5,7 @@ export interface GatewayRequest {
   query?: Record<string, string>;
   body?: unknown;
   signal?: AbortSignal;
+  idempotencyKey?: string;
 }
 
 export type GatewaySend = (request: GatewayRequest) => Promise<unknown>;

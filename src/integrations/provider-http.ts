@@ -28,6 +28,7 @@ export function createGatewaySend(
         headers: {
           Accept: "application/json",
           ...(request.body === undefined ? {} : { "Content-Type": "application/json" }),
+          ...(request.idempotencyKey ? { "Idempotency-Key": request.idempotencyKey } : {}),
         },
         body: request.body === undefined ? undefined : JSON.stringify(request.body),
         redirect: "manual",

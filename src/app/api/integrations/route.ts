@@ -28,6 +28,7 @@ export async function GET(request: Request) {
         priority: policy.priority,
         enabled: policy.enabled,
         freeOnly: policy.freeOnly,
+        paid: catalog.paid === true,
         verified: policy.verified,
         verifiedAt: policy.verifiedAt,
         expiresAt: policy.expiresAt,

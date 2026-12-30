@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 
 const BASELINE_TABLES_SQL = `
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -849,6 +849,105 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
         detail TEXT,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (workspace_id, provider, operation)
+      );`);
+    },
+  },
+  {
+    version: 10,
+    up(sqlite) {
+      sqlite.exec(`DROP TABLE IF EXISTS verification_tokens;`);
+      sqlite.exec(`CREATE TABLE verification_tokens (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        address_hash TEXT NOT NULL,
+        purpose TEXT NOT NULL CHECK (purpose IN ('verification', 'unsubscribe')),
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at TEXT NOT NULL,
+        used_at TEXT,
+        revoked_at TEXT,
+        created_at TEXT NOT NULL
+      );`);
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_verification_tokens_lookup ON verification_tokens(workspace_id, address_hash, purpose, created_at);`,
+      );
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS notification_settings (
+        workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+        address_encrypted TEXT,
+        address_hash TEXT,
+        address_status TEXT NOT NULL DEFAULT 'unset' CHECK (address_status IN ('unset', 'pending', 'verified')),
+        verified_at TEXT,
+        consent INTEGER NOT NULL DEFAULT 0,
+        consent_at TEXT,
+        track_ids_json TEXT NOT NULL DEFAULT '[]',
+        min_fit REAL NOT NULL DEFAULT 60,
+        exclusions_json TEXT NOT NULL DEFAULT '[]',
+        cadence TEXT NOT NULL DEFAULT 'immediate' CHECK (cadence IN ('immediate', 'daily', 'weekly')),
+        timezone TEXT NOT NULL DEFAULT 'UTC',
+        suppressed INTEGER NOT NULL DEFAULT 0,
+        suppression_reason TEXT,
+        last_digest_at TEXT,
+        next_digest_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS notification_items (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+        generation_key TEXT NOT NULL,
+        track_ids_json TEXT NOT NULL DEFAULT '[]',
+        title TEXT NOT NULL,
+        match_reasons_json TEXT NOT NULL DEFAULT '[]',
+        source_json TEXT NOT NULL DEFAULT '{}',
+        score REAL,
+        status TEXT NOT NULL DEFAULT 'queued',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (workspace_id, opportunity_id, generation_key)
+      );`);
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_notification_items_workspace ON notification_items(workspace_id, status, created_at);`,
+      );
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS notification_outbox (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        purpose TEXT NOT NULL CHECK (purpose IN ('verification', 'alert', 'digest', 'test')),
+        recipient_ref TEXT NOT NULL,
+        payload_encrypted TEXT NOT NULL DEFAULT '',
+        payload_hash TEXT NOT NULL DEFAULT '',
+        idempotency_key TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL CHECK (status IN ('scheduled', 'queued', 'sending', 'accepted', 'delivered', 'failed', 'suppressed', 'unknown', 'canceled')),
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at TEXT,
+        window_expires_at TEXT,
+        last_error_code TEXT,
+        last_error TEXT,
+        provider_message_id TEXT,
+        accepted_at TEXT,
+        delivered_at TEXT,
+        last_event_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`);
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_notification_outbox_workspace ON notification_outbox(workspace_id, status, created_at);`,
+      );
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_notification_outbox_provider_message ON notification_outbox(provider_message_id);`,
+      );
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS notification_outbox_items (
+        outbox_id TEXT NOT NULL REFERENCES notification_outbox(id) ON DELETE CASCADE,
+        item_id TEXT NOT NULL REFERENCES notification_items(id) ON DELETE CASCADE,
+        PRIMARY KEY (outbox_id, item_id)
+      );`);
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS notification_webhook_events (
+        provider_event_id TEXT PRIMARY KEY,
+        provider_message_id TEXT,
+        event_type TEXT NOT NULL,
+        occurred_at TEXT,
+        received_at TEXT NOT NULL,
+        payload_hash TEXT NOT NULL,
+        outcome TEXT NOT NULL
       );`);
     },
   },

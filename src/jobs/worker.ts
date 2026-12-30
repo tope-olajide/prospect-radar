@@ -22,6 +22,7 @@ import {
   ScanSetupError,
   type ScanDependencies,
 } from "@/modules/discovery/scan";
+import { dispatchOutbox, type DispatchDependencies } from "@/modules/resend/dispatch";
 
 export const DEFAULT_WORKER_COMMAND = "tsx src/jobs/worker.ts";
 
@@ -106,6 +107,7 @@ export interface WorkerStartOptions {
   workerId?: string;
   resolveBox?: () => Promise<{ state: string; client: BoxClient | null; message: string }>;
   scanDependencies?: ScanDependencies;
+  notificationDependencies?: DispatchDependencies;
 }
 
 export interface WorkerHandle {
@@ -137,6 +139,7 @@ export async function processNextJob(
     workerId?: string;
     resolveBox?: WorkerStartOptions["resolveBox"];
     scanDependencies?: ScanDependencies;
+    notificationDependencies?: DispatchDependencies;
   } = {},
 ): Promise<DurableJobOutcome> {
   const job = claimNextJob(sqlite, {
@@ -157,6 +160,15 @@ export async function processNextJob(
       await processCareerScanJob(sqlite, job, options.scanDependencies);
     } else if (job.kind === "client.scan" || job.kind === "project.scan") {
       await processTrackScanJob(sqlite, job, options.scanDependencies);
+    } else if (job.kind === "notification.dispatch") {
+      const outboxId = typeof job.payload.outboxId === "string" ? job.payload.outboxId : "";
+      if (!outboxId) throw new Error("The notification job does not contain an outbox reference.");
+      const result = await dispatchOutbox(sqlite, outboxId, options.notificationDependencies);
+      if (result.retry) {
+        retryJob(sqlite, job.id, "The email provider outcome was uncertain; retrying with the same key.", result.delayMs ?? 60_000);
+        recordRunJobState(sqlite, job.id);
+        return "retried";
+      }
     } else {
       throw new Error(`No processor is installed for job type ${job.kind}.`);
     }

@@ -39,6 +39,7 @@ export interface ProviderCatalogEntry {
   units: UsageUnit[];
   priority: number;
   setupGuidance: string;
+  paid?: boolean;
 }
 
 export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
@@ -68,6 +69,17 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     units: ["request"],
     priority: 5,
     setupGuidance: "No credentials are required. Use only public board identifiers.",
+  },
+  {
+    provider: "resend",
+    label: "Resend",
+    description: "Verification messages and opt-in opportunity alerts to the workspace owner.",
+    operations: ["send", "webhook"],
+    units: ["request"],
+    priority: 60,
+    setupGuidance:
+      "Connect a sending-only Resend key through Fly, configure an approved sender domain and webhook signing secret, and set explicit request limits.",
+    paid: true,
   },
   {
     provider: "firecrawl",
@@ -167,8 +179,11 @@ export function validateProviderSettings(settings: {
   const provider = settings.provider ? PROVIDER_CATALOG.find((entry) => entry.provider === settings.provider) : undefined;
   if (settings.provider && !provider) errors.push("Unknown provider");
   if (settings.enabled && !settings.verified) errors.push("Provider must be verified before enabling");
-  if (settings.enabled && settings.freeOnly === false) {
+  if (settings.enabled && settings.freeOnly === false && provider?.paid !== true) {
     errors.push("Paid overages must remain disabled");
+  }
+  if (settings.enabled && provider?.paid === true && !settings.limits?.request) {
+    errors.push("A request budget is required for a paid provider");
   }
   if (settings.priority !== undefined && (!Number.isInteger(settings.priority) || settings.priority < 1)) {
     errors.push("Priority must be a positive integer");
@@ -215,7 +230,7 @@ function defaultPolicy(workspaceId: string, provider: ProviderCatalogEntry): Pro
     provider: provider.provider,
     enabled: false,
     priority: provider.priority,
-    freeOnly: true,
+    freeOnly: provider.paid !== true,
     verified: false,
     connectionState: "untested",
     allowedOperations: provider.operations.slice(),
@@ -360,8 +375,9 @@ export function recordProviderCheck(
 
 export function providerReadyForUnattended(policy: ProviderPolicy, now = new Date()): string | null {
   if (!policy.enabled) return "Provider is disabled";
-  if (!policy.verified || !policy.freeOnly) return "Free-only eligibility is not verified";
-  if (policy.expiresAt && Date.parse(policy.expiresAt) <= now.getTime()) return "Free eligibility expired";
+  if (!policy.verified) return "Provider eligibility is not verified";
+  if (!policy.freeOnly && policy.provider !== "resend") return "Free-only eligibility is not verified";
+  if (policy.expiresAt && Date.parse(policy.expiresAt) <= now.getTime()) return "Provider eligibility expired";
   if (policy.connectionState !== "connected" && policy.connectionState !== "untested") {
     return "Provider connection is not ready";
   }

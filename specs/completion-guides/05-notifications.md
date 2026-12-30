@@ -121,3 +121,13 @@
 ### Slice gate
 
 Run token, outbox, dispatch, webhook and notification control tests plus email onboarding and unsubscribe browser tests. A real send is an explicitly authorized, budgeted check. Record sender and webhook readiness separately.
+
+### Verification record — 2026-12-30
+
+- `npm run typecheck` passed.
+- `npm test` passed: 73 files and 338 tests.
+- `npm run build` passed.
+- `npm run test:e2e` passed: 38 tests.
+- Focused notification suites passed: verification tokens, outbox, Resend dispatch, Resend adapter, signed webhooks and notification controls.
+- Sender readiness was exercised with an isolated adapter only; no live Resend send was performed. A live send requires configured approved sender/domain, verified gateway idempotency forwarding, and an authorized budgeted request.
+- Webhook readiness was exercised with signed local payloads only; no live Resend webhook delivery is claimed. The public route remains unverified until a provider webhook reaches the configured HTTPS endpoint with the server-only signing secret.

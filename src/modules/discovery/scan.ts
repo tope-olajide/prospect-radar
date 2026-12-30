@@ -42,6 +42,7 @@ import {
   upsertOpportunity,
 } from "@/modules/opportunities";
 import { assessCareerOpportunity, persistAssessment } from "@/modules/qualification";
+import { queueEligibleAlert } from "@/modules/notifications/outbox";
 
 export class ScanSetupError extends Error {
   constructor(message: string) {
@@ -509,6 +510,15 @@ function normalizeJob(
     });
   }
   persistAssessment(sqlite, { workspaceId, opportunityId: result.id, trackId, result: assessment });
+  try {
+    queueEligibleAlert(sqlite, { workspaceId, opportunityId: result.id, now });
+  } catch (error) {
+    console.error("Notification eligibility evaluation failed", {
+      workspaceId,
+      opportunityId: result.id,
+      error: error instanceof Error ? error.message : "unknown",
+    });
+  }
   return { id: result.id, ambiguous: result.ambiguous };
 }
 
