@@ -9,6 +9,7 @@ import {
   getFlyRuntimeHealth,
 } from "@/integrations/fly/runtime";
 import { getWorkerEntryPoint, startWorker, resolveWorkerDbPath } from "@/jobs/worker";
+import { enqueueJob } from "@/jobs/store";
 import { openDatabase, closeDatabase } from "@/db/client";
 import { isDurablePath, runtimeConfig } from "@/lib/config";
 import { GET } from "@/app/api/fly/health/route";
@@ -170,16 +171,33 @@ describe("fly runtime", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("does not complete jobs automatically; durable job processing is pending its assigned slice", async () => {
+  it("claims and records a durable job from the shared database", async () => {
     const dir = tempDir();
     const dbPath = path.join(dir, "jobs.sqlite");
-    const handle = await startWorker({ dbPath });
-    handle.store.enqueue({ id: "j1", type: "scan", workspaceId: "w1" });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(handle.store.get("j1")?.status).toBe("queued");
+    const seed = openDatabase(dbPath);
+    seed.sqlite
+      .prepare("INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?)")
+      .run("w1", "Workspace", new Date().toISOString());
+    const job = enqueueJob(seed.sqlite, {
+      workspaceId: "w1",
+      kind: "test.unsupported",
+      payload: {},
+      dedupeKey: "worker-test",
+    }).job;
+    closeDatabase(seed.sqlite);
+    const handle = await startWorker({ dbPath, pollMs: 50 });
+    let state = "queued";
+    for (let attempt = 0; attempt < 40 && state === "queued"; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const check = openDatabase(dbPath);
+      state =
+        (check.sqlite.prepare("SELECT state FROM jobs WHERE id = ?").get(job.id) as {
+          state: string;
+        })?.state ?? "queued";
+      closeDatabase(check.sqlite);
+    }
     await handle.close();
-    handle.store.enqueue({ id: "j2", type: "scan", workspaceId: "w1" });
-    expect(handle.store.get("j2")?.status).toBe("queued");
+    expect(state).toBe("failed");
     fs.rmSync(dir, { recursive: true, force: true });
   });
 

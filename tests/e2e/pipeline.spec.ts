@@ -5,6 +5,7 @@ test("pipeline page", async ({ page }) => {
   await page.getByLabel("Username").fill("owner");
   await page.getByLabel("Password").fill("secret");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL("**/workspace/**");
   await page.goto("/workspace/pipeline");
-  await expect(page.getByText(/Pipeline/i)).toBeVisible();
+  await expect(page.getByText(/Pipeline/i).first()).toBeVisible();
 });

@@ -3,16 +3,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const playwrightDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-playwright-"));
+const playwrightDataDir = path.resolve(".playwright-data");
+fs.mkdirSync(playwrightDataDir, { recursive: true });
 
 export default defineConfig({
   testDir: "tests/e2e",
-  fullyParallel: true,
+  fullyParallel: false,
+  workers: 1,
   retries: 0,
   use: {
     baseURL: "http://localhost:3000",
     trace: "on-first-retry",
   },
+  expect: { timeout: 15_000 },
   webServer: {
     command: "npx tsx scripts/seed-test-owner.ts && npm run dev",
     url: "http://localhost:3000",

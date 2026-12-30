@@ -40,6 +40,15 @@ describe("auth boundaries", () => {
     expect(res.status).toBe(403);
   });
 
+  it("logout rejects a form token without a same-origin request", async () => {
+    const req = new Request("http://localhost/api/auth/logout", {
+      method: "POST",
+      headers: { cookie: "pr_csrf=test-token" },
+      body: new URLSearchParams({ csrfToken: "test-token" }),
+    });
+    expect((await logoutPOST(req)).status).toBe(403);
+  });
+
   it("login with valid CSRF but bad credentials returns 401", async () => {
     // get csrf
     const csrfRes = await csrfGET();

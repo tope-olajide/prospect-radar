@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui";
 
 export default function LogoutButton() {
   const [pending, setPending] = useState(false);
@@ -13,7 +14,7 @@ export default function LogoutButton() {
     try {
       let csrfToken = "";
       try {
-        const csrfRes = await fetch("/api/auth/csrf");
+        const csrfRes = await fetch("/api/auth/csrf", { cache: "no-store" });
         if (csrfRes.ok) csrfToken = (await csrfRes.json()).csrfToken;
         else {
           setError("Unable to start logout");
@@ -43,11 +44,15 @@ export default function LogoutButton() {
   }
 
   return (
-    <div>
-      <button type="button" onClick={handleLogout} disabled={pending}>
-        Log out
-      </button>
-      {error && <p role="alert">{error}</p>}
+    <div className="stack-sm">
+      <Button type="button" variant="ghost" size="sm" onClick={handleLogout} disabled={pending}>
+        {pending ? "Signing out…" : "Log out"}
+      </Button>
+      {error ? (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

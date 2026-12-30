@@ -19,7 +19,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
 
 ## Ordered vertical slices
 
-- [ ] 1. Secure workspace and polished onboarding
+- [x] 1. Secure workspace and polished onboarding
   - [x] 1.1 Remove unsafe startup seeding
 
     **Guide** — [Open task 1.1](completion-guides/01-workspace.md#task-1-1).
@@ -28,7 +28,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/auth.test.ts`. Test concurrent provisioning, invalid configuration and no credentials during build.  
     **Requirements** — REQ-01, REQ-36.
 
-  - [ ] 1.2 Repair database foundation
+  - [x] 1.2 Repair database foundation
 
     **Guide** — [Open task 1.2](completion-guides/01-workspace.md#task-1-2).
 
@@ -36,7 +36,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/storage.test.ts`. Test fresh and upgraded databases, rollback and restart persistence.  
     **Requirements** — REQ-01, REQ-02, REQ-03, REQ-34, REQ-36.
 
-  - [ ] 1.3 Resolve the real Fly connector gateway
+  - [x] 1.3 Resolve the real Fly connector gateway
 
     **Guide** — [Open task 1.3](completion-guides/01-workspace.md#task-1-3).
 
@@ -44,7 +44,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/gateway.test.ts`. Test missing, restricted and malformed discovery responses, route allowlists and credential redaction.  
     **Requirements** — REQ-07, REQ-42, REQ-51.
 
-  - [ ] 1.4 Configure the durable Fly runtime
+  - [x] 1.4 Configure the durable Fly runtime
 
     **Guide** — [Open task 1.4](completion-guides/01-workspace.md#task-1-4).
 
@@ -52,7 +52,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/fly-runtime.test.ts`. Test service configuration, private worker boundaries and durable-path validation.  
     **Requirements** — REQ-36.
 
-  - [ ] 1.5 Enforce authenticated boundaries
+  - [x] 1.5 Enforce authenticated boundaries
 
     **Guide** — [Open task 1.5](completion-guides/01-workspace.md#task-1-5).
 
@@ -60,7 +60,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/auth.test.ts`. Test anonymous, cross-workspace, expired, revoked, forged and throttled requests.  
     **Requirements** — REQ-01, REQ-34.
 
-  - [ ] 1.6 Unify workspace routes
+  - [x] 1.6 Unify workspace routes
 
     **Guide** — [Open task 1.6](completion-guides/01-workspace.md#task-1-6).
 
@@ -68,7 +68,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/auth.spec.ts`. Test direct URLs, redirects, sign-in and sign-out without exposing data.  
     **Requirements** — REQ-01, REQ-32, REQ-40.
 
-  - [ ] 1.7 Build the visual system in the secure shell
+  - [x] 1.7 Build the visual system in the secure shell
 
     **Guide** — [Open task 1.7](completion-guides/01-workspace.md#task-1-7).
 
@@ -76,7 +76,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/shell.spec.ts`. Check keyboard focus, active navigation and desktop, tablet and mobile layouts.  
     **Requirements** — REQ-32, REQ-35.
 
-  - [ ] 1.8 Create real profile review
+  - [x] 1.8 Create real profile review
 
     **Guide** — [Open task 1.8](completion-guides/01-workspace.md#task-1-8).
 
@@ -84,7 +84,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/profile.test.ts`. Test consent denial, invalid model output, manual entry and rejected claim exclusion.  
     **Requirements** — REQ-02, REQ-07.
 
-  - [ ] 1.9 Connect independent track preferences
+  - [x] 1.9 Connect independent track preferences
 
     **Guide** — [Open task 1.9](completion-guides/01-workspace.md#task-1-9).
 
@@ -92,7 +92,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/tracks.test.ts`. Test multiple tracks, invalid preferences, pause and future assessment changes.  
     **Requirements** — REQ-03, REQ-38.
 
-  - [ ] 1.10 Finish resumable onboarding
+  - [x] 1.10 Finish resumable onboarding
 
     **Guide** — [Open task 1.10](completion-guides/01-workspace.md#task-1-10).
 
@@ -100,7 +100,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/onboarding.spec.ts`. Test interruption, reload, validation and multiple selections with keyboard navigation.  
     **Requirements** — REQ-02, REQ-03, REQ-35, REQ-40.
 
-  - [ ] 1.11 Add purposeful onboarding motion
+  - [x] 1.11 Add purposeful onboarding motion
 
     **Guide** — [Open task 1.11](completion-guides/01-workspace.md#task-1-11).
 
@@ -108,8 +108,11 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/onboarding-motion.spec.ts`. Check focus, no motion in reduced mode and no layout overflow at 390 px.  
     **Requirements** — REQ-35.
 
-- [ ] 2. Box evidence and searchable proof
-  - [ ] 2.1 Connect authorized Box operations
+- [x] 2. Box evidence and searchable proof
+
+  **Gate record** — Automated verification passed for Box policy, parsers, OCR, evidence indexing, lineage, search pagination, Box setup and evidence review. A live Box check was not possible in this environment because no Box connector/gateway was available; HTTP doubles and browser flows do not establish live Box readiness.
+
+  - [x] 2.1 Connect authorized Box operations
 
     **Guide** — [Open task 2.1](completion-guides/02-box.md#task-2-1).
 
@@ -117,7 +120,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/box-policy.test.ts`. Test denied ancestry, revoked access and malformed provider responses.  
     **Requirements** — REQ-04, REQ-07.
 
-  - [ ] 2.2 Build Box setup in the workspace
+  - [x] 2.2 Build Box setup in the workspace
 
     **Guide** — [Open task 2.2](completion-guides/02-box.md#task-2-2).
 
@@ -125,7 +128,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/box-setup.spec.ts`. Test consent, folder selection, creation failure and reconnect without widening scope.  
     **Requirements** — REQ-04, REQ-35.
 
-  - [ ] 2.3 Index selected files durably
+  - [x] 2.3 Index selected files durably
 
     **Guide** — [Open task 2.3](completion-guides/02-box.md#task-2-3).
 
@@ -133,7 +136,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/evidence-index.test.ts`. Test multiple files, duplicate versions, inaccessible files and confirmed facts on reindex.  
     **Requirements** — REQ-05, REQ-43.
 
-  - [ ] 2.4 Implement bounded format parsing and OCR
+  - [x] 2.4 Implement bounded format parsing and OCR
 
     **Guide** — [Open task 2.4](completion-guides/02-box.md#task-2-4).
 
@@ -141,7 +144,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/ocr.test.ts`. Use real format fixtures, image-only PDFs, oversized archives and failed OCR cleanup.  
     **Requirements** — REQ-05, REQ-34.
 
-  - [ ] 2.5 Connect evidence review and search
+  - [x] 2.5 Connect evidence review and search
 
     **Guide** — [Open task 2.5](completion-guides/02-box.md#task-2-5).
 
@@ -149,7 +152,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/evidence.spec.ts`. Test search, review, removal and denial of another workspace's item ID.  
     **Requirements** — REQ-02, REQ-06, REQ-35.
 
-  - [ ] 2.6 Preserve evidence lineage
+  - [x] 2.6 Preserve evidence lineage
 
     **Guide** — [Open task 2.6](completion-guides/02-box.md#task-2-6).
 
@@ -157,8 +160,8 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/lineage.test.ts`. Test changed versions, rejected facts and conflict resolution without overwriting confirmed history.  
     **Requirements** — REQ-43, REQ-45.
 
-- [ ] 3. Real discovery and Radar for Career
-  - [ ] 3.1 Protect public retrieval
+- [x] 3. Real discovery and Radar for Career
+  - [x] 3.1 Protect public retrieval
 
     **Guide** — [Open task 3.1](completion-guides/03-discovery.md#task-3-1).
 
@@ -166,7 +169,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/unit/safe-http.test.ts`. Test IPv4, IPv6, DNS rebinding, redirect targets, oversized streams and timeouts.  
     **Requirements** — REQ-08, REQ-34.
 
-  - [ ] 3.2 Implement free-first budgets
+  - [x] 3.2 Implement free-first budgets
 
     **Guide** — [Open task 3.2](completion-guides/03-discovery.md#task-3-2).
 
@@ -174,7 +177,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/usage.test.ts`. Test concurrent reservations, shared limits, expired trials and uncertain requests.  
     **Requirements** — REQ-10, REQ-42, REQ-50.
 
-  - [ ] 3.3 Connect provider settings
+  - [x] 3.3 Connect provider settings
 
     **Guide** — [Open task 3.3](completion-guides/03-discovery.md#task-3-3).
 
@@ -182,7 +185,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/provider-settings.spec.ts`. Test settings persistence, unsupported operations and no-spend defaults.  
     **Requirements** — REQ-07, REQ-42, REQ-50.
 
-  - [ ] 3.4 Replace synthetic search adapters
+  - [x] 3.4 Replace synthetic search adapters
 
     **Guide** — [Open task 3.4](completion-guides/03-discovery.md#task-3-4).
 
@@ -190,7 +193,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/search-providers.test.ts`. Test gateway contracts, pagination budgets, source mapping and failures with isolated doubles. Gate real checks on authorized free allowance.  
     **Requirements** — REQ-14, REQ-47, REQ-48, REQ-51.
 
-  - [ ] 3.5 Plan and execute a real scan
+  - [x] 3.5 Plan and execute a real scan
 
     **Guide** — [Open task 3.5](completion-guides/03-discovery.md#task-3-5).
 
@@ -198,7 +201,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/scan-worker.test.ts`. Test restart, empty results, failure and workspace isolation with SQLite.  
     **Requirements** — REQ-08, REQ-27, REQ-40.
 
-  - [ ] 3.6 Normalize and verify results
+  - [x] 3.6 Normalize and verify results
 
     **Guide** — [Open task 3.6](completion-guides/03-discovery.md#task-3-6).
 
@@ -206,7 +209,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/normalize.test.ts`. Test duplicate URLs and IDs, uncertain matches, closed listings and failed verification.  
     **Requirements** — REQ-11, REQ-12.
 
-  - [ ] 3.7 Assess Career results
+  - [x] 3.7 Assess Career results
 
     **Guide** — [Open task 3.7](completion-guides/03-discovery.md#task-3-7).
 
@@ -214,7 +217,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/unit/qualification.test.ts`. Test mandatory failure, missing evidence, invalid weights and role preferences.  
     **Requirements** — REQ-13, REQ-14, REQ-38.
 
-  - [ ] 3.8 Connect the visual Radar
+  - [x] 3.8 Connect the visual Radar
 
     **Guide** — [Open task 3.8](completion-guides/03-discovery.md#task-3-8).
 
@@ -222,7 +225,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/career-radar.spec.ts`. Run a scan against isolated provider fixtures, open source evidence and persist a decision. Check reduced motion.  
     **Requirements** — REQ-17, REQ-35.
 
-  - [ ] 3.9 Connect Overview to current data
+  - [x] 3.9 Connect Overview to current data
 
     **Guide** — [Open task 3.9](completion-guides/03-discovery.md#task-3-9).
 

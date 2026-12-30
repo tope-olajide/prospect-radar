@@ -1,15 +1,12 @@
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { WorkspaceShell } from "@/components/shell/workspace-shell";
 import { getDatabase } from "@/lib/db";
-import { validateSession } from "@/modules/auth";
+import { requireWorkspacePage } from "@/lib/workspace-page";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("pr_session")?.value;
-  const { sqlite } = getDatabase();
-  const session = token ? validateSession(sqlite, token) : null;
-  if (!session) {
-    redirect("/login");
-  }
-  return <>{children}</>;
+  const session = await requireWorkspacePage();
+  const row = getDatabase()
+    .sqlite.prepare("SELECT name FROM workspaces WHERE id = ?")
+    .get(session.workspaceId) as { name: string } | undefined;
+
+  return <WorkspaceShell workspaceName={row?.name ?? "Workspace"}>{children}</WorkspaceShell>;
 }

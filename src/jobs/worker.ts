@@ -1,7 +1,26 @@
 import { pathToFileURL } from "node:url";
+import type Database from "better-sqlite3";
 import type { FlyRuntimeConfig } from "@/integrations/fly/runtime";
 import { runtimeConfig, databaseFilePath } from "@/lib/config";
 import { openDatabase, closeDatabase } from "@/db/client";
+import {
+  claimNextJob,
+  completeJob,
+  failJob,
+  recordRunJobState,
+  retryJob,
+} from "@/jobs/store";
+import { resolveBoxRoute, BoxGatewayError, type BoxClient } from "@/integrations/box";
+import { recordBoxConnectionState } from "@/modules/box";
+import { processBoxIndexJob } from "@/modules/evidence/indexer";
+import { ParserError } from "@/modules/evidence/parsers";
+import { OcrError } from "@/modules/evidence/ocr";
+import { ProviderError } from "@/integrations/provider-types";
+import {
+  processCareerScanJob,
+  ScanSetupError,
+  type ScanDependencies,
+} from "@/modules/discovery/scan";
 
 export const DEFAULT_WORKER_COMMAND = "tsx src/jobs/worker.ts";
 
@@ -82,11 +101,90 @@ export function claimExpiredLeases(jobs: JobRecord[], now: number): string[] {
 export interface WorkerStartOptions {
   dbPath?: string;
   config?: FlyRuntimeConfig;
+  pollMs?: number;
+  workerId?: string;
+  resolveBox?: () => Promise<{ state: string; client: BoxClient | null; message: string }>;
+  scanDependencies?: ScanDependencies;
 }
 
 export interface WorkerHandle {
   store: JobStore;
   close(): Promise<void>;
+}
+
+export type DurableJobOutcome = "empty" | "completed" | "retried" | "failed";
+
+function jobFailureMessage(error: unknown): string {
+  if (error instanceof BoxGatewayError) {
+    return `${error.code}: ${error.message} (reference ${error.reference})`;
+  }
+  if (error instanceof ParserError || error instanceof OcrError) {
+    return `${error.code}: ${error.message}`;
+  }
+  if (error instanceof ProviderError || error instanceof ScanSetupError) {
+    return error.message;
+  }
+  if (error instanceof Error && /^(The|That|Box|This|File)/.test(error.message)) {
+    return error.message;
+  }
+  return "The indexing job failed unexpectedly. Try again or contact the workspace owner.";
+}
+
+export async function processNextJob(
+  sqlite: Database.Database,
+  options: {
+    workerId?: string;
+    resolveBox?: WorkerStartOptions["resolveBox"];
+    scanDependencies?: ScanDependencies;
+  } = {},
+): Promise<DurableJobOutcome> {
+  const job = claimNextJob(sqlite, {
+    workerId: options.workerId ?? `worker-${process.pid}`,
+  });
+  if (!job) return "empty";
+  try {
+    if (job.kind === "box.index") {
+      const route = await (options.resolveBox ?? resolveBoxRoute)();
+      if (!route.client || route.state !== "connected") {
+        throw new Error(route.message);
+      }
+      await processBoxIndexJob(sqlite, route.client, {
+        workspaceId: job.workspaceId,
+        payload: job.payload,
+      });
+    } else if (job.kind === "career.scan") {
+      await processCareerScanJob(sqlite, job, options.scanDependencies);
+    } else {
+      throw new Error(`No processor is installed for job type ${job.kind}.`);
+    }
+    completeJob(sqlite, job.id);
+    recordRunJobState(sqlite, job.id);
+    return "completed";
+  } catch (error) {
+    if (error instanceof BoxGatewayError && (error.code === "BOX_REAUTH" || error.code === "BOX_RESTRICTED")) {
+      recordBoxConnectionState(
+        sqlite,
+        job.workspaceId,
+        error.code === "BOX_REAUTH" ? "reauthorization" : "restricted",
+        error.code,
+      );
+    }
+    if (
+      error instanceof BoxGatewayError &&
+      error.retryable &&
+      job.attempts < 3
+    ) {
+      retryJob(sqlite, job.id, jobFailureMessage(error), 1_000 * 2 ** (job.attempts - 1));
+      recordRunJobState(sqlite, job.id);
+      return "retried";
+    }
+    if (!(error instanceof BoxGatewayError || error instanceof ParserError || error instanceof OcrError || error instanceof ProviderError || error instanceof ScanSetupError)) {
+      console.error("Durable job failed", { jobId: job.id, kind: job.kind, error });
+    }
+    failJob(sqlite, job.id, jobFailureMessage(error));
+    recordRunJobState(sqlite, job.id);
+    return "failed";
+  }
 }
 
 export function resolveWorkerDbPath(options: WorkerStartOptions = {}): string {
@@ -99,18 +197,29 @@ export async function startWorker(options: WorkerStartOptions = {}): Promise<Wor
   const dbPath = resolveWorkerDbPath(options);
   const { sqlite } = openDatabase(dbPath);
   const store = new JobStore(new Map());
-  // Job processing (durable claim, execution and completion) is scheduled
-  // in its assigned vertical slice; this entry point opens the shared
-  // durable database and stays alive until close.
+  let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const keepAlive = () => {
-    timer = setTimeout(keepAlive, 1000);
+  let current: Promise<void> = Promise.resolve();
+  const pollMs = Math.max(50, options.pollMs ?? 750);
+  const tick = () => {
+    if (stopped) return;
+    current = (async () => {
+      try {
+        const outcome = await processNextJob(sqlite, options);
+        if (!stopped) timer = setTimeout(tick, outcome === "empty" ? pollMs : 0);
+      } catch (error) {
+        console.error("Worker loop error", error);
+        if (!stopped) timer = setTimeout(tick, pollMs);
+      }
+    })();
   };
-  keepAlive();
+  timer = setTimeout(tick, 0);
   const handle: WorkerHandle = {
     store,
     async close() {
+      stopped = true;
       if (timer) clearTimeout(timer);
+      await current.catch(() => undefined);
       closeDatabase(sqlite);
     },
   };

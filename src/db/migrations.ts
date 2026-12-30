@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 8;
 
 const BASELINE_TABLES_SQL = `
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -523,6 +523,262 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
         count INTEGER NOT NULL DEFAULT 0,
         reset_at TEXT NOT NULL
       );`);
+    },
+  },
+  {
+    version: 6,
+    up: (sqlite) => {
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS onboarding_state (
+        workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+        current_step INTEGER NOT NULL DEFAULT 1,
+        completed_steps_json TEXT NOT NULL DEFAULT '[]',
+        draft_json TEXT NOT NULL DEFAULT '{}',
+        updated_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_profile_facts_profile_status ON profile_facts(profile_id, status);`);
+    },
+  },
+  {
+    version: 7,
+    up: (sqlite) => {
+      const boxColumns = sqlite
+        .prepare("PRAGMA table_info(box_workspaces)")
+        .all() as { name: string }[];
+      const boxColumnNames = new Set(boxColumns.map((column) => column.name));
+      if (!boxColumnNames.has("connection_state")) {
+        sqlite.exec("ALTER TABLE box_workspaces ADD COLUMN connection_state TEXT NOT NULL DEFAULT 'setup';");
+      }
+      if (!boxColumnNames.has("last_checked_at")) {
+        sqlite.exec("ALTER TABLE box_workspaces ADD COLUMN last_checked_at TEXT;");
+      }
+      if (!boxColumnNames.has("last_error_code")) {
+        sqlite.exec("ALTER TABLE box_workspaces ADD COLUMN last_error_code TEXT;");
+      }
+      if (!boxColumnNames.has("ocr_consent")) {
+        sqlite.exec("ALTER TABLE box_workspaces ADD COLUMN ocr_consent INTEGER NOT NULL DEFAULT 0;");
+      }
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS jobs (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        kind TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        dedupe_key TEXT NOT NULL UNIQUE,
+        state TEXT NOT NULL DEFAULT 'queued',
+        available_at TEXT NOT NULL,
+        lease_owner TEXT,
+        lease_until TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_jobs_state_available ON jobs(state, available_at);`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS runs (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_runs_workspace ON runs(workspace_id, created_at);`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS run_jobs (
+        run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        PRIMARY KEY (run_id, job_id)
+      );`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS fact_evidence (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        profile_fact_id TEXT NOT NULL REFERENCES profile_facts(id) ON DELETE CASCADE,
+        evidence_item_id TEXT NOT NULL REFERENCES evidence_items(id),
+        evidence_file_id TEXT NOT NULL REFERENCES evidence_files(id),
+        box_version TEXT NOT NULL,
+        relationship TEXT NOT NULL CHECK (relationship IN ('supports', 'conflicts')),
+        source_location_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(profile_fact_id, evidence_item_id, relationship)
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_fact_evidence_fact ON fact_evidence(profile_fact_id);`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_fact_evidence_file ON fact_evidence(evidence_file_id);`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS review_flags (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        detail_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_review_flags_workspace_status ON review_flags(workspace_id, status);`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS generated_documents (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        opportunity_id TEXT,
+        type TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        content TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS generated_document_facts (
+        document_id TEXT NOT NULL REFERENCES generated_documents(id) ON DELETE CASCADE,
+        profile_fact_id TEXT NOT NULL REFERENCES profile_facts(id),
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        evidence_file_id TEXT,
+        box_version TEXT,
+        PRIMARY KEY (document_id, profile_fact_id)
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_generated_document_facts_fact ON generated_document_facts(profile_fact_id);`);
+    },
+  },
+  {
+    version: 8,
+    up: (sqlite) => {
+      for (const column of [
+        "workspace_id TEXT",
+        "account_scope TEXT NOT NULL DEFAULT 'local'",
+        "operation TEXT NOT NULL DEFAULT 'unknown'",
+        "unit_type TEXT NOT NULL DEFAULT 'request'",
+        "reservation_key TEXT",
+        "run_id TEXT",
+        "status TEXT NOT NULL DEFAULT 'reserved'",
+        "estimated_units INTEGER",
+        "actual_units INTEGER",
+        "policy_revision INTEGER NOT NULL DEFAULT 0",
+        "updated_at TEXT",
+      ]) {
+        sqlite.exec(`ALTER TABLE usage_ledger ADD COLUMN ${column};`);
+      }
+      sqlite.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_usage_reservation_key ON usage_ledger(reservation_key) WHERE reservation_key IS NOT NULL;`,
+      );
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_usage_provider_scope ON usage_ledger(provider, account_scope, unit_type, created_at);`,
+      );
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_usage_workspace_run ON usage_ledger(workspace_id, run_id);`,
+      );
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS provider_policies (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        provider TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        priority INTEGER NOT NULL DEFAULT 100,
+        free_only INTEGER NOT NULL DEFAULT 1,
+        verified_free INTEGER NOT NULL DEFAULT 0,
+        connection_state TEXT NOT NULL DEFAULT 'untested',
+        allowed_operations_json TEXT NOT NULL DEFAULT '[]',
+        limits_json TEXT NOT NULL DEFAULT '{}',
+        verified_at TEXT,
+        expires_at TEXT,
+        safety_reserve_json TEXT NOT NULL DEFAULT '{}',
+        policy_revision INTEGER NOT NULL DEFAULT 1,
+        last_checked_at TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, provider)
+      );`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS provider_cache (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        provider TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        cache_key TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        policy_revision INTEGER NOT NULL,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, provider, operation, cache_key)
+      );`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS source_observations (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+        provider TEXT NOT NULL,
+        source_url TEXT NOT NULL,
+        canonical_url TEXT NOT NULL,
+        application_url TEXT,
+        external_id TEXT,
+        excerpt TEXT NOT NULL,
+        observed_at TEXT NOT NULL,
+        published_at TEXT,
+        verified_at TEXT,
+        verification_status TEXT NOT NULL DEFAULT 'unverified',
+        primary_source INTEGER NOT NULL DEFAULT 0,
+        signal_type TEXT,
+        direct_request INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (opportunity_id, provider, source_url)
+      );`);
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_source_observations_workspace ON source_observations(workspace_id, opportunity_id);`,
+      );
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS run_steps (
+        run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+        step_key TEXT NOT NULL,
+        status TEXT NOT NULL,
+        checkpoint_json TEXT NOT NULL DEFAULT '{}',
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (run_id, step_key)
+      );`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS opportunity_tracks (
+        opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+        track_id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        assessment_json TEXT NOT NULL DEFAULT '{}',
+        score REAL,
+        priority TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (opportunity_id, track_id)
+      );`);
+
+      for (const column of [
+        "canonical_url TEXT",
+        "external_id TEXT",
+        "provider TEXT",
+        "type TEXT NOT NULL DEFAULT 'career'",
+        "organization TEXT",
+        "description TEXT",
+        "location TEXT",
+        "work_mode TEXT",
+        "compensation_json TEXT",
+        "published_at TEXT",
+        "deadline_at TEXT",
+        "first_seen_at TEXT",
+        "verified_at TEXT",
+        "availability TEXT NOT NULL DEFAULT 'unknown'",
+        "classification TEXT",
+        "priority TEXT",
+        "score_json TEXT",
+        "requirements_json TEXT",
+        "next_action TEXT",
+        "stage TEXT NOT NULL DEFAULT 'new'",
+        "updated_at TEXT",
+        "version INTEGER NOT NULL DEFAULT 1",
+      ]) {
+        sqlite.exec(`ALTER TABLE opportunities ADD COLUMN ${column};`);
+      }
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_opportunities_identity ON opportunities(workspace_id, provider, external_id);`,
+      );
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_opportunities_canonical ON opportunities(workspace_id, canonical_url);`,
+      );
+      sqlite.exec(
+        `CREATE INDEX IF NOT EXISTS idx_opportunities_radar ON opportunities(workspace_id, stage, priority, updated_at);`,
+      );
     },
   },
 ];

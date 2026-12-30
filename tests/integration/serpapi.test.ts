@@ -1,14 +1,29 @@
 import { describe, it, expect } from "vitest";
 import { serpApiAdapterFactory } from "@/integrations/serpapi";
+import { NO_BUDGET } from "@/integrations/provider-types";
+
+const send = async () => ({
+  jobs_results: [
+    {
+      job_id: "1",
+      title: "React engineer",
+      link: "https://jobs.example/1",
+      company_name: "Example",
+    },
+  ],
+});
 
 describe("serpapi", () => {
-  it("I48.1", async () => {
-    const adapter = serpApiAdapterFactory(true, 5)!;
-    const jobs = await adapter.search("react", 10);
-    expect(jobs[0].title).toBe("react");
+  it("maps a provider job only when it has an application source", async () => {
+    const adapter = serpApiAdapterFactory({ available: true, send, budget: NO_BUDGET })!;
+    const jobs = await adapter.search("react");
+    expect(jobs[0]).toMatchObject({ title: "React engineer", link: "https://jobs.example/1" });
   });
-  it("I48.4 redaction", () => {
-    const adapter = serpApiAdapterFactory(true, 5)!;
-    expect(adapter.redactCredentials("q=1")).toBe("q=1");
+
+  it("redacts provider credentials from diagnostic URLs", () => {
+    const adapter = serpApiAdapterFactory({ available: true, send, budget: NO_BUDGET })!;
+    expect(adapter.redactCredentials("https://serpapi.example/search?api_key=SECRET&q=dev")).not.toContain(
+      "SECRET",
+    );
   });
 });

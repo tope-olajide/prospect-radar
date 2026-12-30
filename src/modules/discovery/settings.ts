@@ -1,3 +1,16 @@
+import type Database from "better-sqlite3";
+
+export type UsageUnit = "request" | "page" | "credit" | "token" | "currency";
+
+export interface UnitLimit {
+  allowance?: number;
+  monthly?: number;
+  daily?: number;
+  hourly?: number;
+  perRun?: number;
+  safetyReserve?: number;
+}
+
 export interface ProviderSettings {
   provider: string;
   priority: number;
@@ -6,13 +19,279 @@ export interface ProviderSettings {
   verified: boolean;
 }
 
-export function validateProviderSettings(s: ProviderSettings): string[] {
+export interface ProviderPolicy extends ProviderSettings {
+  workspaceId: string;
+  connectionState: string;
+  allowedOperations: string[];
+  limits: Partial<Record<UsageUnit, UnitLimit>>;
+  verifiedAt: string | null;
+  expiresAt: string | null;
+  policyRevision: number;
+  lastCheckedAt: string | null;
+  updatedAt: string;
+}
+
+export interface ProviderCatalogEntry {
+  provider: string;
+  label: string;
+  description: string;
+  operations: string[];
+  units: UsageUnit[];
+  priority: number;
+  setupGuidance: string;
+}
+
+export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
+  {
+    provider: "exa",
+    label: "Exa",
+    description: "Semantic search and selected page contents.",
+    operations: ["search", "contents"],
+    units: ["request", "page"],
+    priority: 10,
+    setupGuidance: "Connect Exa in Fly and verify a free-only account before unattended scans.",
+  },
+  {
+    provider: "serpapi",
+    label: "SerpApi Google Jobs",
+    description: "Structured Google Jobs results and application links.",
+    operations: ["search", "read", "location"],
+    units: ["request", "page"],
+    priority: 20,
+    setupGuidance: "Connect SerpApi in Fly and set separate hourly and monthly request limits.",
+  },
+  {
+    provider: "publicboards",
+    label: "Public job boards",
+    description: "Published Greenhouse and Lever board records for known board identifiers.",
+    operations: ["read"],
+    units: ["request"],
+    priority: 5,
+    setupGuidance: "No credentials are required. Use only public board identifiers.",
+  },
+];
+
+const UNITS: UsageUnit[] = ["request", "page", "credit", "token", "currency"];
+
+function isUnit(value: unknown): value is UsageUnit {
+  return typeof value === "string" && UNITS.includes(value as UsageUnit);
+}
+
+function finiteNonnegative(value: unknown): boolean {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+export function validateProviderSettings(settings: {
+  provider?: string;
+  priority?: number;
+  enabled?: boolean;
+  freeOnly?: boolean;
+  verified?: boolean;
+  allowedOperations?: string[];
+  limits?: Partial<Record<UsageUnit, UnitLimit>>;
+  expiresAt?: string | null;
+}): string[] {
   const errors: string[] = [];
-  if (s.freeOnly && !s.verified) errors.push("Unverified trial cannot be enabled in free-only mode");
-  if (s.enabled && !s.verified) errors.push("Provider must be verified before enabling");
+  const provider = settings.provider ? PROVIDER_CATALOG.find((entry) => entry.provider === settings.provider) : undefined;
+  if (settings.provider && !provider) errors.push("Unknown provider");
+  if (settings.enabled && !settings.verified) errors.push("Provider must be verified before enabling");
+  if (settings.enabled && settings.freeOnly === false) {
+    errors.push("Paid overages must remain disabled");
+  }
+  if (settings.priority !== undefined && (!Number.isInteger(settings.priority) || settings.priority < 1)) {
+    errors.push("Priority must be a positive integer");
+  }
+  if (settings.allowedOperations && provider) {
+    for (const operation of settings.allowedOperations) {
+      if (!provider.operations.includes(operation)) errors.push(`Unsupported operation: ${operation}`);
+    }
+  }
+  if (settings.limits) {
+    for (const [unit, limit] of Object.entries(settings.limits)) {
+      if (!isUnit(unit) || !limit) {
+        errors.push("Unknown budget unit");
+        continue;
+      }
+      for (const value of Object.values(limit)) {
+        if (value !== undefined && !finiteNonnegative(value)) errors.push(`Invalid ${unit} limit`);
+      }
+    }
+  }
+  if (settings.expiresAt && Number.isNaN(Date.parse(settings.expiresAt))) errors.push("Invalid expiry");
   return errors;
 }
 
-export function sortProviders(settings: ProviderSettings[]): ProviderSettings[] {
-  return [...settings].sort((a, b) => a.priority - b.priority);
+export function sortProviders<T extends { priority: number; enabled?: boolean }>(settings: T[]): T[] {
+  return [...settings].sort((a, b) => {
+    if (Boolean(a.enabled) !== Boolean(b.enabled)) return a.enabled ? -1 : 1;
+    return a.priority - b.priority;
+  });
+}
+
+function parseJson<T>(value: string, fallback: T): T {
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function defaultPolicy(workspaceId: string, provider: ProviderCatalogEntry): ProviderPolicy {
+  return {
+    workspaceId,
+    provider: provider.provider,
+    enabled: false,
+    priority: provider.priority,
+    freeOnly: true,
+    verified: false,
+    connectionState: "untested",
+    allowedOperations: provider.operations.slice(),
+    limits: {},
+    verifiedAt: null,
+    expiresAt: null,
+    policyRevision: 0,
+    lastCheckedAt: null,
+    updatedAt: new Date(0).toISOString(),
+  };
+}
+
+export function getProviderPolicy(
+  sqlite: Database.Database,
+  workspaceId: string,
+  providerName: string,
+): ProviderPolicy | null {
+  const provider = PROVIDER_CATALOG.find((entry) => entry.provider === providerName);
+  if (!provider) return null;
+  const row = sqlite
+    .prepare("SELECT * FROM provider_policies WHERE workspace_id = ? AND provider = ?")
+    .get(workspaceId, provider.provider) as Record<string, unknown> | undefined;
+  if (!row) return defaultPolicy(workspaceId, provider);
+  return {
+    workspaceId,
+    provider: provider.provider,
+    enabled: Number(row.enabled) === 1,
+    priority: Number(row.priority),
+    freeOnly: Number(row.free_only) === 1,
+    verified: Number(row.verified_free) === 1,
+    connectionState: String(row.connection_state),
+    allowedOperations: parseJson<string[]>(String(row.allowed_operations_json), []),
+    limits: parseJson<Partial<Record<UsageUnit, UnitLimit>>>(String(row.limits_json), {}),
+    verifiedAt: row.verified_at ? String(row.verified_at) : null,
+    expiresAt: row.expires_at ? String(row.expires_at) : null,
+    policyRevision: Number(row.policy_revision),
+    lastCheckedAt: row.last_checked_at ? String(row.last_checked_at) : null,
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export function listProviderPolicies(sqlite: Database.Database, workspaceId: string): ProviderPolicy[] {
+  return sortProviders(
+    PROVIDER_CATALOG.map((provider) => getProviderPolicy(sqlite, workspaceId, provider.provider)!),
+  );
+}
+
+export interface ProviderPolicyInput {
+  enabled: boolean;
+  priority: number;
+  freeOnly: boolean;
+  verified: boolean;
+  connectionState?: string;
+  allowedOperations?: string[];
+  limits?: Partial<Record<UsageUnit, UnitLimit>>;
+  verifiedAt?: string | null;
+  expiresAt?: string | null;
+  lastCheckedAt?: string | null;
+}
+
+export function upsertProviderPolicy(
+  sqlite: Database.Database,
+  workspaceId: string,
+  providerName: string,
+  input: ProviderPolicyInput,
+): ProviderPolicy {
+  const provider = PROVIDER_CATALOG.find((entry) => entry.provider === providerName);
+  if (!provider) throw new Error("Unknown provider");
+  const errors = validateProviderSettings({ ...input, provider: provider.provider });
+  if (errors.length > 0) throw new Error(errors[0]);
+  const existing = getProviderPolicy(sqlite, workspaceId, provider.provider)!;
+  const now = new Date().toISOString();
+  const revision = existing.policyRevision + 1;
+  const allowed = (input.allowedOperations ?? existing.allowedOperations).filter((operation) =>
+    provider.operations.includes(operation),
+  );
+  const verifiedAt = input.verified
+    ? input.verifiedAt === undefined
+      ? existing.verifiedAt ?? now
+      : input.verifiedAt
+    : null;
+  sqlite
+    .prepare(
+      `INSERT INTO provider_policies
+        (workspace_id, provider, enabled, priority, free_only, verified_free, connection_state,
+         allowed_operations_json, limits_json, verified_at, expires_at, safety_reserve_json,
+         policy_revision, last_checked_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?)
+       ON CONFLICT(workspace_id, provider) DO UPDATE SET
+         enabled = excluded.enabled, priority = excluded.priority, free_only = excluded.free_only,
+         verified_free = excluded.verified_free, connection_state = excluded.connection_state,
+         allowed_operations_json = excluded.allowed_operations_json, limits_json = excluded.limits_json,
+         verified_at = excluded.verified_at, expires_at = excluded.expires_at,
+         policy_revision = excluded.policy_revision, last_checked_at = excluded.last_checked_at,
+         updated_at = excluded.updated_at`,
+    )
+    .run(
+      workspaceId,
+      provider.provider,
+      input.enabled ? 1 : 0,
+      input.priority,
+      input.freeOnly ? 1 : 0,
+      input.verified ? 1 : 0,
+      input.connectionState ?? existing.connectionState,
+      JSON.stringify(allowed),
+      JSON.stringify(input.limits ?? existing.limits),
+      verifiedAt,
+      input.expiresAt ?? null,
+      revision,
+      input.lastCheckedAt ?? existing.lastCheckedAt,
+      now,
+    );
+  return getProviderPolicy(sqlite, workspaceId, provider.provider)!;
+}
+
+export function recordProviderCheck(
+  sqlite: Database.Database,
+  workspaceId: string,
+  providerName: string,
+  input: {
+    connectionState: string;
+    allowedOperations?: string[];
+    verifiedFree?: boolean;
+    expiresAt?: string | null;
+    limits?: Partial<Record<UsageUnit, UnitLimit>>;
+  },
+): ProviderPolicy | null {
+  const existing = getProviderPolicy(sqlite, workspaceId, providerName);
+  if (!existing) return null;
+  return upsertProviderPolicy(sqlite, workspaceId, providerName, {
+    enabled: existing.enabled && (input.verifiedFree ?? existing.verified),
+    priority: existing.priority,
+    freeOnly: true,
+    verified: input.verifiedFree ?? existing.verified,
+    connectionState: input.connectionState,
+    allowedOperations: input.allowedOperations ?? existing.allowedOperations,
+    limits: input.limits ?? existing.limits,
+    expiresAt: input.expiresAt ?? existing.expiresAt,
+    lastCheckedAt: new Date().toISOString(),
+  });
+}
+
+export function providerReadyForUnattended(policy: ProviderPolicy, now = new Date()): string | null {
+  if (!policy.enabled) return "Provider is disabled";
+  if (!policy.verified || !policy.freeOnly) return "Free-only eligibility is not verified";
+  if (policy.expiresAt && Date.parse(policy.expiresAt) <= now.getTime()) return "Free eligibility expired";
+  if (policy.connectionState !== "connected" && policy.connectionState !== "untested") {
+    return "Provider connection is not ready";
+  }
+  return null;
 }

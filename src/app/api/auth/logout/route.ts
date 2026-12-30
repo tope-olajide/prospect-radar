@@ -6,8 +6,7 @@ import { sessionCookieOptions, validateMutationCsrf, getCookieValue, validateSam
 import crypto from "node:crypto";
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && !validateSameOrigin(request)) {
+  if (!validateSameOrigin(request)) {
     return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   }
   const headerOk = validateMutationCsrf(request);

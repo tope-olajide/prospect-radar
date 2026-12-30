@@ -98,6 +98,14 @@ export const profiles = sqliteTable("profiles", {
   updatedAt: text("updated_at").notNull(),
 });
 
+export const onboardingState = sqliteTable("onboarding_state", {
+  workspaceId: text("workspace_id").primaryKey().references(() => workspaces.id),
+  currentStep: integer("current_step").notNull().default(1),
+  completedStepsJson: text("completed_steps_json").notNull().default("[]"),
+  draftJson: text("draft_json").notNull().default("{}"),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export const boxWorkspaces = sqliteTable("box_workspaces", {
   id: text("id").primaryKey(),
   workspaceId: text("workspace_id").notNull().unique().references(() => workspaces.id),
@@ -106,4 +114,82 @@ export const boxWorkspaces = sqliteTable("box_workspaces", {
   selectedFileIdsJson: text("selected_file_ids_json").notNull(),
   consentAt: text("consent_at").notNull(),
   autoSaveEnabled: integer("auto_save_enabled").notNull(),
+  connectionState: text("connection_state").notNull().default("setup"),
+  lastCheckedAt: text("last_checked_at"),
+  lastErrorCode: text("last_error_code"),
+  ocrConsent: integer("ocr_consent").notNull().default(0),
+});
+
+export const jobs = sqliteTable("jobs", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  kind: text("kind").notNull(),
+  payloadJson: text("payload_json").notNull(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  state: text("state").notNull().default("queued"),
+  availableAt: text("available_at").notNull(),
+  leaseOwner: text("lease_owner"),
+  leaseUntil: text("lease_until"),
+  attempts: integer("attempts").notNull().default(0),
+  lastError: text("last_error"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const runs = sqliteTable("runs", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  kind: text("kind").notNull(),
+  status: text("status").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const runJobs = sqliteTable("run_jobs", {
+  runId: text("run_id").notNull().references(() => runs.id),
+  jobId: text("job_id").notNull().references(() => jobs.id),
+});
+
+export const factEvidence = sqliteTable("fact_evidence", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  profileFactId: text("profile_fact_id").notNull().references(() => profileFacts.id),
+  evidenceItemId: text("evidence_item_id").notNull().references(() => evidenceItems.id),
+  evidenceFileId: text("evidence_file_id").notNull().references(() => evidenceFiles.id),
+  boxVersion: text("box_version").notNull(),
+  relationship: text("relationship").notNull(),
+  sourceLocationJson: text("source_location_json").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const reviewFlags = sqliteTable("review_flags", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id").notNull(),
+  reason: text("reason").notNull(),
+  detailJson: text("detail_json").notNull(),
+  status: text("status").notNull().default("open"),
+  createdAt: text("created_at").notNull(),
+  resolvedAt: text("resolved_at"),
+});
+
+export const generatedDocuments = sqliteTable("generated_documents", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  opportunityId: text("opportunity_id"),
+  type: text("type").notNull(),
+  revision: integer("revision").notNull().default(1),
+  content: text("content").notNull(),
+  status: text("status").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const generatedDocumentFacts = sqliteTable("generated_document_facts", {
+  documentId: text("document_id").notNull().references(() => generatedDocuments.id),
+  profileFactId: text("profile_fact_id").notNull().references(() => profileFacts.id),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  evidenceFileId: text("evidence_file_id"),
+  boxVersion: text("box_version"),
 });

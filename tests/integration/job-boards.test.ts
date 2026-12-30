@@ -1,28 +1,30 @@
 import { describe, it, expect } from "vitest";
 import { parseJobsPage } from "@/integrations/job-boards";
 
+const valid = JSON.stringify([
+  { id: "1", title: "Dev", url: "https://jobs.example/1", source: "board" },
+]);
+
 describe("job-boards", () => {
-  it("I08.4 - parse job results", () => {
-    const results = parseJobsPage(JSON.stringify([{ id: "1", title: "Dev", url: "https://example.com/1", source: "board" }]), "board");
+  it("parses source-backed job results", () => {
+    const results = parseJobsPage(valid, "board");
     expect(results).toHaveLength(1);
     expect(results[0].title).toBe("Dev");
+    expect(results[0].url).toBe("https://jobs.example/1");
   });
-  it("I11.1 - source link preserved", () => {
-    const results = parseJobsPage(JSON.stringify([{ id: "1", title: "Dev", url: "https://example.com/1" }]), "board");
-    expect(results[0].url).toBe("https://example.com/1");
+
+  it("preserves the external id and source", () => {
+    const result = parseJobsPage(valid, "s")[0];
+    expect(result.id).toBe("s:1");
+    expect(result.source).toBe("s");
   });
-  it("I11.2 - id", () => {
-    const r = parseJobsPage(JSON.stringify([{ id: "a", url: "u" }]), "s");
-    expect(r[0].id).toBe("a");
-  });
-  it("I11.3", () => {
+
+  it("returns no results for empty or malformed pages", () => {
     expect(parseJobsPage("[]", "s")).toHaveLength(0);
-  });
-  it("I11.4", () => {
     expect(parseJobsPage("not json", "s")).toHaveLength(0);
   });
-  it("I11.5", () => {
-    const r = parseJobsPage(JSON.stringify([{ id: "1", title: "t" }]), "s");
-    expect(r[0].source).toBe("s");
+
+  it("drops records without a real job URL", () => {
+    expect(parseJobsPage(JSON.stringify([{ id: "a", title: "Dev", url: "not-a-url" }]), "s")).toHaveLength(0);
   });
 });

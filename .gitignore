@@ -2,6 +2,7 @@ node_modules/
 .next/
 test-results/
 playwright-report/
+.playwright-data/
 *.log
 .env*
 tsconfig.tsbuildinfo
