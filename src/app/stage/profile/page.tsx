@@ -36,7 +36,10 @@ export default async function StagingProfilePage() {
               progress and discovery track preferences for {workspace.name}.
             </p>
           </div>
-          <a href="/stage/workspace">Workspace settings</a>
+          <div className="row">
+            <a href="/stage/workspace">Workspace settings</a>
+            <a href="/stage/records">Imported records</a>
+          </div>
         </header>
 
         {profile ? (
@@ -62,10 +65,10 @@ export default async function StagingProfilePage() {
           <div className="panel-body stack-sm">
             <h2 style={{ margin: 0 }}>Staging boundary</h2>
             <p className="small muted" style={{ margin: 0 }}>
-              This page is PostgreSQL staging only. Evidence files, opportunities,
-              generated documents, discovery and provider calls remain on the existing
-              production path. Legacy evidence references are shown but are not linked
-              until batch 2B.
+              This page is PostgreSQL staging only. Batch 2B imports evidence,
+              opportunities, generated documents, discovery and job state for read-only
+              review. It does not enable provider calls, worker execution or the existing
+              production path.
             </p>
           </div>
         </section>

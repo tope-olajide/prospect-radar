@@ -26,12 +26,12 @@ describePg("PostgreSQL migration runner", () => {
 
   it("applies the current baseline once and is a no-op on rerun", async () => {
     const first = await runPostgresMigrations(isolated.pool);
-    expect(first.applied).toEqual(["0001", "0002"]);
+    expect(first.applied).toEqual(["0001", "0002", "0003"]);
     expect(first.alreadyApplied).toEqual([]);
 
     const second = await runPostgresMigrations(isolated.pool);
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toEqual(["0001", "0002"]);
+    expect(second.alreadyApplied).toEqual(["0001", "0002", "0003"]);
 
     const tables = await isolated.pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -42,14 +42,37 @@ describePg("PostgreSQL migration runner", () => {
     );
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       "auth_throttle",
+      "business_signals",
+      "connector_readiness",
+      "document_revisions",
+      "evidence_files",
+      "evidence_items",
+      "fact_evidence",
+      "generated_document_facts",
+      "generated_documents",
+      "jobs",
       "legacy_aliases",
       "onboarding_state",
+      "opportunities",
+      "opportunity_tracks",
+      "outbox",
+      "packets",
       "postgres_migrations",
       "profile_facts",
       "profiles",
+      "provider_cache",
+      "provider_contributions",
+      "provider_policies",
+      "review_flags",
+      "run_jobs",
+      "run_steps",
+      "runs",
       "sessions",
+      "source_observations",
       "tracks",
+      "usage_ledger",
       "users",
+      "worker_leases",
       "workspace_memberships",
       "workspaces",
     ]);
@@ -119,15 +142,15 @@ describePg("PostgreSQL migration runner", () => {
     expect(ownFact.rowCount).toBe(1);
   });
 
-  it("applies batch 2A to an existing Slice 1 schema without replaying Slice 1", async () => {
+  it("applies batch 2B to an existing 2A schema without replaying earlier batches", async () => {
     const existing = await createIsolatedPostgres();
     try {
       const migrations = readPostgresMigrations();
       const first = await runPostgresMigrations(
         existing.pool,
-        migrations.filter((migration) => migration.version === "0001"),
+        migrations.filter((migration) => ["0001", "0002"].includes(migration.version)),
       );
-      expect(first.applied).toEqual(["0001"]);
+      expect(first.applied).toEqual(["0001", "0002"]);
       const workspaceId = randomUUID();
       await existing.pool.query(
         "INSERT INTO workspaces (id, name) VALUES ($1, 'Existing staging workspace')",
@@ -135,8 +158,8 @@ describePg("PostgreSQL migration runner", () => {
       );
 
       const second = await runPostgresMigrations(existing.pool);
-      expect(second.applied).toEqual(["0002"]);
-      expect(second.alreadyApplied).toEqual(["0001"]);
+      expect(second.applied).toEqual(["0003"]);
+      expect(second.alreadyApplied).toEqual(["0001", "0002"]);
       const retained = await existing.pool.query<{ name: string }>(
         "SELECT name FROM workspaces WHERE id = $1",
         [workspaceId],
@@ -164,8 +187,8 @@ describePg("PostgreSQL migration runner", () => {
         runPostgresMigrations(fresh.pool),
       ]);
       const applied = [...left.applied, ...right.applied];
-      expect(applied).toEqual(["0001", "0002"]);
-      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(2);
+      expect(applied).toEqual(["0001", "0002", "0003"]);
+      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(3);
     } finally {
       await fresh.teardown();
     }

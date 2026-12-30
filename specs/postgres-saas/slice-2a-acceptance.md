@@ -1,10 +1,9 @@
 # Batch 2A acceptance evidence — workspace, profile, onboarding and tracks
 
-Status: **Local checkpoints accepted by the PM; authorized Neon staging
-verification passed; final 2A acceptance pending.**
-This is the 2A checkpoint only. Batch 2B has not started, and this is not “Slice 2
-complete.” Final acceptance requires PM confirmation after the authorized Neon
-staging verification, which has now passed.
+Status: **Final 2A acceptance recorded by the PM on 2026-12-30 after the
+authorized Neon staging verification passed.** This is the 2A checkpoint only.
+Batch 2B was authorized after this acceptance and is reviewed separately. This
+is not “Slice 2 complete.”
 
 ## PM review status — 2026-12-30
 
@@ -20,14 +19,14 @@ The PM described the local evidence as provisionally satisfactory and requested:
 | Document the data-handling policy before a real customer snapshot | **Approved as D12; synthetic data only for this verification.** No real customer snapshot was imported. |
 | Narrow the Neon runtime role to required application permissions | **Done locally and on Neon.** The SQL-recreated runtime role passed the privilege matrix. API-created roles were over-privileged and were replaced. Explicit grants replace blanket table/default grants. Runtime reads `legacy_aliases` only to resolve imported evidence IDs; it cannot write that mapping and cannot read `postgres_migrations`. See [the grant script](neon-runtime-role-grants.sql) and [the check](neon-runtime-role-check.sql). |
 
-The latest PM review accepted the Slice 1 and batch 2A local checkpoints and left
-final acceptance pending the authorized Neon run. The PM also approved the five
-recorded decisions. The authorized Neon staging verification has now executed
-and passed, including the Slice 1 browser journey, the 2A import and browser
+The PM accepted the Slice 1 and batch 2A local checkpoints and approved the five
+recorded decisions. The authorized Neon staging verification then executed and
+passed, including the Slice 1 browser journey, the 2A import and browser
 journey, the least-privilege runtime role check and the re-import drift guard.
-Final acceptance is still pending PM confirmation. Production remains unchanged,
-the temporary staging branch has been deleted, and batch 2B has not started. The
-decision record, staging-data policy and [executed Neon verification](neon-staging-verification.md)
+On 2026-12-30 the PM recorded final acceptance of 2A and authorized batch 2B
+based on that evidence. Production remains unchanged, the temporary staging
+branch has been deleted, and batch 2B is under separate PM review. The decision
+record, staging-data policy and [executed Neon verification](neon-staging-verification.md)
 are linked from the sections below.
 
 ## Scope delivered
@@ -158,7 +157,7 @@ Runbook: `specs/postgres-saas/slice-2a-runbook.md`.
 | AC-2.4 (2A) no live provider call; manual paths work | Stage routes contain no provider call; the browser journey records no provider request and exercises the manual fact, profile, onboarding and track paths. |
 | AC-2.5 (both) deterministic mapping; scoped aliases; ambiguous/unmapped references fail | Import tests cover preservation, collision reassignment, scoped aliases, repeat IDs and missing relationships. |
 | AC-2.8 (both) production remains on SQLite; no production secret/traffic; scheduling/providers disabled | The build and all test commands used only local or synthetic data; no production connection or provider credential was used. |
-| AC-2.9 recorded acceptance before 2B | **Pending.** The PM must accept this checkpoint before batch 2B starts. |
+| AC-2.9 recorded acceptance before 2B | **Done.** Final 2A acceptance was recorded on 2026-12-30, authorizing batch 2B. |
 
 ## Limits of this evidence
 
@@ -173,15 +172,19 @@ Runbook: `specs/postgres-saas/slice-2a-runbook.md`.
   superuser privileges.
 - The production cutover, RLS enforcement and release-gate attacks are outside
   this batch and must not be inferred from this report.
-- The stage login fallback can expose a synthetic credential in a GET URL when
-  Next.js hydration is blocked; the credential was rotated. The login form needs
-  a no-JavaScript-safe submission path before public staging login exposure.
+- The stage login fallback could expose a synthetic credential in a GET URL when
+  Next.js hydration was blocked; the credential was rotated. That finding was
+  fixed in the 2B batch: the form now submits with POST, and the blocked-
+  JavaScript regression passes. It is recorded in [the 2B evidence](slice-2b-acceptance.md)
+  and is not an open 2A limitation.
 
 ## PM decision
 
 - [x] Accept the Slice 1 and batch 2A local checkpoints (2026-12-30).
-- [ ] Final acceptance after the authorized Neon staging verification (verification passed; decision pending).
-- [ ] Authorize batch 2B.
+- [x] Final acceptance after the authorized Neon staging verification (2026-12-30).
+- [x] Authorize batch 2B (2026-12-30).
 - [ ] Reject or request changes (attach the finding).
 
-Batch 2B must not start until final acceptance is recorded.
+Batch 2B was authorized after final 2A acceptance. Its evidence is in
+[the 2B review record](slice-2b-acceptance.md); Slice 2 is not complete until
+that checkpoint is accepted.

@@ -1,6 +1,6 @@
 # Prospect Radar SaaS — approved PostgreSQL and multi-tenant implementation plan
 
-**Status:** Approved and in progress. Slice 1 and batch 2A local checkpoints accepted; the authorized Neon staging verification passed. Batch 2A final acceptance is pending; batch 2B has not started.
+**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B is implemented and locally verified, pending PM acceptance. Slice 2 is not complete.
 
 **Date:** 2026-12-30
 **Baseline:** `main` @ `2c8ca85edac8`
@@ -283,7 +283,7 @@ Authentication is currently tied to `owner_credentials` and synchronous SQLite; 
 
 #### 13. Risks and unresolved decisions
 
-- D1, the D5 transition, D2, D10 and D12 were approved on 2026-12-30. The operator authorized the dedicated Neon staging branch; the authorized 2A Neon verification passed and was recorded. Final 2A acceptance is pending. Batch 2B has not started.
+- D1, the D5 transition, D2, D10 and D12 were approved on 2026-12-30. The operator authorized the dedicated Neon staging branch; the authorized 2A Neon verification passed and was recorded. Final 2A acceptance is recorded in [the 2A acceptance evidence](slice-2a-acceptance.md), which authorized batch 2B. Batch 2B is locally verified and pending PM acceptance; see [the 2B review record](slice-2b-acceptance.md).
 - The schema may need adjustment when legacy users are imported in Slice 2. The migration must remain additive.
 - The staging bootstrap is not an account-recovery mechanism.
 
@@ -337,14 +337,14 @@ Each checkpoint has its own report and commit(s), and no 2B work is hidden in a 
 
 #### 7. Implementation checklist
 
-- [ ] Inventory tables, keys, relationships and nullable fields; assign each table to 2A or 2B and produce the identifier mapping and exclusion list.
-- [ ] Build a repeatable ETL and validator for counts, key coverage, relationships and deterministic content digests.
-- [ ] Convert the 2A repositories and transactions to async Postgres, preserving mapped IDs and behaviour.
-- [ ] Rehearse the 2A import, run its tests/build and report exact evidence; **stop for PM acceptance**.
-- [ ] After 2A acceptance, convert and import the 2B domains; keep scheduled external actions disabled.
-- [ ] Convert the relevant old behaviour tests and add imported-data parity journeys for each batch.
-- [ ] Disable live Gemini, Box and email entry points in staging until Slices 7–9; manual product paths must still work.
-- [ ] Rehearse the 2B import into a fresh branch and report discrepancies; **stop for Slice 2 acceptance**.
+- [x] Inventory tables, keys, relationships and nullable fields; assign each table to 2A or 2B and produce the identifier mapping and exclusion list.
+- [x] Build a repeatable ETL and validator for counts, key coverage, relationships and deterministic content digests.
+- [x] Convert the 2A repositories and transactions to async Postgres, preserving mapped IDs and behaviour.
+- [x] Rehearse the 2A import, run its tests/build and report exact evidence; PM acceptance was recorded on 2026-12-30. See [the 2A acceptance evidence](slice-2a-acceptance.md).
+- [x] After 2A acceptance, convert and import the 2B domains; keep scheduled external actions disabled.
+- [x] Convert the relevant old behaviour tests and add imported-data parity journeys for each batch.
+- [x] Disable live Gemini, Box and email entry points in staging until Slices 7–9; manual product paths must still work.
+- [ ] Rehearse the 2B import into a fresh branch and report discrepancies; **stop for Slice 2 acceptance**. The local fresh-database 2B rehearsal passed; an additional Neon branch rehearsal was not authorized for this batch.
 
 #### 8. Acceptance criteria
 

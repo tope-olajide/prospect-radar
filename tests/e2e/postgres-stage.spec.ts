@@ -57,4 +57,28 @@ test.describe("PostgreSQL staging workspace journey", () => {
     await expect(secondPage).toHaveURL(/\/stage\/login$/);
     await secondContext.close();
   });
+
+  test("login form never puts credentials in the URL when JavaScript is blocked", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto("/stage/login");
+
+    const fakePassword = "synthetic-nojs-password";
+    await page.getByLabel("Email or username").fill("synthetic-nojs-user");
+    await page.getByLabel("Password").fill(fakePassword);
+
+    const submission = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        new URL(request.url()).pathname === "/stage/login",
+    );
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    const request = await submission;
+    expect(new URL(request.url()).search).toBe("");
+    expect(request.url()).not.toContain(fakePassword);
+    await context.close();
+  });
 });

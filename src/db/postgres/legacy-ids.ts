@@ -6,7 +6,23 @@ export type LegacyEntityType =
   | "owner_credential"
   | "profile"
   | "profile_fact"
-  | "track";
+  | "track"
+  | "evidence_file"
+  | "evidence_item"
+  | "fact_evidence"
+  | "review_flag"
+  | "opportunity"
+  | "source_observation"
+  | "business_signal"
+  | "provider_contribution"
+  | "generated_document"
+  | "packet"
+  | "document_revision"
+  | "usage_ledger"
+  | "job"
+  | "run"
+  | "outbox"
+  | "worker_lease";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -22,6 +38,22 @@ const ENTITY_TABLES: Record<LegacyEntityType, string> = {
   profile: "profiles",
   profile_fact: "profile_facts",
   track: "tracks",
+  evidence_file: "evidence_files",
+  evidence_item: "evidence_items",
+  fact_evidence: "fact_evidence",
+  review_flag: "review_flags",
+  opportunity: "opportunities",
+  source_observation: "source_observations",
+  business_signal: "business_signals",
+  provider_contribution: "provider_contributions",
+  generated_document: "generated_documents",
+  packet: "packets",
+  document_revision: "document_revisions",
+  usage_ledger: "usage_ledger",
+  job: "jobs",
+  run: "runs",
+  outbox: "outbox",
+  worker_lease: "worker_leases",
 };
 
 /**

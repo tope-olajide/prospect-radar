@@ -73,7 +73,7 @@ export function StageLoginForm() {
           </p>
         </div>
 
-        <form className="auth-form" onSubmit={handleSubmit}>
+        <form className="auth-form" method="post" onSubmit={handleSubmit}>
           <div className="field">
             <label className="field-label" htmlFor="stage-identifier">
               Email or username
