@@ -1,8 +1,10 @@
 # Batch 2A acceptance evidence — workspace, profile, onboarding and tracks
 
-Status: **Local checkpoints accepted by the PM; final 2A acceptance pending.**
+Status: **Local checkpoints accepted by the PM; authorized Neon staging
+verification passed; final 2A acceptance pending.**
 This is the 2A checkpoint only. Batch 2B has not started, and this is not “Slice 2
-complete.” Final acceptance requires the authorized Neon staging verification.
+complete.” Final acceptance requires PM confirmation after the authorized Neon
+staging verification, which has now passed.
 
 ## PM review status — 2026-12-30
 
@@ -13,16 +15,20 @@ The PM described the local evidence as provisionally satisfactory and requested:
 | Separate reviewable Slice 1 and 2A commit SHAs | **Done.** Slice 1 is `14293131289d4f85845a993766e3bde3db912ab9`; batch 2A is `1073301522ec14eaf09de7f7fa0adbe556317a69`. |
 | Protect re-imports from overwriting newer PostgreSQL changes | **Done.** Existing row content and update timestamps are checked; any drift aborts the import. Regression coverage includes all six mapped groups. |
 | Record required product and infrastructure decisions | **Approved on 2026-12-30.** D1, the D5 legacy-username transition, D2, D10 and D12 were approved as recorded. See the decision record and its approval table. |
-| Verify Slice 1 on a dedicated Neon staging branch with separate roles | **Pending operator authorization and cost confirmation.** No Neon branch or credential was created or used. |
-| Repeat the 2A import and browser journey on that branch | **Pending the preceding Neon authorization and Slice 1 check.** |
+| Verify Slice 1 on a dedicated Neon staging branch with separate roles | **Done.** Executed on the authorized dedicated branch with `pr_migrator` and `pr_runtime`; the browser journey passed. The branch was deleted afterward. See [the executed staging record](neon-staging-verification.md). |
+| Repeat the 2A import and browser journey on that branch | **Done.** Dry run, real import, browser journey and post-journey re-import drift rejection all passed on the dedicated branch. |
 | Document the data-handling policy before a real customer snapshot | **Approved as D12; synthetic data only for this verification.** No real customer snapshot was imported. |
-| Narrow the Neon runtime role to required application permissions | **Done locally; Neon role check still pending.** Explicit grants replace blanket table/default grants. Runtime reads `legacy_aliases` only to resolve imported evidence IDs; it cannot write that mapping and cannot read `postgres_migrations`. See [the grant script](neon-runtime-role-grants.sql) and [the check](neon-runtime-role-check.sql). |
+| Narrow the Neon runtime role to required application permissions | **Done locally and on Neon.** The SQL-recreated runtime role passed the privilege matrix. API-created roles were over-privileged and were replaced. Explicit grants replace blanket table/default grants. Runtime reads `legacy_aliases` only to resolve imported evidence IDs; it cannot write that mapping and cannot read `postgres_migrations`. See [the grant script](neon-runtime-role-grants.sql) and [the check](neon-runtime-role-check.sql). |
 
 The latest PM review accepted the Slice 1 and batch 2A local checkpoints and left
 final acceptance pending the authorized Neon run. The PM also approved the five
-recorded decisions. The decision record, staging-data policy and Neon
-verification procedure are linked from the sections below. Production remains
-unchanged and batch 2B has not started.
+recorded decisions. The authorized Neon staging verification has now executed
+and passed, including the Slice 1 browser journey, the 2A import and browser
+journey, the least-privilege runtime role check and the re-import drift guard.
+Final acceptance is still pending PM confirmation. Production remains unchanged,
+the temporary staging branch has been deleted, and batch 2B has not started. The
+decision record, staging-data policy and [executed Neon verification](neon-staging-verification.md)
+are linked from the sections below.
 
 ## Scope delivered
 
@@ -131,8 +137,14 @@ workspaces, and a second import creates no new aliases and no duplicate rows.
   `postgres_migrations`, could not create in `public`, and had no write
   permission on `legacy_aliases`; it retained only the read needed for fact
   resolution. Both the Slice 1 and 2A Playwright journeys passed under that
-  restricted runtime role. This is local evidence, not the pending Neon run.
+  restricted runtime role. This is local evidence; the equivalent Neon check
+  also passed.
 - Screenshot: `screenshots/slice2a-staging-profile-tracks.png`.
+- Neon staging verification — the dedicated branch applied both migrations, the
+  runtime role passed its privilege matrix, both browser journeys passed, and
+  the 2A import passed its counts, digests and re-import drift guard. The branch
+  and staging credentials were deleted after verification. Full details are in
+  [the executed staging record](neon-staging-verification.md).
 
 Runbook: `specs/postgres-saas/slice-2a-runbook.md`.
 
@@ -150,19 +162,25 @@ Runbook: `specs/postgres-saas/slice-2a-runbook.md`.
 
 ## Limits of this evidence
 
-- Validation ran on a **local disposable PostgreSQL 16 cluster** with synthetic
-  data. No Neon staging branch was contacted in this run. The Slice 1 and 2A
-  local checkpoints are committed separately as reviewed, but the Neon
-  migration, authentication, import and browser results are still outstanding.
-- The local role-scoped check proves the explicit grants work for the current
-  app paths; it does not replace checking the actual Neon roles and privileges.
+- Validation ran on a **local disposable PostgreSQL 16 cluster** and then on the
+  authorized dedicated **Neon staging branch**, both with synthetic data. The
+  branch, endpoint, databases, roles and staging credentials were deleted after
+  verification. Neon's Free-plan residual history window was six hours at
+  verification time; see [Neon's history-window documentation](https://neon.com/docs/postgres/backup-restore/history-window).
+- Both role-scoped checks prove the explicit grants work for the current app
+  paths. They do not replace the production cutover verification, and the
+  runtime-role setup needed a SQL-created role because Neon API roles inherited
+  superuser privileges.
 - The production cutover, RLS enforcement and release-gate attacks are outside
   this batch and must not be inferred from this report.
+- The stage login fallback can expose a synthetic credential in a GET URL when
+  Next.js hydration is blocked; the credential was rotated. The login form needs
+  a no-JavaScript-safe submission path before public staging login exposure.
 
 ## PM decision
 
 - [x] Accept the Slice 1 and batch 2A local checkpoints (2026-12-30).
-- [ ] Final acceptance after the authorized Neon staging verification.
+- [ ] Final acceptance after the authorized Neon staging verification (verification passed; decision pending).
 - [ ] Authorize batch 2B.
 - [ ] Reject or request changes (attach the finding).
 

@@ -1,11 +1,11 @@
-# Prospect Radar SaaS — proposed PostgreSQL and multi-tenant implementation plan
+# Prospect Radar SaaS — approved PostgreSQL and multi-tenant implementation plan
 
-**Status:** Proposed — awaiting PM approval. Planning only; no application code, schema, or migration changes have been made.
+**Status:** Approved and in progress. Slice 1 and batch 2A local checkpoints accepted; the authorized Neon staging verification passed. Batch 2A final acceptance is pending; batch 2B has not started.
 
 **Date:** 2026-12-30
 **Baseline:** `main` @ `2c8ca85edac8`
 **Inputs:** the approved Hack-mas design, the current repository implementation, and the PM product-direction brief.
-**Neon connector check:** the Fly Neon connector is available for the `prospect-radar` Sprite but is not connected. It exposes Neon project/branch management and uses the Fly-managed Neon API key. Application queries still need a least-privilege PostgreSQL connection URL stored server-side.
+**Neon connector check:** the Fly Neon connector was used for the authorized Slice 1/2A staging verification. A dedicated branch in the existing Vercel-managed `fauxshield` project was created, verified and deleted. New project creation was refused by the Vercel-managed organization. Application queries still need a least-privilege server-side PostgreSQL connection URL; no staging credential was retained.
 
 ## How to use this plan
 
@@ -283,7 +283,7 @@ Authentication is currently tied to `owner_credentials` and synchronous SQLite; 
 
 #### 13. Risks and unresolved decisions
 
-- D1, the D5 transition, D2 and D10 were approved on 2026-12-30. The checkpoint still requires authorization of the Neon resource setup and applicable costs, plus final acceptance after staging verification.
+- D1, the D5 transition, D2, D10 and D12 were approved on 2026-12-30. The operator authorized the dedicated Neon staging branch; the authorized 2A Neon verification passed and was recorded. Final 2A acceptance is pending. Batch 2B has not started.
 - The schema may need adjustment when legacy users are imported in Slice 2. The migration must remain additive.
 - The staging bootstrap is not an account-recovery mechanism.
 

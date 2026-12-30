@@ -3,6 +3,7 @@ node_modules/
 test-results/
 playwright-report/
 .playwright-data/
+.playwright-neon-artifacts/
 videos/
 images/
 *.log
