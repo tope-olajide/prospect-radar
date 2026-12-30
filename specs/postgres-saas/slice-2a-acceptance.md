@@ -9,7 +9,7 @@ The PM described the local evidence as provisionally satisfactory and requested:
 
 | Review action | Current status |
 | --- | --- |
-| Separate reviewable Slice 1 and 2A commit SHAs | Slice 1 and 2A are being committed separately; the exact SHAs are provided in the review response. |
+| Separate reviewable Slice 1 and 2A commit SHAs | **Done.** Slice 1 is `14293131289d4f85845a993766e3bde3db912ab9`; batch 2A is `1073301522ec14eaf09de7f7fa0adbe556317a69`. |
 | Protect re-imports from overwriting newer PostgreSQL changes | **Done.** Existing row content and update timestamps are checked; any drift aborts the import. Regression coverage includes all six mapped groups. |
 | Record required product and infrastructure decisions | **Recorded, approval pending.** See the decision record and its approval table. |
 | Verify Slice 1 on a dedicated Neon staging branch with separate roles | **Pending operator authorization.** No Neon branch or credential was created or used. |
