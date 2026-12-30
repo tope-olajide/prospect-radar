@@ -1,9 +1,8 @@
 # Batch 2A acceptance evidence — workspace, profile, onboarding and tracks
 
-Status: **Local checkpoints provisionally accepted; final 2A acceptance pending.**
+Status: **Local checkpoints accepted by the PM; final 2A acceptance pending.**
 This is the 2A checkpoint only. Batch 2B has not started, and this is not “Slice 2
-complete.” Final acceptance still requires the authorized Neon staging
-verification and approval of the recorded decisions.
+complete.” Final acceptance requires the authorized Neon staging verification.
 
 ## PM review status — 2026-12-30
 
@@ -13,16 +12,17 @@ The PM described the local evidence as provisionally satisfactory and requested:
 | --- | --- |
 | Separate reviewable Slice 1 and 2A commit SHAs | **Done.** Slice 1 is `14293131289d4f85845a993766e3bde3db912ab9`; batch 2A is `1073301522ec14eaf09de7f7fa0adbe556317a69`. |
 | Protect re-imports from overwriting newer PostgreSQL changes | **Done.** Existing row content and update timestamps are checked; any drift aborts the import. Regression coverage includes all six mapped groups. |
-| Record required product and infrastructure decisions | **Recorded, approval pending.** See the decision record and its approval table. |
-| Verify Slice 1 on a dedicated Neon staging branch with separate roles | **Pending operator authorization.** No Neon branch or credential was created or used. |
+| Record required product and infrastructure decisions | **Approved on 2026-12-30.** D1, the D5 legacy-username transition, D2, D10 and D12 were approved as recorded. See the decision record and its approval table. |
+| Verify Slice 1 on a dedicated Neon staging branch with separate roles | **Pending operator authorization and cost confirmation.** No Neon branch or credential was created or used. |
 | Repeat the 2A import and browser journey on that branch | **Pending the preceding Neon authorization and Slice 1 check.** |
-| Document the data-handling policy before a real customer snapshot | **Recorded, approval pending.** No real customer snapshot was imported. |
+| Document the data-handling policy before a real customer snapshot | **Approved as D12; synthetic data only for this verification.** No real customer snapshot was imported. |
 | Narrow the Neon runtime role to required application permissions | **Done locally; Neon role check still pending.** Explicit grants replace blanket table/default grants. Runtime reads `legacy_aliases` only to resolve imported evidence IDs; it cannot write that mapping and cannot read `postgres_migrations`. See [the grant script](neon-runtime-role-grants.sql) and [the check](neon-runtime-role-check.sql). |
 
-The latest PM review provisionally accepted the local checkpoints and left final
-acceptance pending the authorized Neon run. The decision record, staging-data
-policy and Neon verification procedure are linked from the sections below.
-Production remains unchanged and batch 2B has not started.
+The latest PM review accepted the Slice 1 and batch 2A local checkpoints and left
+final acceptance pending the authorized Neon run. The PM also approved the five
+recorded decisions. The decision record, staging-data policy and Neon
+verification procedure are linked from the sections below. Production remains
+unchanged and batch 2B has not started.
 
 ## Scope delivered
 
@@ -161,7 +161,9 @@ Runbook: `specs/postgres-saas/slice-2a-runbook.md`.
 
 ## PM decision
 
-- [ ] Accept batch 2A and authorize batch 2B.
+- [x] Accept the Slice 1 and batch 2A local checkpoints (2026-12-30).
+- [ ] Final acceptance after the authorized Neon staging verification.
+- [ ] Authorize batch 2B.
 - [ ] Reject or request changes (attach the finding).
 
-Do not start batch 2B until the first box is checked and recorded.
+Batch 2B must not start until final acceptance is recorded.

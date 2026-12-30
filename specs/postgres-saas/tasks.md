@@ -40,18 +40,18 @@
 
 | ID | Decision | Proposed recommendation | Status |
 |---|---|---|---|
-| D1 | Login identity | New accounts use email and password. Legacy usernames remain valid during transition; an authenticated legacy user can claim an email only after verifying it. No account is linked by a matching email or username. | **Pending explicit approval** |
-| D2 | Neon ownership and runtime credentials | The platform owns one Neon project. Fly Neon connector holds the API key. The app receives a least-privilege database URL as a server-only secret; it is never sent to a browser. | **Pending explicit approval** |
+| D1 | Login identity | New accounts use email and password. Legacy usernames remain valid during transition; an authenticated legacy user can claim an email only after verifying it. No account is linked by a matching email or username. | **Approved 2026-12-30** |
+| D2 | Neon ownership and runtime credentials | The platform owns one Neon project. Fly Neon connector holds the API key. The app receives a least-privilege database URL as a server-only secret; it is never sent to a browser. | **Approved 2026-12-30**; the checkpoint record's separate migration/runtime role model applies to this verification |
 | D3 | Customer Box authorization | Tenant data uses per-customer Box OAuth. The existing shared Fly Box connector cannot meet customer isolation and must not be used for tenant files. Requires a Box developer app. | **Pending explicit approval** |
 | D4 | Shared provider credentials | Tavily, Gemini and Resend remain platform-level credentials with per-workspace limits/usage. Customer-supplied provider keys are out of scope for the first release. | **Pending explicit approval** |
-| D5 | Email ownership and verification | Require a verified email before workspace access. Until verified, the user can only see a verification screen, resend verification, sign out or begin recovery. A private workspace may be provisioned, but its content and integrations remain inaccessible. Live verification requires Resend or an approved equivalent. | **Pending explicit approval** |
+| D5 | Email ownership and verification | Require a verified email before workspace access. Until verified, the user can only see a verification screen, resend verification, sign out or begin recovery. A private workspace may be provisioned, but its content and integrations remain inaccessible. Live verification requires Resend or an approved equivalent. | **Approved 2026-12-30** with the documented legacy-username staging transition |
 | D6 | Tenant enforcement | Both application-level workspace scoping and PostgreSQL RLS must be present. The application role is non-owner and cannot bypass RLS. | **Pending explicit approval** |
 | D7 | Cutover, rollback and retention | After the first production Postgres write, restoring the old SQLite snapshot is not an allowed rollback. Recovery keeps Postgres and uses a compatible app rollback or point-in-time restore. Returning to SQLite requires reconciliation under a separate approval. Proposed targets: RPO no more than 5 minutes, RTO no more than 60 minutes, and a 30-day compatibility window; each requires approval and is subject to the Neon plan. | **Pending explicit approval** |
 | D8 | Platform-admin bootstrap | Initial platform admin is created by an operator-only command. The API cannot promote itself to platform admin. The admin policy (MFA, support access and audit) must be approved before Slice 10. | **Pending explicit approval** |
 | D9 | Budget defaults | Per-workspace limits are configured by the platform owner. Budget unit, period, defaults and spend approval are required before Slice 8; no live Gemini spend is authorized by this plan. | **Pending explicit approval** |
-| D10 | Database driver | Use a normal PostgreSQL pool over TLS for the always-on Sprite service and worker. A Neon serverless/HTTP driver is only reconsidered if the hosting model changes. | **Pending explicit approval** |
+| D10 | Database driver | Use a normal PostgreSQL pool over TLS for the always-on Sprite service and worker. A Neon serverless/HTTP driver is only reconsidered if the hosting model changes. | **Approved 2026-12-30** |
 | D11 | Production activation | Staging acceptance, production cutover and public signup enablement are separate operator-approved actions. Slice 11 requires an approved list of publicly exposed features and verification status for each provider. | **Pending explicit approval** |
-| D12 | Staging data handling | Use synthetic data for routine work; use production-derived data only for import/recovery rehearsal, with named access, separate credentials and a short retention. Proposed limits are in Section 7. | **Pending explicit approval** |
+| D12 | Staging data handling | Use synthetic data for routine work; use production-derived data only for import/recovery rehearsal, with named access, separate credentials and a short retention. Proposed limits are in Section 7. | **Approved 2026-12-30**; synthetic data only for this verification |
 
 ### Email verification, unverified-account permissions and recovery
 
@@ -283,7 +283,7 @@ Authentication is currently tied to `owner_credentials` and synchronous SQLite; 
 
 #### 13. Risks and unresolved decisions
 
-- D1/D2/D10 remain pending; without them this slice cannot begin.
+- D1, the D5 transition, D2 and D10 were approved on 2026-12-30. The checkpoint still requires authorization of the Neon resource setup and applicable costs, plus final acceptance after staging verification.
 - The schema may need adjustment when legacy users are imported in Slice 2. The migration must remain additive.
 - The staging bootstrap is not an account-recovery mechanism.
 

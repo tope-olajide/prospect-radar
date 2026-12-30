@@ -9,14 +9,14 @@ start batch 2B while this procedure is outstanding.
 
 ## Entry conditions
 
-- [ ] D1, D5 transition, D2, D10 and D12 are approved in the
+- [x] D1, D5 transition, D2, D10 and D12 are approved in the
   [decision record](checkpoint-decisions.md).
 - [ ] The operator has authorized a dedicated Neon staging branch and named the
   people with access.
 - [ ] The branch has separate migration/owner and runtime roles with separate
   connection secrets.
-- [ ] The PM has accepted the local 2A evidence and the re-import guard.
-- [ ] Use synthetic data only for this verification. Any production-derived data
+- [x] The PM has accepted the local 2A evidence and the re-import guard.
+- [x] Use synthetic data only for this verification. Any production-derived data
   requires the separate [staging policy](staging-data-handling.md) authorization.
 
 Do not place connection strings, passwords or Neon API keys in chat, shell
