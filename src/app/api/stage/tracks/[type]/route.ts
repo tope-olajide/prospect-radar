@@ -8,6 +8,7 @@ import {
   trackWriteSchema,
 } from "@/modules/tracks/schema";
 import { upsertStagingTrack, getStagingTrack } from "@/modules/tracks/postgres";
+import { completeStagingOnboardingStep } from "@/modules/onboarding/postgres";
 
 function isTrackType(value: string): value is (typeof TRACK_TYPES)[number] {
   return (TRACK_TYPES as readonly string[]).includes(value);
@@ -67,5 +68,6 @@ export async function PUT(
     activationConfirmed: parsed.data.activationConfirmed,
   });
   if (!track) return stageJson({ error: "Profile not found" }, 404);
+  await completeStagingOnboardingStep(pool, session, 3);
   return stageJson({ track });
 }

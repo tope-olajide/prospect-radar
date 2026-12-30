@@ -56,12 +56,14 @@ export const scoringWeightsSchema = z
   })
   .strict();
 
-export const trackWriteSchema = z.object({
-  active: z.boolean(),
-  activationConfirmed: z.boolean().optional().default(false),
-  preferences: z.unknown().optional().default({}),
-  scoringWeights: scoringWeightsSchema.optional().default({}),
-});
+export const trackWriteSchema = z
+  .object({
+    active: z.boolean(),
+    activationConfirmed: z.boolean().optional().default(false),
+    preferences: z.unknown().optional().default({}),
+    scoringWeights: scoringWeightsSchema.optional().default({}),
+  })
+  .strict();
 
 export function parseTrackPreferences(type: DiscoveryTrackType, input: unknown) {
   return trackPreferencesSchemas[type].parse(input ?? {});

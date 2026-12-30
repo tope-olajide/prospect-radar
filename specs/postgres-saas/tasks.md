@@ -1,6 +1,6 @@
 # Prospect Radar SaaS — approved PostgreSQL and multi-tenant implementation plan
 
-**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B was accepted by the PM, closing Slice 2. Slice 3 is implemented and locally verified, awaiting PM acceptance. Slices 4 and 5 are implemented and locally verified, awaiting PM acceptance; production registration remains disabled.
+**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B was accepted by the PM, closing Slice 2. Slice 3 is implemented and locally verified, awaiting PM acceptance. Slices 4 and 5 are implemented and locally verified, awaiting PM acceptance. Slice 6 is implemented and locally verified, awaiting PM acceptance; production registration remains disabled.
 
 **Date:** 2026-12-30
 **Baseline:** `main` @ `2c8ca85edac8`
@@ -697,10 +697,10 @@ The authoritative completion task 1.9 (Connect independent track preferences) pr
 
 #### 7. Implementation checklist
 
-- [ ] Convert track persistence and validation to the async tenant-context path.
-- [ ] Build the independent settings UI with save/validation/pause states.
-- [ ] Ensure track changes update onboarding progress but do not enqueue discovery.
-- [ ] Add per-tenant admin/read checks and direct-ID denial tests.
+- [x] Convert track persistence and validation to the async tenant-context path.
+- [x] Build the independent settings UI with save/validation/pause states.
+- [x] Ensure track changes update onboarding progress but do not enqueue discovery.
+- [x] Add per-tenant admin/read checks and direct-ID denial tests.
 
 #### 8. Acceptance criteria
 

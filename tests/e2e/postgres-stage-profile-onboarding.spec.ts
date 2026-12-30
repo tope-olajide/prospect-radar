@@ -183,6 +183,11 @@ test.describe("PostgreSQL Slice 5 manual profile and onboarding journey", () => 
       await expect(pageB.getByText("No profile facts have been imported or added.")).toBeVisible();
 
       const career = pageA.getByRole("form", { name: "Career track settings" });
+      await career.getByLabel("Preferences (JSON)").fill("{");
+      await career.getByRole("button", { name: "Save career track" }).click();
+      await expect(pageA.locator('main [role="alert"]')).toContainText(
+        "Preferences must be valid JSON.",
+      );
       await career.getByRole("checkbox", { name: "Active", exact: true }).check();
       await career
         .getByRole("checkbox", { name: "I confirm that this track should be active", exact: true })
@@ -190,6 +195,16 @@ test.describe("PostgreSQL Slice 5 manual profile and onboarding journey", () => 
       await career.getByLabel("Preferences (JSON)").fill(JSON.stringify({ targetRoles: ["Platform Engineer"] }));
       await career.getByRole("button", { name: "Save career track" }).click();
       await expect(pageA.locator("main .alert-success")).toHaveText("Career track saved.");
+      await pageA.goto("/stage/workspace");
+      await pageA.getByRole("button", { name: "Sign out" }).click();
+      await pageA.waitForURL("**/stage/login");
+      await signIn(pageA, emailA);
+      await openProfile(pageA);
+      const careerAfterSignIn = pageA.getByRole("form", { name: "Career track settings" });
+      await expect(careerAfterSignIn).toContainText("Currently active.");
+      await expect(careerAfterSignIn.getByLabel("Preferences (JSON)")).toHaveValue(
+        /Platform Engineer/,
+      );
       await pageA.getByRole("button", { name: "Finish onboarding" }).click();
       await expect(pageA.locator("main .alert-success")).toHaveText("Onboarding completed.");
       await pageA.reload();
