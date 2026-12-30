@@ -44,13 +44,15 @@ export default async function StagingWorkspacePage() {
           <div className="panel-body stack-sm">
             <h2 style={{ margin: 0 }}>What this staging slice includes</h2>
             <p className="small muted" style={{ margin: 0 }}>
-              The operator-provisioned account, its private workspace, imported profile,
-              facts and provenance, saved onboarding progress and discovery tracks are
-              stored in PostgreSQL. Batch 2B also imports evidence, opportunities,
-              documents, discovery, jobs, provider policy, usage and outbox state for
-              read-only inspection. Worker execution, scheduling, provider calls,
-              notification delivery and public registration remain disabled. The live
-              service continues to run on its existing SQLite path.
+              The operator-provisioned account and a verified staging signup each own a
+              private workspace, imported profile, facts and provenance, saved onboarding
+              progress and discovery tracks stored in PostgreSQL. Batch 2B also imports
+              evidence, opportunities, documents, discovery, jobs, provider policy, usage
+              and outbox state for read-only inspection. Slice 3 adds email/password
+              signup, email verification, resend, recovery and session revocation behind
+              the staging flags. Production signup, worker execution, scheduling, provider
+              calls and notification delivery remain disabled. The live service continues
+              to run on its existing SQLite path.
             </p>
           </div>
         </section>

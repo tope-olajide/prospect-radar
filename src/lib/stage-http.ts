@@ -1,6 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { isPostgresStagingEnabled } from "@/db/postgres/config";
+import {
+  isPostgresStagingEnabled,
+  isPostgresStagingSignupEnabled,
+} from "@/db/postgres/config";
 import {
   STAGE_CSRF_COOKIE,
   STAGE_SESSION_COOKIE,
@@ -31,6 +34,11 @@ export function stageJson(
 
 export function stageGuard(): NextResponse | null {
   return isPostgresStagingEnabled() ? null : stageUnavailable();
+}
+
+/** Registration stays disabled unless the separate staging switch is on. */
+export function stageSignupGuard(): NextResponse | null {
+  return isPostgresStagingSignupEnabled() ? null : stageUnavailable();
 }
 
 export function supportsStagingBrowserSession(request: Request): boolean {

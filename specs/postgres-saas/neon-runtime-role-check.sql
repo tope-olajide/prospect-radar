@@ -6,13 +6,14 @@
 
 WITH expected(table_name, privilege_name) AS (
   VALUES
-    ('users', 'SELECT'),
-    ('workspace_memberships', 'SELECT'),
+    ('users', 'SELECT'), ('users', 'INSERT'), ('users', 'UPDATE'),
+    ('workspace_memberships', 'SELECT'), ('workspace_memberships', 'INSERT'),
     ('sessions', 'SELECT'), ('sessions', 'INSERT'), ('sessions', 'UPDATE'),
+    ('auth_tokens', 'SELECT'), ('auth_tokens', 'INSERT'), ('auth_tokens', 'UPDATE'),
     ('auth_throttle', 'SELECT'), ('auth_throttle', 'INSERT'),
     ('auth_throttle', 'UPDATE'), ('auth_throttle', 'DELETE'),
-    ('workspaces', 'SELECT'), ('workspaces', 'UPDATE'),
-    ('profiles', 'SELECT'), ('profiles', 'UPDATE'),
+    ('workspaces', 'SELECT'), ('workspaces', 'INSERT'), ('workspaces', 'UPDATE'),
+    ('profiles', 'SELECT'), ('profiles', 'INSERT'), ('profiles', 'UPDATE'),
     ('profile_facts', 'SELECT'), ('profile_facts', 'INSERT'),
     ('profile_facts', 'UPDATE'),
     ('legacy_aliases', 'SELECT'),
@@ -23,9 +24,9 @@ WITH expected(table_name, privilege_name) AS (
 actual AS (
   SELECT t.table_name, p.privilege_name
     FROM (VALUES
-      ('users'), ('workspace_memberships'), ('sessions'), ('auth_throttle'),
-      ('workspaces'), ('profiles'), ('profile_facts'), ('legacy_aliases'),
-      ('onboarding_state'), ('tracks')
+      ('users'), ('workspace_memberships'), ('sessions'), ('auth_tokens'),
+      ('auth_throttle'), ('workspaces'), ('profiles'), ('profile_facts'),
+      ('legacy_aliases'), ('onboarding_state'), ('tracks')
     ) AS t(table_name)
     CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'))
       AS p(privilege_name)
@@ -41,13 +42,14 @@ SELECT e.table_name, e.privilege_name
 
 WITH expected(table_name, privilege_name) AS (
   VALUES
-    ('users', 'SELECT'),
-    ('workspace_memberships', 'SELECT'),
+    ('users', 'SELECT'), ('users', 'INSERT'), ('users', 'UPDATE'),
+    ('workspace_memberships', 'SELECT'), ('workspace_memberships', 'INSERT'),
     ('sessions', 'SELECT'), ('sessions', 'INSERT'), ('sessions', 'UPDATE'),
+    ('auth_tokens', 'SELECT'), ('auth_tokens', 'INSERT'), ('auth_tokens', 'UPDATE'),
     ('auth_throttle', 'SELECT'), ('auth_throttle', 'INSERT'),
     ('auth_throttle', 'UPDATE'), ('auth_throttle', 'DELETE'),
-    ('workspaces', 'SELECT'), ('workspaces', 'UPDATE'),
-    ('profiles', 'SELECT'), ('profiles', 'UPDATE'),
+    ('workspaces', 'SELECT'), ('workspaces', 'INSERT'), ('workspaces', 'UPDATE'),
+    ('profiles', 'SELECT'), ('profiles', 'INSERT'), ('profiles', 'UPDATE'),
     ('profile_facts', 'SELECT'), ('profile_facts', 'INSERT'),
     ('profile_facts', 'UPDATE'),
     ('legacy_aliases', 'SELECT'),
@@ -58,9 +60,9 @@ WITH expected(table_name, privilege_name) AS (
 actual AS (
   SELECT t.table_name, p.privilege_name
     FROM (VALUES
-      ('users'), ('workspace_memberships'), ('sessions'), ('auth_throttle'),
-      ('workspaces'), ('profiles'), ('profile_facts'), ('legacy_aliases'),
-      ('onboarding_state'), ('tracks')
+      ('users'), ('workspace_memberships'), ('sessions'), ('auth_tokens'),
+      ('auth_throttle'), ('workspaces'), ('profiles'), ('profile_facts'),
+      ('legacy_aliases'), ('onboarding_state'), ('tracks')
     ) AS t(table_name)
     CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'))
       AS p(privilege_name)

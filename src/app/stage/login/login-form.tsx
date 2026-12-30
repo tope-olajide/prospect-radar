@@ -15,7 +15,7 @@ async function fetchCsrfToken(): Promise<string | null> {
   }
 }
 
-export function StageLoginForm() {
+export function StageLoginForm({ signupEnabled = false }: { signupEnabled?: boolean }) {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -69,7 +69,9 @@ export function StageLoginForm() {
           <h1 id="stage-login-heading">Sign in to the staging workspace</h1>
           <p className="muted" style={{ marginBottom: 0 }}>
             This private staging journey keeps identity and workspace settings in PostgreSQL.
-            Public sign-up is disabled.
+            {signupEnabled
+              ? " Public registration is enabled for this staging environment."
+              : " Public registration is disabled."}
           </p>
         </div>
 
@@ -117,8 +119,15 @@ export function StageLoginForm() {
         </form>
 
         <p className="auth-footnote">
-          Accounts are provisioned by an operator through a server-only command. There is no
-          registration form and no public workspace link from the live service.
+          {signupEnabled ? (
+            <>
+              <a href="/stage/signup">Create an account</a> ·{" "}
+            </>
+          ) : (
+            "Registration is disabled in this environment. "
+          )}
+          <a href="/stage/forgot-password">Forgot password?</a> ·{" "}
+          <a href="/stage/resend-verification">Resend verification</a>
         </p>
       </section>
     </main>

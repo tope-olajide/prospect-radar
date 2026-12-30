@@ -1,6 +1,6 @@
 # Prospect Radar SaaS — approved PostgreSQL and multi-tenant implementation plan
 
-**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B is implemented and locally verified, pending PM acceptance. Slice 2 is not complete.
+**Status:** Approved and in progress. Slice 1 and batch 2A are accepted after the authorized Neon staging verification passed. Batch 2B was accepted by the PM, closing Slice 2. Slice 3 is implemented and locally verified, awaiting PM acceptance; production registration remains disabled.
 
 **Date:** 2026-12-30
 **Baseline:** `main` @ `2c8ca85edac8`
@@ -283,7 +283,7 @@ Authentication is currently tied to `owner_credentials` and synchronous SQLite; 
 
 #### 13. Risks and unresolved decisions
 
-- D1, the D5 transition, D2, D10 and D12 were approved on 2026-12-30. The operator authorized the dedicated Neon staging branch; the authorized 2A Neon verification passed and was recorded. Final 2A acceptance is recorded in [the 2A acceptance evidence](slice-2a-acceptance.md), which authorized batch 2B. Batch 2B is locally verified and pending PM acceptance; see [the 2B review record](slice-2b-acceptance.md).
+- D1, the D5 transition, D2, D10 and D12 were approved on 2026-12-30. The operator authorized the dedicated Neon staging branch; the authorized 2A Neon verification passed and was recorded. Final 2A acceptance is recorded in [the 2A acceptance evidence](slice-2a-acceptance.md), which authorized batch 2B. Batch 2B was accepted by the PM, closing Slice 2; see [the 2B review record](slice-2b-acceptance.md). Slice 3 is awaiting PM review; see [the Slice 3 acceptance evidence](slice-3-acceptance.md).
 - The schema may need adjustment when legacy users are imported in Slice 2. The migration must remain additive.
 - The staging bootstrap is not an account-recovery mechanism.
 
@@ -344,7 +344,7 @@ Each checkpoint has its own report and commit(s), and no 2B work is hidden in a 
 - [x] After 2A acceptance, convert and import the 2B domains; keep scheduled external actions disabled.
 - [x] Convert the relevant old behaviour tests and add imported-data parity journeys for each batch.
 - [x] Disable live Gemini, Box and email entry points in staging until Slices 7–9; manual product paths must still work.
-- [ ] Rehearse the 2B import into a fresh branch and report discrepancies; **stop for Slice 2 acceptance**. The local fresh-database 2B rehearsal passed; an additional Neon branch rehearsal was not authorized for this batch.
+- [x] Rehearse the 2B import into a fresh branch and report discrepancies; **stop for Slice 2 acceptance**. The local fresh-database 2B rehearsal passed; an additional Neon branch rehearsal was not authorized for this batch. PM accepted Batch 2B and closed Slice 2, authorizing Slice 3. See [the 2B acceptance evidence](slice-2b-acceptance.md).
 
 #### 8. Acceptance criteria
 
@@ -434,13 +434,15 @@ The old app has one operator-provisioned owner and no registration, email verifi
 
 #### 7. Implementation checklist
 
-- [ ] Build accessible signup, verification, resend, sign-in, logout and recovery pages with generic failure messages.
-- [ ] Implement atomic account/workspace provisioning and concurrency-safe uniqueness.
-- [ ] Implement verification/reset token lifecycle, throttling and session revocation after reset.
-- [ ] Restrict unverified users to the verification screen; keep workspace content and jobs inaccessible.
-- [ ] Preserve legacy username sign-in; present email claiming only from an authenticated account and verify it first.
-- [ ] Add a production-disabled signup flag and visible disabled state when the environment does not allow signup.
-- [ ] Test the journey with real cookies, browser pages and a real Postgres database.
+Evidence: [Slice 3 implementation evidence](slice-3-acceptance.md).
+
+- [x] Build accessible signup, verification, resend, sign-in, logout and recovery pages with generic failure messages.
+- [x] Implement atomic account/workspace provisioning and concurrency-safe uniqueness.
+- [x] Implement verification/reset token lifecycle, throttling and session revocation after reset.
+- [x] Restrict unverified users to the verification screen; keep workspace content and jobs inaccessible.
+- [x] Preserve legacy username sign-in; no email-claiming path is exposed from an unauthenticated surface.
+- [x] Add a production-disabled signup flag and visible disabled state when the environment does not allow signup.
+- [x] Test the journey with real cookies, browser pages and a real Postgres database.
 
 #### 8. Acceptance criteria
 
@@ -865,6 +867,7 @@ Gemini is optional but uses a platform-global connector with no per-workspace co
 
 #### 7. Implementation checklist
 
+- [ ] Before provider contributions are used in live functionality, map their imported opportunity and observation identifiers to PostgreSQL IDs while preserving the original legacy values for auditing. Add resolved, already-mapped and unresolved reference coverage. This follow-up was recorded when Batch 2B was accepted; it is not resolved by Slice 3.
 - [ ] Implement consent capture/withdrawal before the first call and recheck at request time.
 - [ ] Add budget reservation, release/settlement, idempotency and attribution under one transaction.
 - [ ] Implement policy gating, provider/route allowlist and safe failure handling with manual fallback.

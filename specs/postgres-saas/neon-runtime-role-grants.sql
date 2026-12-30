@@ -1,4 +1,4 @@
--- Run as the migration/owner role after applying migrations 0001 and 0002.
+-- Run as the migration/owner role after applying migrations 0001 through 0004.
 -- Create the pr_migrator and pr_runtime roles and grant database CONNECT as the
 -- Neon database owner before running this file. Never use this role for the
 -- application or give its connection URL to the web app.
@@ -15,15 +15,16 @@ REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM pr_runtime;
 REVOKE CREATE ON SCHEMA public FROM pr_runtime;
 GRANT USAGE ON SCHEMA public TO pr_runtime;
 
--- Authentication, session and login-throttle paths.
-GRANT SELECT ON public.users TO pr_runtime;
-GRANT SELECT ON public.workspace_memberships TO pr_runtime;
+-- Authentication, session, self-service registration and login-throttle paths.
+GRANT SELECT, INSERT, UPDATE ON public.users TO pr_runtime;
+GRANT SELECT, INSERT ON public.workspace_memberships TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.sessions TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.auth_tokens TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.auth_throttle TO pr_runtime;
 
--- Workspace and profile paths.
-GRANT SELECT, UPDATE ON public.workspaces TO pr_runtime;
-GRANT SELECT, UPDATE ON public.profiles TO pr_runtime;
+-- Workspace and profile paths, including the initial private workspace.
+GRANT SELECT, INSERT, UPDATE ON public.workspaces TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.profiles TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.profile_facts TO pr_runtime;
 
 -- Legacy alias resolution is a read-only dependency of imported fact
@@ -55,6 +56,14 @@ BEGIN
   END IF;
   IF NOT has_table_privilege('pr_runtime', 'public.profile_facts', 'UPDATE') THEN
     RAISE EXCEPTION 'pr_runtime lost a required profile_facts permission';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.auth_tokens', 'INSERT')
+     OR NOT has_table_privilege('pr_runtime', 'public.auth_tokens', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.auth_tokens', 'SELECT') THEN
+    RAISE EXCEPTION 'pr_runtime lost a required auth_tokens permission';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.users', 'INSERT') THEN
+    RAISE EXCEPTION 'pr_runtime lost the self-service user INSERT permission';
   END IF;
 END
 $$;

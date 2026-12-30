@@ -6,6 +6,18 @@ export function isPostgresStagingEnabled(): boolean {
   return process.env.POSTGRES_STAGING_ENABLED === "true";
 }
 
+/**
+ * Public registration is a separate, staging-only switch. It must stay off in
+ * production even when the PostgreSQL staging path is enabled for a private
+ * operator verification. There is no production signup route.
+ */
+export function isPostgresStagingSignupEnabled(): boolean {
+  return (
+    isPostgresStagingEnabled() &&
+    process.env.POSTGRES_STAGING_SIGNUP_ENABLED === "true"
+  );
+}
+
 function postgresUrl(value: string | undefined, label: string): string {
   if (!value) {
     throw new Error(`${label} is not configured`);

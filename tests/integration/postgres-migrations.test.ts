@@ -26,12 +26,12 @@ describePg("PostgreSQL migration runner", () => {
 
   it("applies the current baseline once and is a no-op on rerun", async () => {
     const first = await runPostgresMigrations(isolated.pool);
-    expect(first.applied).toEqual(["0001", "0002", "0003"]);
+    expect(first.applied).toEqual(["0001", "0002", "0003", "0004"]);
     expect(first.alreadyApplied).toEqual([]);
 
     const second = await runPostgresMigrations(isolated.pool);
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toEqual(["0001", "0002", "0003"]);
+    expect(second.alreadyApplied).toEqual(["0001", "0002", "0003", "0004"]);
 
     const tables = await isolated.pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -42,6 +42,7 @@ describePg("PostgreSQL migration runner", () => {
     );
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       "auth_throttle",
+      "auth_tokens",
       "business_signals",
       "connector_readiness",
       "document_revisions",
@@ -142,7 +143,7 @@ describePg("PostgreSQL migration runner", () => {
     expect(ownFact.rowCount).toBe(1);
   });
 
-  it("applies batch 2B to an existing 2A schema without replaying earlier batches", async () => {
+  it("applies later additive migrations to an existing 2A schema without replaying earlier batches", async () => {
     const existing = await createIsolatedPostgres();
     try {
       const migrations = readPostgresMigrations();
@@ -158,7 +159,7 @@ describePg("PostgreSQL migration runner", () => {
       );
 
       const second = await runPostgresMigrations(existing.pool);
-      expect(second.applied).toEqual(["0003"]);
+      expect(second.applied).toEqual(["0003", "0004"]);
       expect(second.alreadyApplied).toEqual(["0001", "0002"]);
       const retained = await existing.pool.query<{ name: string }>(
         "SELECT name FROM workspaces WHERE id = $1",
@@ -187,8 +188,8 @@ describePg("PostgreSQL migration runner", () => {
         runPostgresMigrations(fresh.pool),
       ]);
       const applied = [...left.applied, ...right.applied];
-      expect(applied).toEqual(["0001", "0002", "0003"]);
-      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(3);
+      expect(applied).toEqual(["0001", "0002", "0003", "0004"]);
+      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(4);
     } finally {
       await fresh.teardown();
     }

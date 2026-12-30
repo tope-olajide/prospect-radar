@@ -1,7 +1,8 @@
 # Batch 2B review evidence — evidence, opportunities, documents, discovery, usage and jobs
 
-Status: **Implemented and verified locally; PM acceptance pending.** This is the
-2B checkpoint only. Slice 2 is not complete, and Slice 3 has not started.
+Status: **PM accepted Batch 2B. Slice 2 is closed. Slice 3 is authorized.**
+This is the 2B checkpoint only; its acceptance does not enable public registration
+or any live provider path.
 
 ## Authorization and boundary
 
@@ -110,6 +111,21 @@ The browser journey found the provider policy `synthetic` with `ENABLED = no`
 and `CONNECTION = disabled`. No worker was started, no provider was called, no
 schedule was enabled, and no notification was delivered.
 
+## PM review status
+
+The PM reviewed the local 2B evidence and recorded: **“PM approval — Batch 2B
+accepted. Slice 2 closed. Begin Slice 3 immediately.”** This closes the Slice 2
+checkpoints. It does not approve production cutover, public registration or any
+live provider.
+
+Follow-up for the provider slice: imported provider contributions currently
+preserve the source opportunity and observation identifiers as raw parsed JSON.
+Before those contributions are used by live functionality, map the opportunity
+identifier to the PostgreSQL opportunity ID and the observation identifier to
+the PostgreSQL source-observation ID, while retaining the original legacy values
+for auditing. Add coverage for resolved, already-mapped and unresolved
+references. This is deliberately not being silently remapped in Slice 3.
+
 ## Acceptance criteria mapped to this checkpoint
 
 | Criterion | Evidence |
@@ -118,7 +134,7 @@ schedule was enabled, and no notification was delivered.
 | AC-2.6 (2B) all tables import; owner can inspect evidence, opportunities and queued work | 24 rows across 23 tables, exact counts/digests, and the passing read-only browser journey. |
 | AC-2.7 (2B) concurrent imports/jobs preserve relationships and do not lose or duplicate rows | Simultaneous-import test and concurrent `SKIP LOCKED` job claims. |
 | AC-2.8 (both) production unchanged; no production secret or traffic; scheduling/providers disabled | Local synthetic runs only; no external browser requests; disabled provider policy; no worker wiring. |
-| AC-2.9 recorded PM acceptance gates | 2A acceptance recorded. **2B acceptance is pending**, so Slice 3 has not started. |
+| AC-2.9 recorded PM acceptance gates | 2A acceptance recorded. **2B acceptance is recorded**, closing Slice 2 and authorizing Slice 3. |
 
 ## Limits of this evidence
 
@@ -138,9 +154,10 @@ schedule was enabled, and no notification was delivered.
 
 ## PM decision
 
-- [ ] Accept batch 2B and close Slice 2.
-- [ ] Authorize Slice 3 (only after accepting 2B).
+- [x] Accept batch 2B and close Slice 2.
+- [x] Authorize Slice 3 (only after accepting 2B).
 - [ ] Request changes (attach the finding).
 - [ ] Reject.
 
-Slice 3 must not start until the 2B acceptance is recorded.
+PM decision recorded: “PM approval — Batch 2B accepted. Slice 2 closed. Begin
+Slice 3 immediately.” Slice 3 therefore began under that recorded acceptance.

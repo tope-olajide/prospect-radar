@@ -2,8 +2,9 @@
 
 Status: **Final 2A acceptance recorded by the PM on 2026-12-30 after the
 authorized Neon staging verification passed.** This is the 2A checkpoint only.
-Batch 2B was authorized after this acceptance and is reviewed separately. This
-is not “Slice 2 complete.”
+Batch 2B was authorized after this acceptance and reviewed separately. Batch 2B
+was subsequently accepted by the PM, closing Slice 2 and authorizing Slice 3.
+This remains the 2A checkpoint record, not the 2B acceptance record.
 
 ## PM review status — 2026-12-30
 
