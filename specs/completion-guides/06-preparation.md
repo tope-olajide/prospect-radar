@@ -121,3 +121,13 @@
 ### Slice gate
 
 Run packet, preparation, revision, approval and Box upload tests plus Studio browser tests. Verify real Box access only with authorization and record its status separately.
+
+### Verification record — 2026-12-30
+
+- `npm run typecheck` passed.
+- `npm test` passed: 73 files and 354 tests.
+- `npm run build` passed.
+- `npm run test:e2e` passed: 41 tests, including preparation editing, revision approval, export, reopen, keyboard operation, confirmed pipeline moves, failure handling, follow-ups and suppression.
+- Focused packet, career, client, project, revision, approval and Box orchestration suites passed. Career tests cover denied consent, unsupported citations, model failure and manual fallback. Client tests cover stored inferred signals and source citations. Project tests cover supplied rates, expired deadlines, missing scope and missing submission rules.
+- Box upload and timeout reconciliation were exercised with an isolated fake client. No live Box upload, Box readback or changed sharing permission was performed; those require an authorized connected workspace and remain unverified live.
+- Model generation was exercised with a fake grounded connector. No live model call was performed; model unavailability leaves the packet intact and manual editing available.

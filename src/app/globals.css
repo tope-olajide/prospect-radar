@@ -1432,6 +1432,19 @@ textarea.field-input {
   }
 }
 
+.pipeline-moved {
+  animation: pipeline-moved 180ms ease-out;
+}
+
+@keyframes pipeline-moved {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

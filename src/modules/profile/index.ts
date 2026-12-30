@@ -34,6 +34,7 @@ export interface ProfileDto {
   location: string | null;
   timezone: string;
   summary: string | null;
+  aiProcessingConsent: boolean;
   updatedAt: string;
 }
 
@@ -111,7 +112,7 @@ export function rejectFact(sqlite: Database.Database, id: string): void {
 export function getProfile(sqlite: Database.Database, workspaceId: string): ProfileDto | null {
   const row = sqlite
     .prepare(
-      "SELECT id, display_name, headline, location, timezone, summary, updated_at FROM profiles WHERE workspace_id = ?",
+      "SELECT id, display_name, headline, location, timezone, summary, ai_processing_consent, updated_at FROM profiles WHERE workspace_id = ?",
     )
     .get(workspaceId) as
     | {
@@ -121,6 +122,7 @@ export function getProfile(sqlite: Database.Database, workspaceId: string): Prof
         location: string | null;
         timezone: string;
         summary: string | null;
+        ai_processing_consent: number;
         updated_at: string;
       }
     | undefined;
@@ -132,6 +134,7 @@ export function getProfile(sqlite: Database.Database, workspaceId: string): Prof
     location: row.location,
     timezone: row.timezone,
     summary: row.summary,
+    aiProcessingConsent: row.ai_processing_consent === 1,
     updatedAt: row.updated_at,
   };
 }
@@ -246,13 +249,15 @@ export function updateProfile(
     location?: string | null;
     timezone?: string;
     summary?: string | null;
+    aiProcessingConsent?: boolean;
   },
 ): ProfileDto | null {
   const existing = getProfile(sqlite, workspaceId);
   if (!existing) return null;
   sqlite
     .prepare(
-      `UPDATE profiles SET display_name = ?, headline = ?, location = ?, timezone = ?, summary = ?, updated_at = ?
+      `UPDATE profiles SET display_name = ?, headline = ?, location = ?, timezone = ?, summary = ?,
+       ai_processing_consent = ?, updated_at = ?
        WHERE id = ? AND workspace_id = ?`,
     )
     .run(
@@ -261,6 +266,7 @@ export function updateProfile(
       input.location !== undefined ? input.location : existing.location,
       input.timezone ?? existing.timezone,
       input.summary !== undefined ? input.summary : existing.summary,
+      (input.aiProcessingConsent ?? existing.aiProcessingConsent) ? 1 : 0,
       new Date().toISOString(),
       existing.id,
       workspaceId,

@@ -33,6 +33,12 @@ export function PanelHeader({
   );
 }
 
-export function PanelBody({ children }: { children: ReactNode }) {
-  return <div className="panel-body">{children}</div>;
+export function PanelBody({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return <div className={`panel-body ${className}`.trim()}>{children}</div>;
 }

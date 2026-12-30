@@ -363,8 +363,8 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/notification-controls.test.ts`. Test unverified addresses, quota exhaustion and provider failure.  
     **Requirements** — REQ-31.
 
-- [ ] 6. Evidence-backed Preparation Studio
-  - [ ] 6.1 Select relevant opportunity packets
+- [x] 6. Evidence-backed Preparation Studio
+  - [x] 6.1 Select relevant opportunity packets
 
     **Guide** — [Open task 6.1](completion-guides/06-preparation.md#task-6-1).
 
@@ -372,7 +372,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/packets.test.ts`. Test two opportunities with different evidence, unsupported claims and changed files.  
     **Requirements** — REQ-18, REQ-43, REQ-44.
 
-  - [ ] 6.2 Generate grounded Career materials
+  - [x] 6.2 Generate grounded Career materials
 
     **Guide** — [Open task 6.2](completion-guides/06-preparation.md#task-6-2).
 
@@ -380,7 +380,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/career-preparation.test.ts`. Test unsupported claims, missing evidence and model failure.  
     **Requirements** — REQ-19.
 
-  - [ ] 6.3 Generate sourced Client materials
+  - [x] 6.3 Generate sourced Client materials
 
     **Guide** — [Open task 6.3](completion-guides/06-preparation.md#task-6-3).
 
@@ -388,7 +388,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/client-preparation.test.ts`. Test inferred needs, public sources, relevant case studies and recorded interactions.  
     **Requirements** — REQ-20.
 
-  - [ ] 6.4 Generate reviewed Project proposals
+  - [x] 6.4 Generate reviewed Project proposals
 
     **Guide** — [Open task 6.4](completion-guides/06-preparation.md#task-6-4).
 
@@ -396,7 +396,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/project-preparation.test.ts`. Test unknown rates, estimates and unapproved legal terms.  
     **Requirements** — REQ-21.
 
-  - [ ] 6.5 Persist revisions and approvals
+  - [x] 6.5 Persist revisions and approvals
 
     **Guide** — [Open task 6.5](completion-guides/06-preparation.md#task-6-5).
 
@@ -404,7 +404,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/approvals.test.ts`. Test concurrent edits, stale approvals, unauthorized revisions and confirmed external actions.  
     **Requirements** — REQ-18, REQ-23.
 
-  - [ ] 6.6 Save and recover Box deliverables
+  - [x] 6.6 Save and recover Box deliverables
 
     **Guide** — [Open task 6.6](completion-guides/06-preparation.md#task-6-6).
 
@@ -412,7 +412,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/box-upload.test.ts`. Test timeout reconciliation, duplicate prevention, revoked access and readback.  
     **Requirements** — REQ-22, REQ-45.
 
-  - [ ] 6.7 Connect the Studio editor
+  - [x] 6.7 Connect the Studio editor
 
     **Guide** — [Open task 6.7](completion-guides/06-preparation.md#task-6-7).
 
@@ -420,8 +420,8 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/e2e/preparation.spec.ts`. Test edit, reapproval, save and reopen with visible evidence versions and keyboard controls.  
     **Requirements** — REQ-18, REQ-22, REQ-23, REQ-44, REQ-45, REQ-46, REQ-35.
 
-- [ ] 7. Pipelines and follow-through
-  - [ ] 7.1 Implement opportunity-specific stages
+- [x] 7. Pipelines and follow-through
+  - [x] 7.1 Implement opportunity-specific stages
 
     **Guide** — [Open task 7.1](completion-guides/07-pipelines.md#task-7-1).
 
@@ -429,7 +429,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/pipelines.test.ts`. Test every track's stages, invalid transitions and cross-workspace IDs.  
     **Requirements** — REQ-24.
 
-  - [ ] 7.2 Link activities and follow-ups
+  - [x] 7.2 Link activities and follow-ups
 
     **Guide** — [Open task 7.2](completion-guides/07-pipelines.md#task-7-2).
 
@@ -437,7 +437,7 @@ Open the corresponding slice guide for ordered implementation steps, concrete pa
     **Verify** — `tests/integration/followups.test.ts`. Test duplicate contact names, due times, suppression and recorded outcome links.  
     **Requirements** — REQ-25, REQ-40.
 
-  - [ ] 7.3 Connect accessible pipeline views
+  - [x] 7.3 Connect accessible pipeline views
 
     **Guide** — [Open task 7.3](completion-guides/07-pipelines.md#task-7-3).
 

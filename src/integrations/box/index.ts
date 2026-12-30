@@ -415,6 +415,45 @@ export class BoxClient {
     });
     return parseBoxFolder(data);
   }
+
+  async uploadFile(input: {
+    parentId: string;
+    name: string;
+    bytes: Buffer | Uint8Array;
+    contentType: string;
+  }): Promise<BoxFile> {
+    safeOperation(this.connector, "upload");
+    const form = new FormData();
+    form.append(
+      "attributes",
+      JSON.stringify({ name: input.name, parent: { id: ensureBoxId(input.parentId) } }),
+    );
+    form.append(
+      "file",
+      new Blob([new Uint8Array(input.bytes)], { type: input.contentType }),
+      input.name,
+    );
+    const response = await this.request(
+      "/2.0/files/content?fields=id,name,size,mime_type,extension,sha1,content_modified_at,parent,file_version",
+      { method: "POST", body: form },
+      this.maxMetadataBytes,
+    );
+    const bytes = await readBounded(response, this.maxMetadataBytes);
+    let data: unknown;
+    try {
+      data = JSON.parse(bytes.toString("utf8"));
+    } catch {
+      throw new BoxGatewayError("BOX_INVALID_RESPONSE", "Box returned unreadable file metadata.");
+    }
+    const entries =
+      data && typeof data === "object" && Array.isArray((data as { entries?: unknown }).entries)
+        ? ((data as { entries: unknown[] }).entries)
+        : [];
+    if (entries.length !== 1) {
+      throw new BoxGatewayError("BOX_INVALID_RESPONSE", "Box did not confirm exactly one saved file.");
+    }
+    return parseBoxFile(entries[0]);
+  }
 }
 
 export interface BoxRouteResolution {

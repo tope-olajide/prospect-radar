@@ -57,3 +57,12 @@
 ### Slice gate
 
 Run pipeline, activity and follow-up integration tests and the pipeline browser test. Check that confirmed outcomes are stored for the reporting slice.
+
+### Verification record — 2026-12-30
+
+- `npm run typecheck` passed.
+- `npm test` passed: 73 files and 354 tests.
+- `npm run build` passed.
+- `npm run test:e2e` passed: 41 tests. The pipeline browser tests cover stage confirmation, cancellation, rejected stale-stage moves, due reminders, do-not-contact suppression, completion, board/list views, reload persistence and keyboard-only operation.
+- Focused pipeline, follow-up, activity and worker suites passed. Every allowed transition for each track, confirmation requirements, forbidden transitions, stale versions, cross-workspace denial and timeline logging were exercised.
+- Reminder jobs surface due work without sending a message. No outbound message was sent or claimed as delivered.

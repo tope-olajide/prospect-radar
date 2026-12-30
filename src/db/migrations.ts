@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 
-export const CURRENT_SCHEMA_VERSION = 10;
+export const CURRENT_SCHEMA_VERSION = 11;
 
 const BASELINE_TABLES_SQL = `
     CREATE TABLE IF NOT EXISTS workspaces (
@@ -949,6 +949,150 @@ export const MIGRATIONS: { version: number; up: (sqlite: Database.Database) => v
         payload_hash TEXT NOT NULL,
         outcome TEXT NOT NULL
       );`);
+    },
+  },
+  {
+    version: 11,
+    up: (sqlite) => {
+      sqlite.exec(`ALTER TABLE profiles ADD COLUMN ai_processing_consent INTEGER NOT NULL DEFAULT 0;`);
+
+      for (const column of [
+        "workspace_id TEXT",
+        "version INTEGER NOT NULL DEFAULT 1",
+        "document_types_json TEXT NOT NULL DEFAULT '[]'",
+        "selections_json TEXT NOT NULL DEFAULT '[]'",
+        "requirements_json TEXT NOT NULL DEFAULT '[]'",
+        "reason TEXT NOT NULL DEFAULT ''",
+        "created_from_packet_id TEXT",
+        "updated_at TEXT",
+      ]) {
+        sqlite.exec(`ALTER TABLE packets ADD COLUMN ${column};`);
+      }
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_packets_workspace_opportunity ON packets(workspace_id, opportunity_id, version);`);
+
+      for (const column of [
+        "workspace_id TEXT",
+        "prompt_version TEXT",
+        "evidence_refs_json TEXT NOT NULL DEFAULT '[]'",
+        "content_hash TEXT",
+        "review_note TEXT",
+        "reviewed_at TEXT",
+      ]) {
+        sqlite.exec(`ALTER TABLE document_revisions ADD COLUMN ${column};`);
+      }
+      sqlite.exec(
+        `UPDATE document_revisions
+         SET workspace_id = (SELECT d.workspace_id FROM generated_documents d WHERE d.id = document_revisions.document_id)
+         WHERE workspace_id IS NULL;`,
+      );
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_document_revisions_document ON document_revisions(document_id, version);`);
+
+      for (const column of [
+        "packet_id TEXT",
+        "template_version TEXT NOT NULL DEFAULT 'manual-v1'",
+      ]) {
+        sqlite.exec(`ALTER TABLE generated_documents ADD COLUMN ${column};`);
+      }
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_generated_documents_opportunity ON generated_documents(workspace_id, opportunity_id, updated_at);`);
+
+      for (const column of [
+        "opportunity_id TEXT",
+        "track_id TEXT",
+        "version INTEGER NOT NULL DEFAULT 1",
+        "created_at TEXT",
+      ]) {
+        sqlite.exec(`ALTER TABLE pipelines ADD COLUMN ${column};`);
+      }
+      sqlite.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_pipelines_opportunity_track
+         ON pipelines(opportunity_id, track_type) WHERE opportunity_id IS NOT NULL;`,
+      );
+
+      for (const column of [
+        "opportunity_id TEXT",
+        "contact_id TEXT",
+        "delivery_state TEXT NOT NULL DEFAULT 'internal'",
+        "metadata_json TEXT NOT NULL DEFAULT '{}'",
+        "actor_source TEXT",
+      ]) {
+        sqlite.exec(`ALTER TABLE activities ADD COLUMN ${column};`);
+      }
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_activities_opportunity ON activities(workspace_id, opportunity_id, created_at);`);
+
+      for (const column of [
+        "opportunity_id TEXT",
+        "contact_id TEXT",
+        "timezone TEXT NOT NULL DEFAULT 'UTC'",
+        "reason TEXT",
+        "status TEXT NOT NULL DEFAULT 'open'",
+        "created_at TEXT",
+        "updated_at TEXT",
+        "completed_at TEXT",
+        "dismissed_at TEXT",
+      ]) {
+        sqlite.exec(`ALTER TABLE followups ADD COLUMN ${column};`);
+      }
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_followups_workspace_due ON followups(workspace_id, status, due_at);`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS contacts (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        email TEXT,
+        do_not_contact INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_contacts_opportunity ON contacts(workspace_id, opportunity_id, name);`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS document_approvals (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        document_id TEXT NOT NULL REFERENCES generated_documents(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL,
+        payload_hash TEXT NOT NULL,
+        destination TEXT NOT NULL,
+        action TEXT NOT NULL,
+        approved_at TEXT NOT NULL,
+        approved_by TEXT NOT NULL,
+        source TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_document_approvals_document ON document_approvals(workspace_id, document_id, revision);`);
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS document_box_uploads (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        document_id TEXT NOT NULL REFERENCES generated_documents(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL,
+        destination_folder_id TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('intent', 'uploading', 'completed', 'uncertain', 'failed')),
+        box_file_id TEXT,
+        box_version TEXT,
+        error_code TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`);
+      sqlite.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_box_uploads_identity
+         ON document_box_uploads(document_id, revision, destination_folder_id, content_hash);`,
+      );
+
+      sqlite.exec(`CREATE TABLE IF NOT EXISTS stage_confirmations (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        opportunity_id TEXT NOT NULL,
+        pipeline_id TEXT NOT NULL,
+        track_type TEXT NOT NULL,
+        stage TEXT NOT NULL,
+        confirmed_at TEXT NOT NULL,
+        source TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );`);
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_stage_confirmations_pipeline ON stage_confirmations(workspace_id, pipeline_id, created_at);`);
     },
   },
 ];

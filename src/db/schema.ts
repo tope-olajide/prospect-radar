@@ -278,3 +278,56 @@ export const notificationWebhookEvents = sqliteTable("notification_webhook_event
   payloadHash: text("payload_hash").notNull(),
   outcome: text("outcome").notNull(),
 });
+
+export const contacts = sqliteTable("contacts", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+  opportunityId: text("opportunity_id").notNull(),
+  name: text("name").notNull(),
+  email: text("email"),
+  doNotContact: integer("do_not_contact").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const documentApprovals = sqliteTable("document_approvals", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+  documentId: text("document_id").notNull(),
+  revision: integer("revision").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+  destination: text("destination").notNull(),
+  action: text("action").notNull(),
+  approvedAt: text("approved_at").notNull(),
+  approvedBy: text("approved_by").notNull(),
+  source: text("source").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const documentBoxUploads = sqliteTable("document_box_uploads", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+  documentId: text("document_id").notNull(),
+  revision: integer("revision").notNull(),
+  destinationFolderId: text("destination_folder_id").notNull(),
+  filename: text("filename").notNull(),
+  contentHash: text("content_hash").notNull(),
+  status: text("status").notNull(),
+  boxFileId: text("box_file_id"),
+  boxVersion: text("box_version"),
+  errorCode: text("error_code"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const stageConfirmations = sqliteTable("stage_confirmations", {
+  id: text("id").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+  opportunityId: text("opportunity_id").notNull(),
+  pipelineId: text("pipeline_id").notNull(),
+  trackType: text("track_type").notNull(),
+  stage: text("stage").notNull(),
+  confirmedAt: text("confirmed_at").notNull(),
+  source: text("source").notNull(),
+  createdAt: text("created_at").notNull(),
+});

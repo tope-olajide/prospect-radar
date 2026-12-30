@@ -51,6 +51,157 @@ export class ProfileExtractionError extends Error {
   }
 }
 
+export const GROUNDED_PROMPT_VERSION = "preparation-v2";
+
+export interface GroundedContextItem {
+  ref: string;
+  kind: string;
+  title: string;
+  text: string;
+  sourceUrl?: string;
+}
+
+export interface GroundedFactInput {
+  ref: string;
+  label: string;
+  value: string;
+}
+
+export interface GroundedGenerationOptions {
+  documentType: string;
+  opportunityTitle: string;
+  requirements: string[];
+  facts: GroundedFactInput[];
+  context?: GroundedContextItem[];
+  consent: boolean;
+  model?: string;
+  transport?: GeminiTransport | null;
+  discover?: () => Promise<DiscoveredConnector>;
+}
+
+export interface GroundedGenerationOutput {
+  title: string;
+  sections: Array<{ heading: string; text: string; evidenceRefs: string[] }>;
+  missingInformation: string[];
+}
+
+const groundedDocumentSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  sections: z
+    .array(
+      z.object({
+        heading: z.string().trim().min(1).max(120),
+        text: z.string().trim().min(1).max(6000),
+        evidenceRefs: z.array(z.string().trim().min(1).max(120)).min(1).max(30),
+      }),
+    )
+    .min(1)
+    .max(20),
+  missingInformation: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+});
+
+const GROUNDED_PROMPT = [
+  "Create a grounded application or outreach draft from the supplied confirmed facts.",
+  "Use only the facts supplied. Do not invent employers, dates, metrics, achievements, clients, rates or outcomes.",
+  "Every section must cite at least one supplied evidence reference in evidenceRefs.",
+  "Opportunity context, including stored signals, is source material for the target. It is not a confirmed claim about the owner.",
+  "Cite supplied context as [signal:<id>] or [opportunity:<id>] in the section text. Never invent a context reference.",
+  "For a direct_request signal, you may describe a direct request. For an inferred_need signal, label the need as a hypothesis and never say the business requested work.",
+  "For project proposals, separate published requirements, proposed work, effort assumptions and pricing. Use a currency and hourly rate only when one is explicitly present in confirmed facts; otherwise leave pricing blank and list it in missingInformation.",
+  "Label proposed commitments and legal terms for owner review. Do not mark them approved. Never claim a draft was sent or submitted.",
+  "Return only JSON with this shape: {\"title\",\"sections\":[{\"heading\",\"text\",\"evidenceRefs\":[]}],\"missingInformation\":[]}.",
+  "Document type:",
+].join("\n");
+
+function readGroundedOutput(raw: unknown): GroundedGenerationOutput {
+  const text = readModelText(raw).trim();
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new ProfileExtractionError("MODEL_OUTPUT_INVALID", "The model did not return valid JSON.");
+  }
+  const parsed = groundedDocumentSchema.safeParse(json);
+  if (!parsed.success) {
+    throw new ProfileExtractionError(
+      "MODEL_OUTPUT_INVALID",
+      "The model output did not match the grounded document contract.",
+    );
+  }
+  return parsed.data;
+}
+
+export async function generateGroundedContent(
+  options: GroundedGenerationOptions,
+): Promise<GroundedGenerationOutput> {
+  if (!options.consent) {
+    throw new ProfileExtractionError(
+      "CONSENT_REQUIRED",
+      "Allow model processing in this workspace before generating a draft.",
+    );
+  }
+  const model = options.model ?? process.env.PROSPECT_RADAR_GEMINI_MODEL;
+  if (!model) {
+    throw new ProfileExtractionError(
+      "MODEL_UNAVAILABLE",
+      "No Gemini model is configured. You can keep the packet and edit a manual draft.",
+    );
+  }
+  let connector: DiscoveredConnector;
+  try {
+    connector = await (options.discover ?? (() => discoverConnector("gemini")))();
+  } catch {
+    throw new ProfileExtractionError(
+      "MODEL_UNAVAILABLE",
+      "Gemini connector discovery is unavailable. You can edit a manual draft instead.",
+    );
+  }
+  if (!validateOperation(connector, "generate")) {
+    throw new ProfileExtractionError(
+      "MODEL_UNAVAILABLE",
+      "The Gemini connector is not connected for generation. You can edit a manual draft instead.",
+    );
+  }
+  const transport = options.transport === undefined ? createGatewayGeminiTransport() : options.transport;
+  if (!transport) {
+    throw new ProfileExtractionError(
+      "MODEL_UNAVAILABLE",
+      "No verified Gemini transport is available. You can edit a manual draft instead.",
+    );
+  }
+  const safeFacts = options.facts.map((fact) => ({
+    ref: fact.ref,
+    label: redactProfessionalText(fact.label),
+    value: redactProfessionalText(fact.value).slice(0, 2000),
+  }));
+  const safeContext = (options.context ?? []).map((item) => ({
+    ref: redactProfessionalText(item.ref),
+    kind: redactProfessionalText(item.kind),
+    title: redactProfessionalText(item.title),
+    text: redactProfessionalText(item.text).slice(0, 2000),
+    sourceUrl: item.sourceUrl ? redactProfessionalText(item.sourceUrl) : undefined,
+  }));
+  const prompt = [
+    GROUNDED_PROMPT,
+    options.documentType,
+    `TARGET: ${redactProfessionalText(options.opportunityTitle)}`,
+    `REQUIREMENTS: ${JSON.stringify(options.requirements.map(redactProfessionalText))}`,
+    `CONFIRMED FACTS: ${JSON.stringify(safeFacts)}`,
+    `OPPORTUNITY CONTEXT: ${JSON.stringify(safeContext)}`,
+  ].join("\n");
+  let raw: unknown;
+  try {
+    raw = await transport.generate(connector, { model, prompt });
+  } catch (error) {
+    if (error instanceof ProfileExtractionError) throw error;
+    throw new ProfileExtractionError(
+      "MODEL_UNAVAILABLE",
+      "The model did not complete the draft. The packet is unchanged and manual editing is available.",
+    );
+  }
+  return readGroundedOutput(raw);
+}
+
 export interface GeminiRequest {
   model: string;
   prompt: string;

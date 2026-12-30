@@ -14,6 +14,7 @@ const patchSchema = z
     location: z.string().trim().max(160).nullable().optional(),
     timezone: z.string().trim().min(1).max(80).optional(),
     summary: z.string().trim().max(4000).nullable().optional(),
+    aiProcessingConsent: z.boolean().optional(),
     expectedVersion: z.string().min(1),
   })
   .strict();

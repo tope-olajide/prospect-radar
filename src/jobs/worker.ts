@@ -23,6 +23,7 @@ import {
   type ScanDependencies,
 } from "@/modules/discovery/scan";
 import { dispatchOutbox, type DispatchDependencies } from "@/modules/resend/dispatch";
+import { getFollowup, recordActivity } from "@/modules/followups";
 
 export const DEFAULT_WORKER_COMMAND = "tsx src/jobs/worker.ts";
 
@@ -160,6 +161,27 @@ export async function processNextJob(
       await processCareerScanJob(sqlite, job, options.scanDependencies);
     } else if (job.kind === "client.scan" || job.kind === "project.scan") {
       await processTrackScanJob(sqlite, job, options.scanDependencies);
+    } else if (job.kind === "followup.due") {
+      const followupId = typeof job.payload.followupId === "string" ? job.payload.followupId : "";
+      const followup = followupId ? getFollowup(sqlite, job.workspaceId, followupId) : null;
+      if (
+        followup &&
+        followup.status === "open" &&
+        !followup.suppressed &&
+        !followup.contactDoNotContact &&
+        new Date(followup.dueAt).getTime() <= Date.now()
+      ) {
+        recordActivity(sqlite, {
+          workspaceId: job.workspaceId,
+          opportunityId: followup.opportunityId,
+          contactId: followup.contactId,
+          type: "followup_due",
+          text: `Follow-up is due: ${followup.reason} (saved in ${followup.timezone}).`,
+          sourceAttribution: "scheduled_followup",
+          actorSource: "due_worker",
+          metadata: { followupId: followup.id, dueAt: followup.dueAt, timezone: followup.timezone },
+        });
+      }
     } else if (job.kind === "notification.dispatch") {
       const outboxId = typeof job.payload.outboxId === "string" ? job.payload.outboxId : "";
       if (!outboxId) throw new Error("The notification job does not contain an outbox reference.");
