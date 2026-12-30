@@ -170,7 +170,7 @@ staging deletion command on the production project/branch.
 
 ## Current state
 
-No branch, role, secret, production copy or Neon API key was created or used
-for this verification. The runtime grants and result record are prepared but
-the procedure remains unexecuted until the operator authorizes the branch and
-separate roles.
+No Neon branch, Neon role, secret, production copy or Neon API key was created
+or used for this verification. The runtime grants and result record are prepared
+but the procedure remains unexecuted until the operator authorizes the branch
+and separate roles.
