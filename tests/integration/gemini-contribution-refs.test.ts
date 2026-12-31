@@ -96,7 +96,7 @@ describePg("PostgreSQL Slice 8 provider contribution mapping", () => {
     await isolated.pool.query(
       `INSERT INTO legacy_aliases (workspace_id, entity_type, legacy_id, entity_id)
        VALUES ($1, 'opportunity', $2, $3),
-              ($1, 'observation', $4, $5),
+              ($1, 'source_observation', $4, $5),
               ($6, 'opportunity', $2, $7)`,
       [
         a.workspaceId,

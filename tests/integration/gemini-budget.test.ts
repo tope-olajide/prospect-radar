@@ -3,8 +3,11 @@ import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runPostgresMigrations } from "@/db/postgres/migrations";
 import { closePostgresStagingPool } from "@/db/postgres/pool";
+import { POST as extractionPOST } from "@/app/api/stage/gemini/profile-extraction/route";
 import type { GeminiTransport } from "@/integrations/gemini";
 import {
+  STAGE_CSRF_COOKIE,
+  STAGE_SESSION_COOKIE,
   bootstrapStagingOwner,
   loginWithPassword,
   resolveStagingSession,
@@ -32,6 +35,20 @@ import {
 
 const describePg = TEST_DATABASE_URL ? describe : describe.skip;
 const PASSWORD = "Slice8-budget-horse-battery-91";
+const CSRF = "slice8-budget-csrf-token";
+
+function request(path: string, token: string, body: unknown) {
+  return new Request(`http://localhost${path}`, {
+    method: "POST",
+    headers: {
+      origin: "http://localhost",
+      "content-type": "application/json",
+      "x-csrf-token": CSRF,
+      cookie: `${STAGE_SESSION_COOKIE}=${token}; ${STAGE_CSRF_COOKIE}=${CSRF}`,
+    },
+    body: JSON.stringify(body),
+  });
+}
 
 function responseOutput() {
   return {
@@ -204,10 +221,17 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
           requestId: randomUUID(),
         },
       );
-    await expect(run()).rejects.toMatchObject({
+    let providerFailure: unknown;
+    try {
+      await run();
+    } catch (error) {
+      providerFailure = error;
+    }
+    expect(providerFailure).toMatchObject({
       code: "MODEL_UNAVAILABLE",
       message: expect.stringContaining("Manual"),
     });
+    expect((providerFailure as Error).message).not.toContain("sk-secret");
     expect(calls).toBe(1);
     const afterFailure = await getGeminiStatus(runtime.pool, owner.session);
     expect(afterFailure.budget?.usedUnits).toBe(0);
@@ -345,5 +369,167 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
     expect(statusA.budget?.usedUnits).toBe(1);
     expect(statusB.budget?.usedUnits).toBe(0);
     expect(await getGeminiLedgerTotals(runtime.pool, b.session)).toEqual([]);
+  });
+
+  it("releases expired reservations before charging and reconciles the ledger", async () => {
+    const owner = await createOwner(isolated.pool, runtime.pool, "stale");
+    await setupConsentAndBudget(isolated.pool, runtime.pool, owner, 1);
+    const staleRequestId = `stale-${randomUUID()}`;
+    await isolated.pool.query(
+      `INSERT INTO usage_ledger
+         (id, workspace_id, provider, account_scope, operation, unit_type,
+          units, estimated, reservation_key, run_id, status, estimated_units,
+          actual_units, policy_revision, created_at, updated_at, legacy_record_json,
+          request_id, model, route_path, outcome)
+       VALUES ($1, $2, 'gemini', 'workspace', 'profile_extract', 'request',
+               1, 1, $3, NULL, 'reserved', 1, NULL, 1,
+               now() - interval '5 minutes', now() - interval '5 minutes',
+               '{}'::jsonb, $3, 'gemini-test',
+               'v1beta/models/gemini-test:generateContent', NULL)`,
+      [randomUUID(), owner.session.workspaceId, staleRequestId],
+    );
+
+    const before = await getGeminiStatus(runtime.pool, owner.session);
+    expect(before.budget?.usedUnits).toBe(0);
+    expect(before.budget?.remainingUnits).toBe(1);
+    const released = await isolated.pool.query<{
+      status: string;
+      outcome: string;
+      actual_units: number;
+      settled_at: Date | null;
+    }>(
+      `SELECT status, outcome, actual_units, settled_at
+         FROM usage_ledger
+        WHERE workspace_id = $1 AND request_id = $2`,
+      [owner.session.workspaceId, staleRequestId],
+    );
+    expect(released.rows[0]).toMatchObject({
+      status: "failed",
+      outcome: "reservation_expired",
+      actual_units: 0,
+    });
+    expect(released.rows[0]?.settled_at).not.toBeNull();
+
+    const result = await extractStagingProfileWithGemini(
+      runtime.pool,
+      owner.session,
+      runtimeWith(async () => responseOutput()),
+      {
+        description: "I build reliable PostgreSQL reporting workflows.",
+        requestId: randomUUID(),
+      },
+    );
+    expect(result.replayed).toBe(false);
+    expect(await getGeminiLedgerTotals(runtime.pool, owner.session)).toEqual([
+      { status: "completed", requests: 1, units: 1 },
+      { status: "failed", requests: 1, units: 0 },
+    ]);
+    const after = await getGeminiStatus(runtime.pool, owner.session);
+    expect(after.budget?.usedUnits).toBe(1);
+    expect(after.budget?.remainingUnits).toBe(0);
+  });
+
+  it("attributes A/B routed requests through HTTP, replays idempotently and isolates exhausted budgets", async () => {
+    const a = await createOwner(isolated.pool, runtime.pool, "route-a");
+    const b = await createOwner(isolated.pool, runtime.pool, "route-b");
+    await setupConsentAndBudget(isolated.pool, runtime.pool, a, 1);
+    await setupConsentAndBudget(isolated.pool, runtime.pool, b, 1);
+
+    const envKeys = [
+      "GEMINI_STAGING_TEST_DOUBLE",
+      "PROSPECT_RADAR_GEMINI_MODEL",
+      "PROSPECT_RADAR_GEMINI_GENERATE_PATH",
+      "GEMINI_STAGING_ALLOWED_MODELS",
+      "GEMINI_STAGING_ALLOWED_ROUTE_PATHS",
+    ] as const;
+    const previous = new Map(
+      envKeys.map((key) => [key, process.env[key]]),
+    );
+    process.env.GEMINI_STAGING_TEST_DOUBLE = "true";
+    process.env.PROSPECT_RADAR_GEMINI_MODEL = "gemini-test";
+    process.env.PROSPECT_RADAR_GEMINI_GENERATE_PATH =
+      "v1beta/models/gemini-test:generateContent";
+    process.env.GEMINI_STAGING_ALLOWED_MODELS = "gemini-test";
+    process.env.GEMINI_STAGING_ALLOWED_ROUTE_PATHS =
+      "v1beta/models/gemini-test:generateContent";
+
+    try {
+      const requestIdA = `route-a-${randomUUID()}`;
+      const body = {
+        description: "I build reliable PostgreSQL reporting workflows.",
+        requestId: requestIdA,
+      };
+      const firstA = await extractionPOST(
+        request("/api/stage/gemini/profile-extraction", a.token, body),
+      );
+      expect(firstA.status).toBe(201);
+      const firstBody = await firstA.json();
+      expect(firstBody.replayed).toBe(false);
+      expect(firstBody.usage).toMatchObject({
+        status: "completed",
+        units: 1,
+        remainingUnits: 0,
+      });
+      expect(firstBody.facts.length).toBeGreaterThan(0);
+      const factIdsA = firstBody.facts.map((fact: { id: string }) => fact.id);
+
+      const replayA = await extractionPOST(
+        request("/api/stage/gemini/profile-extraction", a.token, body),
+      );
+      expect(replayA.status).toBe(200);
+      const replayBody = await replayA.json();
+      expect(replayBody.replayed).toBe(true);
+      expect(
+        replayBody.facts.map((fact: { id: string }) => fact.id),
+      ).toEqual(factIdsA);
+
+      const exhaustedA = await extractionPOST(
+        request("/api/stage/gemini/profile-extraction", a.token, {
+          description: "I build reliable PostgreSQL reporting workflows.",
+          requestId: `route-a-next-${randomUUID()}`,
+        }),
+      );
+      expect(exhaustedA.status).toBe(429);
+      const exhaustedBody = await exhaustedA.json();
+      expect(exhaustedBody.code).toBe("BUDGET_EXHAUSTED");
+      expect(exhaustedBody.manualEntryAvailable).toBe(true);
+
+      const responseB = await extractionPOST(
+        request("/api/stage/gemini/profile-extraction", b.token, {
+          description: "I build reliable PostgreSQL reporting workflows.",
+          requestId: `route-b-${randomUUID()}`,
+        }),
+      );
+      expect(responseB.status).toBe(201);
+      const bodyB = await responseB.json();
+      expect(bodyB.replayed).toBe(false);
+      expect(bodyB.usage).toMatchObject({
+        status: "completed",
+        units: 1,
+        remainingUnits: 0,
+      });
+      expect(
+        bodyB.facts.some((fact: { id: string }) => factIdsA.includes(fact.id)),
+      ).toBe(false);
+
+      expect(await getGeminiLedgerTotals(runtime.pool, a.session)).toEqual([
+        { status: "completed", requests: 1, units: 1 },
+      ]);
+      expect(await getGeminiLedgerTotals(runtime.pool, b.session)).toEqual([
+        { status: "completed", requests: 1, units: 1 },
+      ]);
+      expect(
+        (await getGeminiStatus(runtime.pool, a.session)).budget,
+      ).toMatchObject({ usedUnits: 1, remainingUnits: 0 });
+      expect(
+        (await getGeminiStatus(runtime.pool, b.session)).budget,
+      ).toMatchObject({ usedUnits: 1, remainingUnits: 0 });
+    } finally {
+      for (const key of envKeys) {
+        const value = previous.get(key);
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 });

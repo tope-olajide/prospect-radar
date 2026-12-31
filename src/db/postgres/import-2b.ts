@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { withPostgresTransaction } from "./pool";
 import { allocateLegacyId, type LegacyEntityType } from "./legacy-ids";
+import { syncProviderContributionRefsWithClient } from "@/modules/gemini/contributions";
 import {
   LEGACY_2B_TABLES,
   LegacySnapshot2BError,
@@ -655,7 +656,7 @@ async function importDiscovery(ctx: ImportContext): Promise<void> {
       ctx.client,
       requiredString(row.workspace_id, `${label}.workspace_id`),
     );
-    await storeRow({
+    const contributionId = await storeRow({
       client: ctx.client,
       identifiers: ctx.identifiers,
       table: "provider_contributions",
@@ -688,6 +689,13 @@ async function importDiscovery(ctx: ImportContext): Promise<void> {
         updated_at: requiredDate(row.updated_at, `${label}.updated_at`),
       },
     });
+    if (contributionId) {
+      await syncProviderContributionRefsWithClient(
+        ctx.client,
+        workspaceId,
+        contributionId,
+      );
+    }
   }
 }
 

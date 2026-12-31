@@ -79,10 +79,18 @@ async function resolveReference(
          ON resolved.workspace_id = la.workspace_id
         AND resolved.id = la.entity_id
       WHERE la.workspace_id = $1
-        AND la.entity_type = $2
+        AND la.entity_type = ANY($2::text[])
         AND la.legacy_id = $3
+      ORDER BY (la.entity_type = $4) DESC
       LIMIT 1`,
-    [workspaceId, refType, legacyValue],
+    [
+      workspaceId,
+      refType === "opportunity"
+        ? ["opportunity"]
+        : ["source_observation", "observation"],
+      legacyValue,
+      refType === "opportunity" ? "opportunity" : "source_observation",
+    ],
   );
   if (alias.rows[0]) {
     return {
@@ -103,61 +111,69 @@ async function resolveReference(
  * rewriting the imported provider-contribution arrays. Existing mappings are
  * preserved and updated in place when a previously unresolved alias arrives.
  */
+export async function syncProviderContributionRefsWithClient(
+  client: PoolClient,
+  workspaceId: string,
+  contributionId: string,
+): Promise<ProviderContributionRefDto[]> {
+  const contribution = await client.query<ContributionRow>(
+    `SELECT opportunity_ids_json, observation_ids_json
+       FROM provider_contributions
+      WHERE workspace_id = $1 AND id = $2`,
+    [workspaceId, contributionId],
+  );
+  if (!contribution.rows[0]) return [];
+  const refs: Array<{
+    refType: "opportunity" | "observation";
+    legacyValue: string;
+  }> = [
+    ...stringArray(contribution.rows[0].opportunity_ids_json).map(
+      (legacyValue) => ({ refType: "opportunity" as const, legacyValue }),
+    ),
+    ...stringArray(contribution.rows[0].observation_ids_json).map(
+      (legacyValue) => ({ refType: "observation" as const, legacyValue }),
+    ),
+  ];
+  for (const ref of refs) {
+    const resolved = await resolveReference(
+      client,
+      workspaceId,
+      ref.refType,
+      ref.legacyValue,
+    );
+    await client.query(
+      `INSERT INTO provider_contribution_refs
+         (workspace_id, contribution_id, ref_type, legacy_value, resolution,
+          resolved_opportunity_id, resolved_observation_id, preserved_legacy_json)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+       ON CONFLICT (workspace_id, contribution_id, ref_type, legacy_value)
+       DO UPDATE SET
+         resolution = EXCLUDED.resolution,
+         resolved_opportunity_id = EXCLUDED.resolved_opportunity_id,
+         resolved_observation_id = EXCLUDED.resolved_observation_id`,
+      [
+        workspaceId,
+        contributionId,
+        ref.refType,
+        ref.legacyValue,
+        resolved.resolution,
+        resolved.opportunityId,
+        resolved.observationId,
+        JSON.stringify({ legacyValue: ref.legacyValue }),
+      ],
+    );
+  }
+  return listProviderContributionRefsWithClient(client, workspaceId, contributionId);
+}
+
 export async function syncProviderContributionRefs(
   pool: Pool,
   tenant: PostgresTenantContext,
   contributionId: string,
 ): Promise<ProviderContributionRefDto[]> {
-  return withPostgresTransaction(pool, tenant, async (client) => {
-    const contribution = await client.query<ContributionRow>(
-      `SELECT opportunity_ids_json, observation_ids_json
-         FROM provider_contributions
-        WHERE workspace_id = $1 AND id = $2`,
-      [tenant.workspaceId, contributionId],
-    );
-    if (!contribution.rows[0]) return [];
-    const refs: Array<{
-      refType: "opportunity" | "observation";
-      legacyValue: string;
-    }> = [
-      ...stringArray(contribution.rows[0].opportunity_ids_json).map(
-        (legacyValue) => ({ refType: "opportunity" as const, legacyValue }),
-      ),
-      ...stringArray(contribution.rows[0].observation_ids_json).map(
-        (legacyValue) => ({ refType: "observation" as const, legacyValue }),
-      ),
-    ];
-    for (const ref of refs) {
-      const resolved = await resolveReference(
-        client,
-        tenant.workspaceId,
-        ref.refType,
-        ref.legacyValue,
-      );
-      await client.query(
-        `INSERT INTO provider_contribution_refs
-           (workspace_id, contribution_id, ref_type, legacy_value, resolution,
-            resolved_opportunity_id, resolved_observation_id, preserved_legacy_json)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-         ON CONFLICT (workspace_id, contribution_id, ref_type, legacy_value)
-         DO UPDATE SET
-           resolution = EXCLUDED.resolution,
-           resolved_opportunity_id = EXCLUDED.resolved_opportunity_id,
-           resolved_observation_id = EXCLUDED.resolved_observation_id`,
-        [
-          tenant.workspaceId,
-          contributionId,
-          ref.refType,
-          ref.legacyValue,
-          resolved.resolution,
-          resolved.opportunityId,
-          resolved.observationId,
-          JSON.stringify({ legacyValue: ref.legacyValue }),
-        ],
-      );
-    }
-    return listProviderContributionRefsWithClient(client, tenant.workspaceId, contributionId);
-  });
+  return withPostgresTransaction(pool, tenant, async (client) =>
+    syncProviderContributionRefsWithClient(client, tenant.workspaceId, contributionId),
+  );
 }
 
 async function listProviderContributionRefsWithClient(

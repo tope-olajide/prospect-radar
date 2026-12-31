@@ -59,22 +59,24 @@ Production remains on SQLite. Each entry is local staging evidence, not PM accep
 - Added owner-only consent capture/withdrawal keyed to a versioned processing policy, with recheck at request time and append-only decision history.
 - Added operator-managed per-workspace budgets (request units, daily/monthly/total, calendar-UTC reset) and transactional reservation, release/settlement, retry idempotency and attribution in the usage ledger.
 - Reserved budget capacity with a transaction-scoped advisory lock instead of `FOR UPDATE`, because the runtime role has SELECT-only access to operator-managed budgets; regression tests now apply the least-privilege Gemini grants.
-- Added policy/feature gating, provider/route allowlist enforcement, deterministic test double, safe failure mapping and redaction of profile text before the request leaves the platform.
+- Added a workspace-scoped sweep that releases expired (`>2 minutes`) reservations as failed with `reservation_expired` and zero actual units before status and new reservations, with ledger reconciliation coverage.
+- Added policy/feature gating, provider/route allowlist enforcement, deterministic test double, safe failure mapping and redaction of profile text before the request leaves the platform; disabled flags, live-disabled and allowlist mismatches are proven to make zero `fetch` calls, and provider errors are not echoed with prompt secrets.
 - Added owner-only profile extraction panel showing consent, used/remaining budget, blocked/error states and manual-entry fallback without exposing provider secrets; model-assisted extraction stays disabled by default and has no background or scheduled calls.
 - Added operator scripts for budget configuration and aggregate usage reporting that contains no prompts or tenant content.
-- Updated runtime-role grants/checks for the new tables and the usage-ledger write path, and added the provider contribution-reference mapping follow-up coverage.
-- Also repaired two pre-existing regression gaps found by the full suite: Batch 2B legacy import now assigns its evidence to a non-usable legacy Box placeholder connection, and migration baseline expectations include migrations 0009-0011.
+- Updated runtime-role grants/checks for the new tables and the usage-ledger write path, and now populate `provider_contribution_refs` during Batch 2B import without changing the preserved legacy arrays. Migration 0012 repairs prior mappings and reconciles the canonical `source_observation` alias type with legacy `observation` rows.
+- Added route-level A/B HTTP tests covering attribution, replay idempotency and exhausted-budget isolation through the real extraction endpoint with the labelled test double.
+- Also repaired two pre-existing regression gaps found by the full suite: Batch 2B legacy import now assigns its evidence to a non-usable legacy Box placeholder connection, and migration baseline expectations include migrations 0009-0012.
 
 **Verification evidence (2026-12-31, local disposable PostgreSQL 16)**
-- `npx vitest run tests/integration/gemini-consent.test.ts tests/integration/gemini-budget.test.ts tests/integration/gemini-contribution-refs.test.ts tests/integration/postgres-rls-isolation.test.ts --testTimeout=60000 --hookTimeout=60000` - 4 files, 19 tests passed.
-- Full suite: `npm test -- --no-file-parallelism --testTimeout=60000 --hookTimeout=60000` - 97 files, 466 tests passed.
+- `npx vitest run tests/integration/gemini-consent.test.ts tests/integration/gemini-budget.test.ts tests/integration/gemini-contribution-refs.test.ts tests/integration/postgres-import-2b.test.ts tests/integration/postgres-migrations.test.ts --testTimeout=60000 --hookTimeout=60000` - 5 files, 27 tests passed (includes stale reservation release, route-level A/B HTTP, network-spy zero-fetch and import ref population coverage).
+- Full suite: `npm test -- --no-file-parallelism --testTimeout=60000 --hookTimeout=60000` - 97 files, 469 tests passed.
 - `npm run typecheck` - passed.
 - `npm run build` - passed.
 - `npx playwright test --config playwright.stage.config.ts tests/e2e/postgres-stage-gemini.spec.ts` with the provider double - 1 browser journey passed (consent, proposed fact extraction, exhausted-budget block, consent withdrawal, manual entry).
 - `npx playwright test --config playwright.stage.config.ts tests/e2e/postgres-stage-profile-onboarding.spec.ts` against a Gemini-disabled server - 1 browser journey passed.
 - Operator scripts verified against the migrated staging database: budget set to 1 request/month and usage report returned only aggregate workspace/provider/model/operation/status/request counts and units with no prompts or tenant content.
-- Migrations applied: 0001 through 0011.
-- The browser journey and all model tests used a deterministic provider double, not live Gemini.
+- Migrations applied: 0001 through 0012.
+- The browser journeys and all model tests used a deterministic provider double, not live Gemini.
 
 **Known boundary**
 - AC-8.7 remains live-unverified until an operator approves a Gemini route/credentials, confirmed free/paid terms and a measured live cap.

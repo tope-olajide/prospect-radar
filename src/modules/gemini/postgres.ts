@@ -120,6 +120,23 @@ async function latestConsent(
   return result.rows[0];
 }
 
+async function releaseStaleReservations(
+  client: Pick<import("pg").PoolClient, "query">,
+  workspaceId: string,
+) {
+  await client.query(
+    `UPDATE usage_ledger
+        SET status = 'failed', outcome = 'reservation_expired',
+            actual_units = 0, settled_at = now(), updated_at = now()
+      WHERE workspace_id = $1
+        AND provider = 'gemini'
+        AND status = 'reserved'
+        AND request_id IS NOT NULL
+        AND created_at < now() - interval '2 minutes'`,
+    [workspaceId],
+  );
+}
+
 async function activeUsage(
   client: Pick<import("pg").PoolClient, "query">,
   workspaceId: string,
@@ -150,6 +167,7 @@ export async function getGeminiStatus(
   tenant: PostgresTenantContext,
 ): Promise<GeminiStatusDto> {
   return withPostgresTransaction(pool, tenant, async (client) => {
+    await releaseStaleReservations(client, tenant.workspaceId);
     const consent = consentDto(await latestConsent(client, tenant.workspaceId));
     const budgetResult = await client.query<BudgetRow>(
       `SELECT unit_type, period, reset_policy, limit_units, enabled
@@ -337,6 +355,7 @@ async function reserveRequest(
       "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
       [`gemini_budget:${tenant.workspaceId}`],
     );
+    await releaseStaleReservations(client, tenant.workspaceId);
 
     const budgetResult = await client.query<BudgetRow>(
       `SELECT unit_type, period, reset_policy, limit_units, enabled
@@ -378,23 +397,13 @@ async function reserveRequest(
           facts: result.rows[0].facts_json as Array<Record<string, unknown>>,
         };
       }
-      if (
-        prior.status === "reserved" &&
-        Date.now() - prior.created_at.getTime() < 2 * 60 * 1000
-      ) {
+      if (prior.status === "reserved") {
+        // Stale reservations were already released above; a surviving
+        // reservation is still within the in-flight window.
         throw new GeminiStageError(
           "REQUEST_IN_PROGRESS",
           "This request is still in progress. Retry it later with the same request id.",
           true,
-        );
-      }
-      if (prior.status === "reserved") {
-        await client.query(
-          `UPDATE usage_ledger
-              SET status = 'failed', outcome = 'reservation_expired',
-                  actual_units = 0, settled_at = now(), updated_at = now()
-            WHERE workspace_id = $1 AND request_id = $2`,
-          [tenant.workspaceId, input.requestId],
         );
       }
       throw new GeminiStageError(

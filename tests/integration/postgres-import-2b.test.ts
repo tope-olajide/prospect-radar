@@ -199,6 +199,51 @@ describePg("PostgreSQL batch 2B legacy import", () => {
     );
     expect(runStep.rowCount).toBe(1);
 
+    const mappedOpportunityId = await mappedEntity(
+      isolated.pool,
+      "opportunity",
+      "legacy-2b-opportunity",
+    );
+    const mappedObservationId = await mappedEntity(
+      isolated.pool,
+      "source_observation",
+      "legacy-2b-observation",
+    );
+    const contributionRefs = await isolated.pool.query<{
+      ref_type: string;
+      legacy_value: string;
+      resolution: string;
+      resolved_opportunity_id: string | null;
+      resolved_observation_id: string | null;
+      preserved_legacy_json: { legacyValue?: string };
+    }>(
+      `SELECT ref_type, legacy_value, resolution, resolved_opportunity_id,
+              resolved_observation_id, preserved_legacy_json
+         FROM provider_contribution_refs
+        WHERE workspace_id = (
+          SELECT workspace_id FROM provider_contributions LIMIT 1
+        )
+        ORDER BY ref_type, legacy_value`,
+    );
+    expect(contributionRefs.rows).toEqual([
+      {
+        ref_type: "observation",
+        legacy_value: "legacy-2b-observation",
+        resolution: "resolved",
+        resolved_opportunity_id: null,
+        resolved_observation_id: mappedObservationId,
+        preserved_legacy_json: { legacyValue: "legacy-2b-observation" },
+      },
+      {
+        ref_type: "opportunity",
+        legacy_value: "legacy-2b-opportunity",
+        resolution: "resolved",
+        resolved_opportunity_id: mappedOpportunityId,
+        resolved_observation_id: null,
+        preserved_legacy_json: { legacyValue: "legacy-2b-opportunity" },
+      },
+    ]);
+
     const legacyConnection = await isolated.pool.query<{
       status: string;
       token_key_id: string;

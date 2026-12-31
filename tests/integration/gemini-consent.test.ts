@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runPostgresMigrations } from "@/db/postgres/migrations";
 import { closePostgresStagingPool } from "@/db/postgres/pool";
 import { GET as geminiGET } from "@/app/api/stage/gemini/route";
 import { POST as consentPOST } from "@/app/api/stage/gemini/consent/route";
+import { POST as extractionPOST } from "@/app/api/stage/gemini/profile-extraction/route";
 import {
   STAGE_CSRF_COOKIE,
   STAGE_SESSION_COOKIE,
@@ -313,6 +314,108 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
       expect(calls).toBe(0);
     } finally {
       process.env.GEMINI_STAGING_ENABLED = "true";
+    }
+  });
+
+  it("never calls fetch for disabled flags or allowlist mismatches and accepts the test double without network access", async () => {
+    const owner = await createOwner(isolated.pool, runtime.pool, "flags");
+    await setStagingGeminiBudget(isolated.pool, owner.session, {
+      limitUnits: 2,
+      period: "monthly",
+      enabled: true,
+    });
+    await recordGeminiConsent(
+      runtime.pool,
+      owner.session,
+      "grant",
+      GEMINI_CONSENT_POLICY_VERSION,
+    );
+
+    const envKeys = [
+      "GEMINI_STAGING_ENABLED",
+      "GEMINI_STAGING_LIVE_ENABLED",
+      "GEMINI_STAGING_TEST_DOUBLE",
+      "PROSPECT_RADAR_GEMINI_MODEL",
+      "PROSPECT_RADAR_GEMINI_GENERATE_PATH",
+      "GEMINI_STAGING_ALLOWED_MODELS",
+      "GEMINI_STAGING_ALLOWED_ROUTE_PATHS",
+    ] as const;
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("unexpected network call"));
+
+    const model = "gemini-test";
+    const routePath = "v1beta/models/gemini-test:generateContent";
+    const setEnv = (overrides: Partial<Record<(typeof envKeys)[number], string>>) => {
+      process.env.GEMINI_STAGING_ENABLED = "true";
+      process.env.GEMINI_STAGING_LIVE_ENABLED = "false";
+      process.env.GEMINI_STAGING_TEST_DOUBLE = "false";
+      process.env.PROSPECT_RADAR_GEMINI_MODEL = model;
+      process.env.PROSPECT_RADAR_GEMINI_GENERATE_PATH = routePath;
+      process.env.GEMINI_STAGING_ALLOWED_MODELS = model;
+      process.env.GEMINI_STAGING_ALLOWED_ROUTE_PATHS = routePath;
+      for (const [key, value] of Object.entries(overrides)) {
+        if (value !== undefined) process.env[key] = value;
+      }
+    };
+    const call = (requestId = `flags-${randomUUID()}`) =>
+      extractionPOST(
+        request("/api/stage/gemini/profile-extraction", owner.token, "POST", {
+          description: "I build reliable PostgreSQL reporting workflows.",
+          requestId,
+        }),
+      );
+
+    try {
+      setEnv({ GEMINI_STAGING_ENABLED: "false" });
+      let response = await call();
+      expect(response.status).toBe(409);
+      expect((await response.json()).code).toBe("FEATURE_DISABLED");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      setEnv({ GEMINI_STAGING_LIVE_ENABLED: "false" });
+      response = await call();
+      expect(response.status).toBe(503);
+      expect((await response.json()).code).toBe("MODEL_UNAVAILABLE");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      setEnv({
+        GEMINI_STAGING_LIVE_ENABLED: "true",
+        GEMINI_STAGING_ALLOWED_MODELS: "gemini-not-approved",
+      });
+      response = await call();
+      expect(response.status).toBe(503);
+      expect((await response.json()).error).toContain("allowlist");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      setEnv({
+        GEMINI_STAGING_LIVE_ENABLED: "true",
+        GEMINI_STAGING_ALLOWED_ROUTE_PATHS: "v1beta/models/other:generateContent",
+      });
+      response = await call();
+      expect(response.status).toBe(503);
+      expect((await response.json()).error).toContain("allowlist");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      setEnv({ GEMINI_STAGING_TEST_DOUBLE: "true" });
+      response = await call();
+      expect(response.status).toBe(201);
+      const body = await response.json();
+      expect(body.replayed).toBe(false);
+      expect(body.usage).toMatchObject({
+        status: "completed",
+        units: 1,
+        remainingUnits: 1,
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      for (const key of envKeys) {
+        const value = previous.get(key);
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
   });
 });
