@@ -7,13 +7,13 @@ export default async function PreparationPage() {
   await requireWorkspacePage();
   return (
     <div className="page-stack">
-      <header className="page-header">
+      <header className="fd-card fd-module-hero">
         <div>
-          <p className="eyebrow">Preparation</p>
-          <h1>Prepare from evidence. Keep every claim reviewable.</h1>
+          <p className="eyebrow">Preparation studio</p>
+          <h1>Prepare from evidence.</h1>
           <p>
-            Build a versioned packet of confirmed evidence, draft by approved model or by hand, and review the exact
-            revision before exporting or saving a copy to Box. Nothing here submits an application or sends outreach.
+            Build a versioned packet from confirmed facts, draft only from cited material, and approve an exact revision
+            before export or a Box copy. Nothing here submits an application or sends outreach.
           </p>
         </div>
       </header>

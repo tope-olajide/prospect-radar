@@ -61,6 +61,7 @@ function ProviderCard({
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState(provider.enabled || provider.ready);
   const isDirect = provider.provider === "publicboards";
 
   async function save() {
@@ -141,7 +142,7 @@ function ProviderCard({
   }
 
   return (
-    <Panel>
+    <Panel className="fd-settings-provider">
       <PanelHeader
         title={provider.label}
         description={provider.description}
@@ -151,8 +152,14 @@ function ProviderCard({
           </StatusBadge>
         }
       />
-      <PanelBody>
-        <div className="stack-sm">
+      <details
+        className="fd-provider-config"
+        open={expanded}
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
+        <summary>Review connection, operations, and request limits</summary>
+        <PanelBody>
+          <div className="stack-sm">
           <p className="small muted" style={{ margin: 0 }}>{provider.setupGuidance}</p>
           <p className="small">
             Connection: <strong>{provider.connectionState}</strong>
@@ -256,8 +263,9 @@ function ProviderCard({
           </div>
           {message ? <p className="notice notice-success" role="status" style={{ margin: 0 }}>{message}</p> : null}
           {error ? <p className="notice notice-error" role="alert" style={{ margin: 0 }}>{error}</p> : null}
-        </div>
-      </PanelBody>
+          </div>
+        </PanelBody>
+      </details>
     </Panel>
   );
 }
@@ -274,13 +282,13 @@ export function SettingsClient() {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <p role="status">Loading providers…</p>;
-  if (error) return <p className="notice notice-error" role="alert">{error}</p>;
+  if (loading) return <p className="fd-muted-note" role="status">Loading providers…</p>;
+  if (error) return <p className="alert alert-error" role="alert">{error}</p>;
   if (providers.length === 0) {
     return <EmptyState title="No discovery providers" description="No provider catalog is available for this workspace." />;
   }
   return (
-    <div className="stack" style={{ gap: "1rem" }}>
+    <div className="stack fd-settings-stack" style={{ gap: "1rem" }}>
       <p className="notice notice-info" style={{ margin: 0 }}>
         Unattended calls stay off until readiness is confirmed. Discovery providers remain free-only. Resend email sending
         requires an explicit request budget and only runs after you choose to send.

@@ -92,15 +92,18 @@ export function AgentWorkspace() {
   const selected = runs.find((run) => run.id === selectedId) ?? runs[0] ?? null;
 
   return (
-    <div className="page-stack">
-      <header className="page-header">
+    <div className="page-stack fd-agent">
+      <header className="fd-card fd-module-hero">
         <div>
-          <p className="eyebrow">Agent</p>
-          <h1>Agent activity</h1>
-          <p>Run activity and control: inspect approved plans, checkpoint progress, redacted tool inputs, and safe failures.</p>
+          <p className="eyebrow">Agent activity</p>
+          <h1>Plans first. Actions after approval.</h1>
+          <p>
+            Inspect proposed steps, checkpoint progress, and redacted tool inputs. A plan never runs until you approve it,
+            and failures stay visible.
+          </p>
         </div>
       </header>
-      {error ? <p className="field-error" role="alert">{error}</p> : null}
+      {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
       {loading ? (
         <p className="small muted" role="status">Loading agent runs…</p>
       ) : runs.length === 0 ? (
@@ -109,8 +112,8 @@ export function AgentWorkspace() {
           description="Open Ask Prospect Radar and build a plan from your active tracks. A plan does not execute until you approve it."
         />
       ) : (
-        <div className="grid-two">
-          <Panel>
+        <div className="grid-two fd-agent-grid">
+          <Panel className="fd-agent-runs">
             <PanelHeader title="Runs" description="Newest first" />
             <PanelBody>
               <ul className="stack-sm" aria-label="Agent runs">
@@ -133,7 +136,7 @@ export function AgentWorkspace() {
             </PanelBody>
           </Panel>
           {selected ? (
-            <Panel>
+            <Panel className="fd-agent-run">
               <PanelHeader
                 title="Selected run"
                 description={`Triggered ${new Date(selected.createdAt).toLocaleString()}`}
@@ -181,7 +184,7 @@ export function AgentWorkspace() {
                   {selected.plan.steps.map((step, index) => {
                     const progress = selected.steps.find((item) => item.stepKey === `step-${index + 1}`);
                     return (
-                      <li key={`${step.tool}-${index}`} className="rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+                      <li key={`${step.tool}-${index}`} className="fd-agent-step">
                         <div className="row-between">
                           <strong>{step.tool}</strong>
                           <StatusBadge tone={progress?.status === "completed" ? "cyan" : progress?.status === "failed" ? "rose" : "neutral"}>

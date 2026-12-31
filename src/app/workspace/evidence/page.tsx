@@ -7,14 +7,13 @@ export default async function EvidencePage() {
   await requireWorkspacePage();
   return (
     <div className="page-stack">
-      <header className="page-header">
+      <header className="fd-card fd-module-hero">
         <div>
           <p className="eyebrow">Evidence</p>
-          <h1>Authorize sources. Confirm facts. Keep the originals untouched.</h1>
+          <h1>Keep the source close.</h1>
           <p>
-            Connect an approved Box folder, choose individual files, and review extracted content
-            with links to the exact source version. Prospect Radar never deletes originals or
-            changes their sharing permissions.
+            Connect an approved Box folder, index only the files you choose, and confirm extracted facts against the
+            exact source version. Originals and their sharing permissions stay untouched.
           </p>
         </div>
       </header>

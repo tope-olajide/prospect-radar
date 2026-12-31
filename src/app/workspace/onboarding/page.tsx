@@ -5,13 +5,13 @@ export default async function OnboardingPage() {
   await requireWorkspacePage();
   return (
     <div className="page-stack">
-      <header className="page-header">
+      <header className="fd-card fd-module-hero">
         <div>
-          <p className="eyebrow">Profile setup</p>
-          <h1>Set up a profile you can stand behind.</h1>
+          <p className="eyebrow">Profile &amp; preferences</p>
+          <h1>Describe the work. Confirm what is true.</h1>
           <p>
-            Describe your work, confirm the facts, and activate the tracks you want to pursue.
-            Progress is saved to this workspace so you can return at any step.
+            Build a profile from facts you have confirmed. You control model processing, active tracks, and every
+            preference that guides discovery.
           </p>
         </div>
       </header>

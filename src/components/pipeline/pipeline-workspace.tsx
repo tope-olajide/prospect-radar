@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Dialog, Panel, PanelBody, PanelHeader } from "@/components/ui";
 import { ApiRequestError, mutateJson, readJson } from "@/lib/client-api";
 
@@ -148,6 +148,8 @@ function sortByDeadline(items: PipelineView[]): PipelineView[] {
 
 export function PipelineWorkspace() {
   const [track, setTrack] = useState<TrackType>("career");
+  const [openOpportunityId, setOpenOpportunityId] = useState("");
+  const openedFromLink = useRef(false);
   const [board, setBoard] = useState<BoardData | null>(null);
   const [view, setView] = useState<"board" | "list">("board");
   const [detail, setDetail] = useState<DetailData | null>(null);
@@ -200,6 +202,26 @@ export function PipelineWorkspace() {
     }
     return data;
   }, [followupDue]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const opportunityId = params.get("opportunity");
+    const requestedTrack = params.get("track");
+    if (opportunityId) setOpenOpportunityId(opportunityId);
+    if (requestedTrack === "career" || requestedTrack === "client" || requestedTrack === "project") {
+      setTrack(requestedTrack);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!openOpportunityId || !board || openedFromLink.current) return;
+    const exists = board.columns.some((column) =>
+      column.opportunities.some((item) => item.opportunityId === openOpportunityId),
+    );
+    if (!exists) return;
+    openedFromLink.current = true;
+    void loadDetail(openOpportunityId).catch((caught) => setError(friendlyError(caught)));
+  }, [board, openOpportunityId, loadDetail]);
 
   useEffect(() => {
     let active = true;
@@ -452,17 +474,17 @@ export function PipelineWorkspace() {
         key={item.id}
         id={`pipeline-card-${item.opportunityId}`}
         tabIndex={-1}
-        className={`panel${movedOpportunityId === item.opportunityId ? " pipeline-moved" : ""}`}
+        className={`fd-pipeline-card${movedOpportunityId === item.opportunityId ? " pipeline-moved" : ""}`}
         aria-label={`${item.opportunityTitle}, ${labelFor(item.stage)}`}
       >
-        <PanelBody className="stack-sm">
-          <div className="row row-between">
+        <div className="fd-pipeline-card-body">
+          <div className="fd-pipeline-card-head">
             <strong>{item.opportunityTitle}</strong>
-            <span className="small muted">v{item.version}</span>
+            <span>v{item.version}</span>
           </div>
-          <p className="small muted">Deadline: {formatWhen(item.deadlineAt)}</p>
-          <div className="row" style={{ flexWrap: "wrap", gap: "0.4rem" }}>
-            <label className="field" style={{ flex: "1 1 8rem" }}>
+          <p className="fd-pipeline-deadline">Deadline: {formatWhen(item.deadlineAt)}</p>
+          <div className="fd-pipeline-card-controls">
+            <label className="field">
               <span className="field-label">Move {item.opportunityTitle} to</span>
               <select
                 className="field-input"
@@ -492,111 +514,132 @@ export function PipelineWorkspace() {
               Details
             </Button>
           </div>
-        </PanelBody>
+        </div>
       </article>
     );
   }
 
   return (
-    <div className="stack" aria-label="Pipeline workspace">
+    <div className="page-stack fd-pipeline" aria-label="Pipeline workspace">
       <div aria-live="polite">
-        {error ? <p className="field-error" role="alert">{error}</p> : null}
-        {notice ? <p className="small" role="status">{notice}</p> : null}
+        {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
+        {notice ? <div className="alert alert-success" role="status">{notice}</div> : null}
       </div>
 
-      <Panel>
-        <PanelHeader
-          title="Opportunity pipeline"
-          description="Every move is stage-aware, workspace-scoped, and recorded as internal activity. Applied, contacted, and submitted moves require a confirmation time and source."
-          action={
-            <div className="row" role="group" aria-label="View options">
-              <Button aria-pressed={view === "board"} variant={view === "board" ? "primary" : "secondary"} onClick={() => setView("board")}>
-                Board
-              </Button>
-              <Button aria-pressed={view === "list"} variant={view === "list" ? "primary" : "secondary"} onClick={() => setView("list")}>
-                List
-              </Button>
-            </div>
-          }
-        />
-        <PanelBody className="stack">
-          <div className="row" role="group" aria-label="Pipeline track">
+      <section className="fd-card fd-pipeline-toolbar">
+        <div className="fd-pipeline-toolbar-top">
+          <div>
+            <p className="eyebrow">Pipeline desk</p>
+            <h2>{TRACK_LABELS[track]} board</h2>
+            <p>
+              {totalOpportunities} tracked {totalOpportunities === 1 ? "opportunity" : "opportunities"}. Stage moves are
+              recorded as workspace activity.
+            </p>
+          </div>
+          <div className="fd-segment" role="group" aria-label="View options">
+            <button
+              type="button"
+              className="fd-segment-button"
+              aria-pressed={view === "board"}
+              onClick={() => setView("board")}
+            >
+              Board
+            </button>
+            <button
+              type="button"
+              className="fd-segment-button"
+              aria-pressed={view === "list"}
+              onClick={() => setView("list")}
+            >
+              List
+            </button>
+          </div>
+        </div>
+        <div className="fd-pipeline-toolbar-bottom">
+          <div className="fd-pipeline-tracks" role="group" aria-label="Pipeline track">
             {(Object.keys(TRACK_LABELS) as TrackType[]).map((name) => (
-              <Button
+              <button
                 key={name}
+                type="button"
+                className="fd-track-chip"
                 aria-pressed={track === name}
-                variant={track === name ? "primary" : "secondary"}
                 onClick={() => changeTrack(name)}
                 disabled={busy && !board}
               >
                 {TRACK_LABELS[name]}
-              </Button>
+              </button>
             ))}
-            <span className="small muted">{TRACK_LABELS[track]} pipeline · {totalOpportunities} opportunities</span>
           </div>
-          <p className="field-hint">
-            Cards and list rows show the nearest deadline first. No dragging is required: every stage change is available
-            from a keyboard-accessible select and review button. Forbidden or lossy stage moves are rejected by the server.
+          <p className="fd-pipeline-hint">
+            Confirm outcomes with a real time and source. Forbidden or lossy stage moves are rejected by the server.
           </p>
-        </PanelBody>
-      </Panel>
+        </div>
+      </section>
 
       {board && board.columns.every((column) => column.opportunities.length === 0) ? (
-        <Panel>
-          <PanelBody>
-            <p className="small muted">No {TRACK_LABELS[track].toLowerCase()} opportunities are available in this workspace.</p>
-          </PanelBody>
-        </Panel>
+        <div className="fd-quiet-state">
+          <div>
+            <strong>No {TRACK_LABELS[track].toLowerCase()} opportunities are available.</strong>
+            <p>Start from the Radar and save an opportunity to open a pipeline record.</p>
+          </div>
+        </div>
       ) : null}
 
       {board && view === "board" ? (
         <div
-          className="stack"
+          className="fd-pipeline-board"
           role="region"
           aria-label={`${TRACK_LABELS[track]} pipeline board`}
-          style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(16rem, 1fr))", gap: "1rem" }}
         >
           {board.columns.map((column) => (
-            <section key={column.stage} className="stack" aria-labelledby={`stage-${column.stage}`}>
-              <h2 id={`stage-${column.stage}`} className="small">
-                {labelFor(column.stage)} · {column.opportunities.length}
-              </h2>
-              {sortByDeadline(column.opportunities).map((item) => card(item))}
-              {column.opportunities.length === 0 ? <p className="small muted">No opportunities in this stage.</p> : null}
+            <section key={column.stage} className="fd-pipeline-column" aria-labelledby={`stage-${column.stage}`}>
+              <div className="fd-pipeline-column-head">
+                <h2 id={`stage-${column.stage}`}>{labelFor(column.stage)}</h2>
+                <span>{column.opportunities.length}</span>
+              </div>
+              <div className="fd-pipeline-column-body">
+                {sortByDeadline(column.opportunities).map((item) => card(item))}
+                {column.opportunities.length === 0 ? (
+                  <p className="fd-pipeline-column-empty">No opportunities in this stage.</p>
+                ) : null}
+              </div>
             </section>
           ))}
         </div>
       ) : null}
 
       {board && view === "list" ? (
-        <Panel>
+        <Panel className="fd-pipeline-list">
           <PanelBody>
-            <div style={{ overflowX: "auto" }}>
-              <table>
-                <caption className="small muted">{TRACK_LABELS[track]} pipeline, ordered by stage and deadline</caption>
+            <div className="fd-table-wrap">
+              <table className="fd-table fd-pipeline-table">
+                <caption className="fd-muted-note">
+                  {TRACK_LABELS[track]} pipeline, ordered by stage and nearest deadline
+                </caption>
                 <thead>
                   <tr>
                     <th scope="col">Opportunity</th>
                     <th scope="col">Stage</th>
                     <th scope="col">Deadline</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col">Move</th>
                   </tr>
                 </thead>
                 <tbody>
                   {board.columns.flatMap((column) =>
                     sortByDeadline(column.opportunities).map((item) => (
                       <tr key={item.id}>
-                        <th scope="row">{item.opportunityTitle}</th>
-                        <td>{labelFor(item.stage)}</td>
-                        <td>{formatWhen(item.deadlineAt)}</td>
-                        <td>
-                          <div className="row" style={{ flexWrap: "wrap" }}>
+                        <th scope="row" data-label="Opportunity">{item.opportunityTitle}</th>
+                        <td data-label="Stage">{labelFor(item.stage)}</td>
+                        <td data-label="Deadline">{formatWhen(item.deadlineAt)}</td>
+                        <td data-label="Move">
+                          <div className="fd-pipeline-list-actions">
                             <label className="field">
-                              <span className="field-label">Move {item.opportunityTitle}</span>
+                              <span className="visually-hidden">Move {item.opportunityTitle}</span>
                               <select
                                 className="field-input"
                                 value={targetStage[item.opportunityId] ?? ""}
                                 onChange={(event) => setTargetStage((current) => ({ ...current, [item.opportunityId]: event.target.value }))}
+                                aria-label={`Move ${item.opportunityTitle}`}
                               >
                                 <option value="">Choose stage</option>
                                 {board.stages.filter((stage) => stage !== item.stage).map((stage) => (
@@ -623,7 +666,7 @@ export function PipelineWorkspace() {
       ) : null}
 
       {detail ? (
-        <Panel>
+        <Panel className="fd-pipeline-detail">
           <PanelHeader
             title={`${detail.pipeline.opportunityTitle} — ${labelFor(detail.pipeline.stage)}`}
             description="Confirmed stage changes, interactions, contacts, and follow-ups for this opportunity only."

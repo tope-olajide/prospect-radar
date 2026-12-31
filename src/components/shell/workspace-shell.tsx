@@ -2,314 +2,420 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  Activity,
+  Bell,
+  BriefcaseBusiness,
+  Building2,
+  ChevronRight,
+  CircleDot,
+  FilePenLine,
+  FolderKanban,
+  LayoutDashboard,
+  Library,
+  ListChecks,
+  Menu,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Radar,
+  Search,
+  Settings,
+  TrendingUp,
+  UserRound,
+  Workflow,
+  X,
+} from "lucide-react";
 import { AskPanel } from "@/components/agent/ask-panel";
 import LogoutButton from "@/app/workspace/logout-button";
+import { CommandPalette } from "@/components/shell/command-palette";
 
 type NavItem = {
   href: string;
   label: string;
-  badge?: string;
+  icon: typeof LayoutDashboard;
 };
 
-const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+type NavGroup = {
+  label: string;
+  items: NavItem[];
+};
+
+const NAV_GROUPS: NavGroup[] = [
   {
     label: "Discover",
     items: [
-      { href: "/workspace/overview", label: "Overview" },
-      { href: "/workspace/growth", label: "Growth" },
-      { href: "/workspace/radar", label: "Radar" },
-      { href: "/workspace/pipeline", label: "Pipeline" },
+      { href: "/workspace/overview", label: "Overview", icon: LayoutDashboard },
+      { href: "/workspace/radar", label: "Opportunity Radar", icon: Radar },
+      { href: "/workspace/career", label: "Career", icon: BriefcaseBusiness },
+      { href: "/workspace/client", label: "Client Acquisition", icon: Building2 },
+      { href: "/workspace/projects", label: "Projects", icon: FolderKanban },
+      { href: "/workspace/pipeline", label: "Pipeline", icon: Workflow },
+      { href: "/workspace/growth", label: "Growth & Positioning", icon: TrendingUp },
     ],
   },
   {
-    label: "Tracks",
+    label: "Library",
     items: [
-      { href: "/workspace/career", label: "Career", badge: "Setup" },
-      { href: "/workspace/client", label: "Client Acquisition", badge: "Setup" },
-      { href: "/workspace/projects", label: "Projects", badge: "Setup" },
-    ],
-  },
-  {
-    label: "Evidence",
-    items: [
-      { href: "/workspace/evidence", label: "Evidence Library" },
-      { href: "/workspace/preparation", label: "Preparation Studio", badge: "Setup" },
+      { href: "/workspace/evidence", label: "Evidence Library", icon: Library },
+      { href: "/workspace/preparation", label: "Preparation Studio", icon: FilePenLine },
+      { href: "/workspace/approvals", label: "Approvals", icon: ListChecks },
+      { href: "/workspace/agent", label: "Agent Activity", icon: Activity },
     ],
   },
   {
     label: "Workspace",
     items: [
-      { href: "/workspace/agent", label: "Agent Activity" },
-      { href: "/workspace/onboarding", label: "Profile & preferences" },
-      { href: "/workspace/settings", label: "Settings", badge: "Setup" },
+      { href: "/workspace/notifications", label: "Notifications", icon: Bell },
+      { href: "/workspace/onboarding", label: "Profile & preferences", icon: UserRound },
+      { href: "/workspace/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
 
 const PAGE_TITLES: Record<string, string> = {
   "/workspace/overview": "Overview",
-  "/workspace/growth": "Growth",
-  "/workspace/radar": "Radar",
-  "/workspace/pipeline": "Pipeline",
+  "/workspace/radar": "Opportunity Radar",
   "/workspace/career": "Career",
   "/workspace/client": "Client Acquisition",
   "/workspace/projects": "Projects",
+  "/workspace/pipeline": "Pipeline",
+  "/workspace/growth": "Growth & Positioning",
   "/workspace/evidence": "Evidence Library",
   "/workspace/preparation": "Preparation Studio",
+  "/workspace/approvals": "Approvals",
+  "/workspace/notifications": "Notifications",
   "/workspace/agent": "Agent Activity",
   "/workspace/onboarding": "Profile & preferences",
   "/workspace/settings": "Settings",
+};
+
+const RUN_STATUS: Record<string, { label: string; tone: string }> = {
+  running: { label: "Agent running", tone: "active" },
+  queued: { label: "Agent queued", tone: "active" },
+  pending_review: { label: "Plan awaiting review", tone: "warning" },
+  paused: { label: "Agent paused", tone: "warning" },
+  failed: { label: "Last run failed", tone: "danger" },
+  cancelled: { label: "Last run cancelled", tone: "neutral" },
+  completed: { label: "Agent idle", tone: "neutral" },
+  completed_with_errors: { label: "Last run had errors", tone: "danger" },
 };
 
 function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavIcon({ href }: { href: string }) {
-  const shared = {
-    width: 17,
-    height: 17,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    "aria-hidden": true,
-    className: "nav-icon",
-  } as const;
+function pageTitle(pathname: string): string {
+  if (pathname.startsWith("/workspace/opportunities/")) return "Opportunity";
+  if (pathname.startsWith("/workspace/runs/")) return "Run receipt";
+  return PAGE_TITLES[pathname] ?? "Workspace";
+}
 
-  if (href === "/workspace/overview") {
-    return (
-      <svg {...shared}>
-        <path d="M4 13h6V4H4v9Zm10 7h6v-9h-6v9ZM4 20h6v-3H4v3Zm10-11h6V4h-6v5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  if (href === "/workspace/radar") {
-    return (
-      <svg {...shared}>
-        <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M12 4v2M12 18v2M4 12h2M18 12h2" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
-    );
-  }
-  if (href === "/workspace/evidence") {
-    return (
-      <svg {...shared}>
-        <path d="M5 4h10l4 4v12H5V4Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        <path d="M15 4v4h4M8 12h8M8 16h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (href === "/workspace/agent") {
-    return (
-      <svg {...shared}>
-        <rect x="5" y="7" width="14" height="11" rx="3" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M9 12h.01M15 12h.01M9 15.5h6M12 4v3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (href === "/workspace/pipeline" || href === "/workspace/preparation") {
-    return (
-      <svg {...shared}>
-        <path d="M4 6h6v5H4V6Zm10 7h6v5h-6v-5ZM7 11v4h7" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  if (href === "/workspace/settings") {
-    return (
-      <svg {...shared}>
-        <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (href === "/workspace/onboarding") {
-    return (
-      <svg {...shared}>
-        <circle cx="12" cy="8" r="3.2" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M5 20c.7-4 3.2-6 7-6s6.3 2 7 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
+function BrandMark() {
   return (
-    <svg {...shared}>
-      <path d="M5 19V5m0 0h9l-1.5 3L14 11H5" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-    </svg>
+    <span className="fd-brand-mark" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="8.25" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="12" cy="12" r="4.25" stroke="currentColor" strokeWidth="1.2" opacity="0.62" />
+        <path d="M12 12 18.8 7.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        <circle cx="12" cy="12" r="1.3" fill="currentColor" />
+      </svg>
+    </span>
   );
 }
 
-function Brand() {
+function Navigation({
+  pathname,
+  collapsed,
+  onNavigate,
+}: {
+  pathname: string;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
   return (
-    <Link href="/workspace/overview" className="brand" aria-label="Prospect Radar workspace">
-      <span className="brand-mark" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-          <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.5" />
-          <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M12 4v2M12 18v2M4 12h2M18 12h2" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-      </span>
-      <span className="brand-copy">
-        <span className="brand-name">Prospect Radar</span>
-        <span className="brand-subtitle">Evidence-led discovery</span>
-      </span>
-    </Link>
-  );
-}
-
-function Navigation({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
-  return (
-    <nav aria-label="Workspace navigation">
+    <nav className="fd-nav" aria-label="Workspace navigation">
       {NAV_GROUPS.map((group) => (
-        <div className="nav-section" key={group.label}>
-          <p className="nav-section-label">{group.label}</p>
-          {group.items.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="nav-link"
-              aria-current={isActive(pathname, item.href) ? "page" : undefined}
-              onClick={onNavigate}
-            >
-              <span className="nav-link-label">
-                <NavIcon href={item.href} />
-                {item.label}
-              </span>
-              {item.badge ? <span className="nav-badge">{item.badge}</span> : null}
-            </Link>
-          ))}
+        <div className="fd-nav-group" key={group.label}>
+          <p className="fd-nav-label">{group.label}</p>
+          {group.items.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="fd-nav-link"
+                aria-current={active ? "page" : undefined}
+                aria-label={collapsed ? item.label : undefined}
+                title={collapsed ? item.label : undefined}
+                onClick={onNavigate}
+              >
+                <Icon size={17} strokeWidth={active ? 2 : 1.65} aria-hidden="true" />
+                <span className="fd-nav-text">{item.label}</span>
+              </Link>
+            );
+          })}
         </div>
       ))}
     </nav>
   );
 }
 
+function AgentStatus({ run }: { run: { status: string; updatedAt: string } | null }) {
+  const state = run ? (RUN_STATUS[run.status] ?? { label: run.status.replaceAll("_", " "), tone: "neutral" }) : null;
+  return (
+    <Link href="/workspace/agent" className="fd-agent-status" title="Open Agent Activity">
+      <span className="fd-status-dot" data-tone={state?.tone ?? "idle"} aria-hidden="true">
+        <CircleDot size={14} />
+      </span>
+      <span className="fd-agent-copy">
+        <strong>{state?.label ?? "No agent run yet"}</strong>
+        <span suppressHydrationWarning>
+          {run
+            ? `Updated ${new Date(run.updatedAt).toLocaleString([], {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}`
+            : "Start from a track scan"}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+function SidebarContents({
+  pathname,
+  collapsed,
+  workspaceName,
+  latestRun,
+  onNavigate,
+}: {
+  pathname: string;
+  collapsed: boolean;
+  workspaceName: string;
+  latestRun: { status: string; updatedAt: string } | null;
+  onNavigate?: () => void;
+}) {
+  return (
+    <div className="fd-sidebar-inner">
+      <div className="fd-sidebar-head">
+        <Link href="/workspace/overview" className="fd-brand" onClick={onNavigate} aria-label="Prospect Radar home">
+          <BrandMark />
+          <span className="fd-brand-copy">
+            <strong>Prospect Radar</strong>
+            <span>Opportunity desk</span>
+          </span>
+        </Link>
+      </div>
+
+      <div className="fd-workspace-card">
+        <span className="fd-workspace-kicker">Current workspace</span>
+        <strong>{workspaceName}</strong>
+        <span className="fd-workspace-note">Private to your account</span>
+      </div>
+
+      <div className="fd-nav-scroll">
+        <Navigation pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} />
+      </div>
+
+      <div className="fd-sidebar-footer">
+        <AgentStatus run={latestRun} />
+        <div className="fd-sidebar-account">
+          <span className="fd-avatar" aria-hidden="true">
+            {workspaceName.trim().slice(0, 1).toUpperCase() || "P"}
+          </span>
+          <span className="fd-sidebar-account-copy">
+            <strong>Workspace owner</strong>
+            <span>{workspaceName}</span>
+          </span>
+          <LogoutButton />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function WorkspaceShell({
   workspaceName,
+  latestRun,
   children,
 }: {
   workspaceName: string;
+  latestRun: { status: string; updatedAt: string } | null;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
-  const drawerRef = useRef<HTMLDivElement>(null);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const closeAsk = useCallback(() => setAskOpen(false), []);
-  const title = PAGE_TITLES[pathname] ?? "Workspace";
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem("pr-sidebar-collapsed");
+    if (stored === "true") setCollapsed(true);
+  }, []);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+      if (event.key === "Escape") {
+        setPaletteOpen(false);
+      }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, []);
 
   useEffect(() => {
     if (!drawerOpen) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const drawer = drawerRef.current;
-    drawer?.querySelector<HTMLElement>("a[href], button:not([disabled])")?.focus();
-    const previousOverflow = document.body.style.overflow;
+    const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setDrawerOpen(false);
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    document.addEventListener("keydown", handleEscape);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
-      (previous ?? menuButtonRef.current)?.focus();
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [drawerOpen]);
 
+  const toggleCollapsed = () => {
+    setCollapsed((value) => {
+      window.localStorage.setItem("pr-sidebar-collapsed", String(!value));
+      return !value;
+    });
+  };
+
   return (
-    <>
-      <a href="#main-content" className="skip-link">
+    <div className="fd-shell" data-collapsed={collapsed ? "true" : "false"}>
+      <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <div className="app-shell">
-        <aside className="sidebar" aria-label="Workspace sidebar">
-          <div className="sidebar-inner">
-            <Brand />
-            <div className="workspace-context">
-              <p className="workspace-context-label">Workspace</p>
-              <p className="workspace-context-name" title={workspaceName}>
-                {workspaceName}
-              </p>
-            </div>
-            <div style={{ flex: 1 }}>
-              <Navigation pathname={pathname} />
-            </div>
-            <div className="sidebar-footer">
-              <LogoutButton />
+
+      <aside className="fd-sidebar" aria-label="Sidebar">
+        <SidebarContents
+          pathname={pathname}
+          collapsed={collapsed}
+          workspaceName={workspaceName}
+          latestRun={latestRun}
+        />
+        <button
+          type="button"
+          className="fd-collapse-button"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
+        </button>
+      </aside>
+
+      <div className="fd-workspace">
+        <header className="fd-topbar">
+          <div className="fd-topbar-left">
+            <button
+              type="button"
+              className="fd-icon-button fd-mobile-menu"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={19} aria-hidden="true" />
+            </button>
+            <div className="fd-breadcrumb">
+              <span>{workspaceName}</span>
+              <ChevronRight size={14} aria-hidden="true" />
+              <strong>{pageTitle(pathname)}</strong>
             </div>
           </div>
-        </aside>
 
-        <div className="workspace-main">
-          <header className="topbar">
+          <div className="fd-topbar-actions">
             <button
-              ref={menuButtonRef}
               type="button"
-              className="icon-button mobile-only"
-              aria-label="Open navigation"
-              aria-expanded={drawerOpen}
-              aria-controls="mobile-navigation"
-              onClick={() => setDrawerOpen(true)}
+              className="fd-search-trigger"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Search workspace"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
+              <Search size={16} aria-hidden="true" />
+              <span>Search</span>
+              <kbd>⌘K</kbd>
             </button>
-            <div className="topbar-copy">
-              <p className="topbar-eyebrow">{workspaceName}</p>
-              <p className="topbar-title">{title}</p>
-            </div>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAskOpen(true)}>
-              <span aria-hidden="true">✦</span>
-              Ask
+            <Link href="/workspace/notifications" className="fd-icon-button" aria-label="Notifications" title="Notifications">
+              <Bell size={17} aria-hidden="true" />
+            </Link>
+            <button type="button" className="fd-ask-button" onClick={() => setAskOpen(true)}>
+              <MessageSquare size={16} aria-hidden="true" />
+              <span>Ask Radar</span>
             </button>
-          </header>
+            <details className="fd-user-menu">
+              <summary aria-label="Open account menu">
+                <span className="fd-avatar" aria-hidden="true">
+                  {workspaceName.trim().slice(0, 1).toUpperCase() || "P"}
+                </span>
+              </summary>
+              <div className="fd-user-menu-panel">
+                <span className="fd-user-menu-kicker">Signed in to</span>
+                <strong>{workspaceName}</strong>
+                <Link href="/workspace/onboarding">Profile & preferences</Link>
+                <Link href="/workspace/settings">Settings</Link>
+                <div className="fd-user-menu-logout">
+                  <LogoutButton />
+                </div>
+              </div>
+            </details>
+          </div>
+        </header>
 
-          <main id="main-content" className="content" tabIndex={-1}>
-            {children}
-          </main>
-        </div>
+        <main id="main-content" className="fd-content" tabIndex={-1}>
+          {children}
+        </main>
       </div>
 
       {drawerOpen ? (
-        <>
-          <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
-          <div
-            id="mobile-navigation"
-            ref={drawerRef}
-            className="drawer-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Navigation"
-          >
-            <div className="drawer-header">
-              <h2>Navigation</h2>
+        <div className="fd-drawer-layer">
+          <button
+            type="button"
+            className="fd-drawer-backdrop"
+            aria-label="Close navigation"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="fd-drawer" role="dialog" aria-modal="true" aria-label="Navigation">
+            <div className="fd-drawer-head">
+              <span>Navigation</span>
               <button
                 type="button"
-                className="icon-button"
+                className="fd-icon-button"
                 aria-label="Close navigation"
                 onClick={() => setDrawerOpen(false)}
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                </svg>
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <div className="sidebar-inner">
-              <Brand />
-              <Navigation pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
-              <div className="sidebar-footer">
-                <LogoutButton />
-              </div>
-            </div>
-          </div>
-        </>
+            <SidebarContents
+              pathname={pathname}
+              collapsed={false}
+              workspaceName={workspaceName}
+              latestRun={latestRun}
+              onNavigate={() => setDrawerOpen(false)}
+            />
+          </aside>
+        </div>
       ) : null}
 
       <AskPanel open={askOpen} onClose={closeAsk} />
-    </>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+    </div>
   );
 }

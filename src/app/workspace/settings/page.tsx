@@ -11,12 +11,15 @@ export default async function SettingsPage() {
   const session = await requireWorkspacePage();
   const readiness = await getRuntimeReadiness(getDatabase().sqlite, session.workspaceId);
   return (
-    <div className="page-stack">
-      <header className="page-header">
+    <div className="page-stack fd-settings-page">
+      <header className="fd-card fd-module-hero">
         <div>
           <p className="eyebrow">Settings</p>
-          <h1>Discovery providers and budgets</h1>
-          <p>Choose which verified free operations may run unattended and set conservative request limits.</p>
+          <h1>Set the operating limits.</h1>
+          <p>
+            Confirm which providers are ready, choose the operations allowed to run unattended, and keep explicit request
+            budgets. Nothing is treated as connected until a live check says so.
+          </p>
         </div>
       </header>
       <RuntimeReadinessCard readiness={readiness} detailed />

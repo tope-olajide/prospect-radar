@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { FileText, Folder } from "lucide-react";
 import { Button, Panel, PanelBody, PanelHeader, StatusBadge } from "@/components/ui";
 import { ApiRequestError, mutateJson, readJson } from "@/lib/client-api";
 
@@ -489,20 +490,39 @@ export function EvidenceWorkspace() {
   const selectedCount = selected.size;
 
   return (
-    <div className="stack">
+    <div className="page-stack fd-evidence">
       {connection ? <ConnectionPanel notice={connection} onDismiss={() => setConnection(null)} /> : null}
-      {error ? (
-        <div className="notice notice-error" role="alert">
+      {error && error !== connection?.message ? (
+        <div className="alert alert-error" role="alert">
           {error}
         </div>
       ) : null}
       {notice ? (
-        <div className="notice notice-success" role="status">
+        <div className="alert alert-success" role="status">
           {notice}
         </div>
       ) : null}
 
-      <Panel>
+      <section className="fd-evidence-stats" aria-label="Evidence summary">
+        <div>
+          <span>Source connection</span>
+          <strong>{consent ? "Connected" : "Not connected"}</strong>
+        </div>
+        <div>
+          <span>Indexed files</span>
+          <strong>{evidence.files.length}</strong>
+        </div>
+        <div>
+          <span>Facts to confirm</span>
+          <strong>{evidence.proposedFacts.length}</strong>
+        </div>
+        <div>
+          <span>Drafts to review</span>
+          <strong>{reviewFlags.length}</strong>
+        </div>
+      </section>
+
+      <Panel className="fd-evidence-connect">
         <PanelHeader
           title="Box workspace"
           description="Choose the folder and files Prospect Radar may read."
@@ -669,8 +689,8 @@ export function EvidenceWorkspace() {
         </PanelBody>
       </Panel>
 
-      <div className="grid-two">
-        <Panel>
+      <div className="grid-two fd-evidence-grid">
+        <Panel className="fd-evidence-files">
           <PanelHeader
             title="Choose files"
             description={
@@ -702,7 +722,10 @@ export function EvidenceWorkspace() {
                       listing.items.map((item) =>
                         item.type === "folder" ? (
                           <div className="row-between" key={item.id}>
-                            <span>📁 {item.name}</span>
+                            <span className="fd-evidence-item-name">
+                              <Folder size={15} aria-hidden="true" />
+                              {item.name}
+                            </span>
                             <Button
                               variant="secondary"
                               size="sm"
@@ -727,7 +750,10 @@ export function EvidenceWorkspace() {
                                 }}
                               />
                               <span>
-                                <span>📄 {item.name}</span>
+                                <span className="fd-evidence-item-name">
+                                  <FileText size={15} aria-hidden="true" />
+                                  {item.name}
+                                </span>
                                 <span className="small muted" style={{ display: "block" }}>
                                   {formatBytes(item.size ?? 0)} · v{item.versionId ?? "?"}
                                 </span>
@@ -773,7 +799,7 @@ export function EvidenceWorkspace() {
           </PanelBody>
         </Panel>
 
-        <Panel>
+        <Panel className="fd-evidence-progress">
           <PanelHeader
             title="Indexing progress"
             description="Each selected file is verified again before download."
@@ -818,7 +844,7 @@ export function EvidenceWorkspace() {
         </Panel>
       </div>
 
-      <Panel>
+      <Panel className="fd-evidence-library">
         <PanelHeader
           title="Evidence library"
           description="Indexed text stays workspace-scoped and source versions are recorded."
@@ -905,8 +931,8 @@ export function EvidenceWorkspace() {
         </PanelBody>
       </Panel>
 
-      <div className="grid-two">
-        <Panel>
+      <div className="grid-two fd-evidence-review-grid">
+        <Panel className="fd-evidence-facts">
           <PanelHeader
             title="Facts to confirm"
             description="Extracted text proposes facts; only you can confirm them."
@@ -1029,7 +1055,7 @@ export function EvidenceWorkspace() {
           </PanelBody>
         </Panel>
 
-        <Panel>
+        <Panel className="fd-evidence-flags">
           <PanelHeader
             title="Drafts needing review"
             description="Changing or removing cited evidence flags stored drafts by ID."

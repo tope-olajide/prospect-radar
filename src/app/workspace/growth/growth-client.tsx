@@ -63,37 +63,41 @@ function GrowthReportView({ report }: { report: GrowthReport }) {
   );
   const rangeQuery = `from=${encodeURIComponent(report.range.from)}&to=${encodeURIComponent(report.range.to)}${report.range.track ? `&track=${report.range.track}` : ""}`;
   return (
-    <div className="page-stack">
+    <div className="page-stack fd-growth-report">
       {!report.summary.hasEnoughData ? (
         <EmptyState
           title="No reportable evidence in this range"
           description="Prospect Radar shows no invented numbers. Widen the dates or add confirmed outcomes to populate the report."
         />
       ) : null}
-      <div className="grid-four metrics-grid" role="list" aria-label="Growth summary">
-        <Link role="listitem" className="card metric-card" href={`/workspace/radar?${rangeQuery}`}>
-          <span className="small muted">Observed opportunities</span>
+      <div className="fd-overview-metrics" role="list" aria-label="Growth summary">
+        <Link role="listitem" className="fd-card fd-metric-tile" href={`/workspace/radar?${rangeQuery}`}>
+          <span className="fd-metric-top">Observed opportunities</span>
           <strong className="tabular">{report.summary.observedOpportunities}</strong>
+          <span className="fd-metric-foot">Open this range in Radar</span>
         </Link>
-        <Link role="listitem" className="card metric-card" href="#skills">
-          <span className="small muted">Recurring requested skills</span>
+        <Link role="listitem" className="fd-card fd-metric-tile" href="#skills">
+          <span className="fd-metric-top">Recurring requested skills</span>
           <strong className="tabular">{report.summary.recurringSkills}</strong>
+          <span className="fd-metric-foot">Compare evidence gaps</span>
         </Link>
-        <Link role="listitem" className="card metric-card" href="#outcomes">
-          <span className="small muted">Confirmed outcomes</span>
+        <Link role="listitem" className="fd-card fd-metric-tile" href="#outcomes">
+          <span className="fd-metric-top">Confirmed outcomes</span>
           <strong className="tabular">{report.summary.confirmedOutcomes}</strong>
+          <span className="fd-metric-foot">Owner-confirmed records</span>
         </Link>
-        <Link role="listitem" className="card metric-card" href="#sources">
-          <span className="small muted">Qualified records</span>
+        <Link role="listitem" className="fd-card fd-metric-tile" href="#sources">
+          <span className="fd-metric-top">Qualified records</span>
           <strong className="tabular">{report.summary.qualified}</strong>
+          <span className="fd-metric-foot">Compare by source</span>
         </Link>
       </div>
-      <p className="small muted">
+      <p className="fd-muted-note">
         {report.preliminary ? "Preliminary: small sample or no confirmed outcomes yet. " : ""}
         Evidence labels: {report.labels.fixture} · {report.labels.unverified} · {report.labels.liveVerified}.
       </p>
 
-      <Panel>
+      <Panel className="fd-growth-panel">
         <PanelHeader title="Requested skills" description="Repeated across observed opportunities; each bar is traceable to the linked evidence." />
         <PanelBody>
           <div id="skills" className="stack-sm">
@@ -114,7 +118,7 @@ function GrowthReportView({ report }: { report: GrowthReport }) {
                     </div>
                   ))}
                 </div>
-                <ul className="stack-sm">
+                <ul className="stack-sm fd-growth-skill-list">
                   {report.skills.map((skill) => (
                     <li key={skill.skill}>
                       <div className="row">
@@ -141,7 +145,7 @@ function GrowthReportView({ report }: { report: GrowthReport }) {
         </PanelBody>
       </Panel>
 
-      <Panel>
+      <Panel className="fd-growth-panel">
         <PanelHeader title="Sources and tracks" description="Observed opportunities and confirmed records; generated drafts and Box uploads never count as wins." />
         <PanelBody>
           <div id="sources" className="stack-sm">
@@ -162,8 +166,8 @@ function GrowthReportView({ report }: { report: GrowthReport }) {
                     </div>
                   ))}
                 </div>
-                <div className="table-wrap">
-                  <table className="data-table">
+                <div className="fd-table-wrap fd-growth-table-wrap">
+                  <table className="fd-table fd-growth-table">
                     <thead><tr><th>Source</th><th>Track</th><th>Observed</th><th>Qualified</th><th>Confirmed</th></tr></thead>
                     <tbody>
                       {report.sources.map((source) => (
@@ -184,7 +188,7 @@ function GrowthReportView({ report }: { report: GrowthReport }) {
         </PanelBody>
       </Panel>
 
-      <Panel>
+      <Panel className="fd-growth-panel">
         <PanelHeader title="Confirmed outcomes" description="Only owner-confirmed records appear here." />
         <PanelBody>
           <div id="outcomes" className="stack-sm">
@@ -215,7 +219,7 @@ function GrowthReportView({ report }: { report: GrowthReport }) {
         </PanelBody>
       </Panel>
 
-      <Panel>
+      <Panel className="fd-growth-panel">
         <PanelHeader title="Suggested next evidence" description="Only shown when repeated requests support it." />
         <PanelBody>
           {report.insights.length === 0 ? (
@@ -263,55 +267,58 @@ export function GrowthClient() {
   }, [load]);
 
   return (
-    <div className="page-stack">
-      <header className="page-header">
+    <div className="page-stack fd-growth">
+      <header className="fd-card fd-module-hero">
         <div>
-          <p className="eyebrow">Growth</p>
-          <h1>Evidence-backed growth</h1>
-          <p>See repeated requests, source performance, and confirmed outcomes without inventing a score.</p>
+          <p className="eyebrow">Insights</p>
+          <h1>Evidence, not vanity metrics.</h1>
+          <p>
+            See repeated requests, source performance, and owner-confirmed outcomes. Every chart stays tied to observed
+            records; missing evidence is never replaced with a score.
+          </p>
         </div>
-        <Link href="/workspace/agent" className="btn btn-secondary btn-sm">Review agent activity</Link>
+        <Link href="/workspace/agent" className="btn btn-secondary">
+          Review agent activity
+        </Link>
       </header>
-      <Panel>
+      <Panel className="fd-growth-filters">
         <PanelBody>
           <form
-            className="row filters-row"
+            className="fd-growth-filter-row"
             onSubmit={(event) => {
               event.preventDefault();
               void load();
             }}
           >
             <label className="field">
-              <span>From</span>
-              <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+              <span className="field-label">From</span>
+              <input className="field-input" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
             </label>
             <label className="field">
-              <span>To</span>
-              <input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+              <span className="field-label">To</span>
+              <input className="field-input" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
             </label>
             <label className="field">
-              <span>Track</span>
-              <select value={track} onChange={(event) => setTrack(event.target.value)}>
+              <span className="field-label">Track</span>
+              <select className="field-input" value={track} onChange={(event) => setTrack(event.target.value)}>
                 <option value="">All tracks</option>
                 <option value="career">Career</option>
                 <option value="client">Client</option>
                 <option value="project">Project</option>
               </select>
             </label>
-            <button type="submit" className="btn btn-primary btn-sm">Apply range</button>
+            <button type="submit" className="btn btn-primary">Apply range</button>
           </form>
         </PanelBody>
       </Panel>
       {error ? (
-        <Panel>
-          <PanelBody>
-            <p className="field-error" role="alert">{error}</p>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load()}>Try again</button>
-          </PanelBody>
-        </Panel>
+        <div className="alert alert-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load()}>Try again</button>
+        </div>
       ) : null}
       {loading && !report ? (
-        <p className="small muted" role="status">Loading growth report…</p>
+        <p className="fd-muted-note" role="status">Loading growth report…</p>
       ) : report ? (
         <GrowthReportView report={report} />
       ) : null}

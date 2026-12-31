@@ -394,13 +394,13 @@ export function OnboardingWizard() {
     consent && description.trim().length > 0 && description.trim().length < 10;
 
   return (
-    <div className="onboarding-shell">
+    <div className="onboarding-shell fd-profile-wizard">
       <aside className="onboarding-aside">
-        <p className="eyebrow">A profile you control</p>
+        <p className="eyebrow">Profile confidence</p>
         <h2>Evidence first, then opportunity.</h2>
         <p className="muted">
-          Your description is only sent to a model when you allow it. If the model is not connected,
-          the workspace says so and manual entry stays available.
+          Only confirmed facts support matching. Model processing stays off until you allow it, and manual entry remains
+          available either way.
         </p>
         <div className="stack-sm">
           <StatusBadge tone={consent ? "cyan" : "neutral"}>

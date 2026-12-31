@@ -58,7 +58,7 @@ export function ScheduleClient() {
   };
 
   return (
-    <Panel>
+    <Panel className="fd-settings-schedule">
       <PanelHeader
         title="Due-work schedule"
         description="Fly wakes a fixed, server-owned command. It only records due reminders and never sends a message."

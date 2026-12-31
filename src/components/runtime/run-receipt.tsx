@@ -16,8 +16,8 @@ function stateTone(state: string): "cyan" | "amber" | "rose" | "neutral" {
 export function RunReceiptView({ receipt }: { receipt: RunReceipt }) {
   const failed = receipt.run.status === "failed";
   return (
-    <div className="page-stack">
-      <header className="page-header">
+    <div className="page-stack fd-receipt">
+      <header className="fd-card fd-module-hero">
         <div>
           <p className="eyebrow">Run receipt</p>
           <h1>Trace a result back to its source.</h1>
@@ -53,7 +53,7 @@ export function RunReceiptView({ receipt }: { receipt: RunReceipt }) {
             </div>
           </dl>
           {failed ? (
-            <p className="notice notice-error" role="status" style={{ marginTop: "1rem" }}>
+            <p className="alert alert-error" role="status" style={{ marginTop: "1rem" }}>
               This run failed. Its recorded contributions and outputs are partial and do not imply success.
             </p>
           ) : null}

@@ -233,7 +233,11 @@ export function PreparationStudio() {
         setOpportunities(opportunityPage.items);
         setBoxFolders(box.consent?.allowedFolderIds ?? []);
         setBoxFolderId(box.consent?.allowedFolderIds?.[0] ?? "");
-        const first = opportunityPage.items[0];
+        const requestedId = new URLSearchParams(window.location.search).get("opportunity");
+        const first =
+          (requestedId
+            ? opportunityPage.items.find((item) => item.id === requestedId)
+            : null) ?? opportunityPage.items[0];
         if (first) {
           setOpportunityId(first.id);
           await loadOpportunity(first.id);
@@ -498,10 +502,10 @@ export function PreparationStudio() {
   }
 
   return (
-    <div className="stack" aria-label="Preparation Studio">
+    <div className="page-stack fd-preparation" aria-label="Preparation Studio">
       <div aria-live="polite">
-        {error ? <p className="field-error" role="alert">{error}</p> : null}
-        {notice ? <p className="small" role="status">{notice}</p> : null}
+        {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
+        {notice ? <div className="alert alert-success" role="status">{notice}</div> : null}
       </div>
 
       <Panel>

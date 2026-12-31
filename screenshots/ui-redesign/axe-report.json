@@ -1,0 +1,46 @@
+[
+  {
+    "route": "/workspace/overview",
+    "violations": []
+  },
+  {
+    "route": "/workspace/radar",
+    "violations": []
+  },
+  {
+    "route": "/workspace/pipeline",
+    "violations": []
+  },
+  {
+    "route": "/workspace/evidence",
+    "violations": []
+  },
+  {
+    "route": "/workspace/onboarding",
+    "violations": []
+  },
+  {
+    "route": "/workspace/preparation",
+    "violations": []
+  },
+  {
+    "route": "/workspace/approvals",
+    "violations": []
+  },
+  {
+    "route": "/workspace/agent",
+    "violations": []
+  },
+  {
+    "route": "/workspace/notifications",
+    "violations": []
+  },
+  {
+    "route": "/workspace/growth",
+    "violations": []
+  },
+  {
+    "route": "/workspace/settings",
+    "violations": []
+  }
+]

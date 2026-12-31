@@ -170,9 +170,9 @@ export function NotificationSettingsPanel() {
       setMessage(result.message);
     });
 
-  if (loading) return <p role="status">Loading notification settings…</p>;
+  if (loading) return <p className="fd-muted-note" role="status">Loading notification settings…</p>;
   if (loadError || !overview) {
-    return <p className="notice notice-error" role="alert">{loadError || "Notification settings could not be loaded."}</p>;
+    return <p className="alert alert-error" role="alert">{loadError || "Notification settings could not be loaded."}</p>;
   }
   const settings = overview.settings;
   const verified = settings.addressState === "verified";
@@ -186,7 +186,7 @@ export function NotificationSettingsPanel() {
         : "neutral";
 
   return (
-    <Panel>
+    <Panel className="fd-settings-notifications">
       <PanelHeader
         title="Opportunity email alerts"
         description="Optional. In-app Radar stays available whether email is on or off."

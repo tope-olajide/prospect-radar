@@ -11,7 +11,7 @@ type ReceiptRun = {
 export function RunReceiptLinks({ runs }: { runs: ReceiptRun[] }) {
   if (runs.length === 0) return null;
   return (
-    <Panel>
+    <Panel className="fd-agent-receipts">
       <PanelHeader
         title="Scan run receipts"
         description="Review provider, evidence, draft, approval, and upload provenance without a raw log."
