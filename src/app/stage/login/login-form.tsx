@@ -65,12 +65,12 @@ export function StageLoginForm({ signupEnabled = false }: { signupEnabled?: bool
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="stage-login-heading">
         <div className="auth-brand">
-          <p className="eyebrow">Prospect Radar · Staging</p>
-          <h1 id="stage-login-heading">Sign in to the staging workspace</h1>
+          <p className="eyebrow">Prospect Radar</p>
+          <h1 id="stage-login-heading">Sign in to your workspace</h1>
           <p className="muted" style={{ marginBottom: 0 }}>
-            This private staging journey keeps identity and workspace settings in PostgreSQL.
+            Sign in to manage your profile, tracks and workspace settings.
             {signupEnabled
-              ? " Public registration is enabled for this staging environment."
+              ? " Public registration is enabled."
               : " Public registration is disabled."}
           </p>
         </div>

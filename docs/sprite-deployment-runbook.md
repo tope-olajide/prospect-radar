@@ -1,295 +1,203 @@
-# Fly Sprite deployment and recovery runbook
+# Fly Sprite deployment and handover runbook
 
-This runbook is the operator path for running Prospect Radar on one Fly Sprite. It applies to the approved migration plan in [specs/hackmas-sprites/plan.md](../specs/hackmas-sprites/plan.md). The existing Fly Machine is a fallback until every verification step below passes.
+Status: **live (2026-12-31)**. Prospect Radar's PostgreSQL runtime is served from the Fly Sprite `prospect-radar` in the Fly Personal organization, using real Sprites connectors for Box, Gemini, Neon, Resend and Tavily. The earlier Fly Machine deployment `prospect-radar-prod` is **stopped** and kept untouched as a cold fallback. Only one writer may use the production PostgreSQL database at a time.
 
-## 1. Host and filesystem layout
+Related docs: [Fly production deployment](fly-production-deployment.md), [PostgreSQL production runbook](postgres-production-runbook.md), [platform admin break-glass](platform-admin-break-glass.md), [Hack-mas submission](hackmas-submission.md).
+
+## 1. Public endpoints
 
 | Item | Value |
 |---|---|
-| Sprite | `prospect-radar` |
-| Fly organization | `personal` |
-| Application directory | `/home/sprite/prospect-radar/app` |
-| Durable data directory | `/home/sprite/prospect-radar/data` |
-| Durable root | `/home/sprite` |
-| Backups | `/home/sprite/prospect-radar/backups` |
-| HTTP service | `http` on port `3000` |
-| Startup | `npm start` (Next.js production server) |
-| Worker | embedded in the web process unless `PR_DISABLE_EMBEDDED_WORKER=1` |
+| Main app / Sprite URL | https://prospect-radar-bkwpp.sprites.app |
+| Customer sign-in | https://prospect-radar-bkwpp.sprites.app/stage/login |
+| Customer sign-up | https://prospect-radar-bkwpp.sprites.app/stage/signup |
+| Customer workspace | https://prospect-radar-bkwpp.sprites.app/stage/workspace |
+| Password recovery | https://prospect-radar-bkwpp.sprites.app/stage/forgot-password |
+| Platform admin sign-in (MFA) | https://prospect-radar-bkwpp.sprites.app/admin/login |
+| Health check | https://prospect-radar-bkwpp.sprites.app/api/health |
 
-One Sprite owns one SQLite database and one embedded worker. The `radar-cycle` command is a bounded, lease-protected client of the same durable queue; it is not another polling daemon. Do not run the old Fly Machine as an active writer while the Sprite is active.
+The main Sprite URL routes to the Sprite's `http` service (port `3000`). The service-specific service URL is only an internal/alternate route and must not be published.
 
-## 2. Non-secret environment
+## 2. Host layout and runtime
 
-Set these as service values. Never commit values that are provider credentials.
+| Item | Value |
+|---|---|
+| Sprite / org | `prospect-radar` / Fly Personal organization |
+| Service | `http`, port `3000`, protocol `http`, public endpoint |
+| Working directory | `/home/sprite/prospect-radar/app` |
+| Start command | `npm start` (Next.js production server) |
+| Runtime | Node v26.10.0, npm 11.19.1; PostgreSQL runtime (Neon) |
+| Worker | embedded worker in the web process; heartbeat visible at `/api/health` |
+| Sprite config | `url_auth: public`, `private_access: admins`, label `app:prospect-radar`, max 2 CPUs / 2 GB RAM / 10 GB disk |
+| Database | Neon PostgreSQL (same production database as the Fly deployment); runtime roles `pr_app` and `pr_worker` only |
+| Fallback | Fly Machine in app `prospect-radar-prod` (stopped) |
 
-```text
-NODE_ENV=production
-PORT=3000
-NEXT_TELEMETRY_DISABLED=1
-TRUSTED_PROXY=true
-FLY_SPRITE_NAME=prospect-radar
-PROSPECT_RADAR_RUNTIME_KIND=sprite
-PROSPECT_RADAR_RUNTIME_NAME=prospect-radar
-PROSPECT_RADAR_DURABLE_ROOT=/home/sprite
-PROSPECT_RADAR_DATA_DIR=/home/sprite/prospect-radar/data
-```
+Runtime database and provider credentials are never stored in this document or in the repository. PostgreSQL runtime URLs and operator-only credentials live only in Fly/Sprite service secrets and the local, git-ignored `.env.production.local`. Platform admin MFA material lives only in the local, git-ignored `.env.admin-mfa.local.json`.
 
-`PROSPECT_RADAR_RUNTIME_KIND` and `PROSPECT_RADAR_RUNTIME_NAME` are explicit; readiness never infers the host from request headers. Box, Tavily, Gemini, and GitHub credentials stay in Fly's connector system. They are not written to this filesystem, `.env`, source, logs, or the conversation.
+No provider API keys (`RESEND_API_KEY`, `TAVILY_API_KEY`, `GEMINI_API_KEY`, `BOX_CLIENT_SECRET`) are present on the Sprite. The migration/owner database URL is not present on the Sprite either.
 
-The durable paths are validated by the application. Do not put `PROSPECT_RADAR_DATA_DIR` outside `PROSPECT_RADAR_DURABLE_ROOT`.
+### Single-writer rule
 
-## 3. Provision the runtime
+- The Fly Machine is stopped. Confirm it is stopped before starting or restarting the Sprite writer.
+- Do not run the Fly Machine and the Sprite as simultaneous writers to the same PostgreSQL database.
+- The old SQLite app/data from the pre-PostgreSQL Sprite is preserved only as a backup and is not an active runtime.
 
-The Sprite already exists in the personal organization. For a replacement, use:
+## 3. Sprites connectors (real, connected)
+
+All five connectors report `match: connected` for this Sprite. Credentials stay in the Fly control plane; the gateway injects them and the Sprite never receives raw provider keys. Connector discovery and calls run server-side inside the Sprite via `sprite-env connectors find <name>` and the discovered gateway route. Connector URLs, connector IDs, provider account IDs and gateway hosts must never be printed, logged, documented or committed.
+
+| Connector | Verified use | Limits / notes |
+|---|---|---|
+| **Box** | OAuth connector; root folder listing (`Drafts`, `Evidence`), approved folder selection, file listing, upload (multipart), download/import into workspace evidence | Org-level connector. Delete is **not** permitted through the connector (HTTP 403). Per-workspace OAuth is not available through the connector; workspace connections are recorded without provider tokens and still require an explicit per-workspace folder allowlist. |
+| **Gemini** | Model list via connector (50 models, includes `gemini-2.5-flash-lite`) | Live paid generation is **disabled** pending operator approval; no paid calls and zero Gemini usage-ledger rows. |
+| **Neon** | PostgreSQL database connector | Runtime uses the least-privilege `pr_app`/`pr_worker` roles. |
+| **Resend** | Transactional send from `no-reply@theatomicshift.com` (domain `theatomicshift.com`) | Send is allowed; message list is 403 and message status retrieval by id is 401 through the connector. Delivery status read-back is therefore not available from inside the Sprite. |
+| **Tavily** | Search through connector with `X-Client-Name`/`X-Client-Source: flyio-sprites`; usage endpoint returns plan/usage/limit | Approved caps: 20 requests/day, 200 requests/month, 2 queries/run, 5 results/query; weekly schedule (604800 s). |
+
+Connector mode is enabled by `PROSPECT_RADAR_SPRITE_CONNECTORS_ENABLED=true`; when no direct provider key is present, server code uses the connector gateway and fails closed if the connector is unavailable or restricted.
+
+## 4. Active Sprite feature flags (names only; values in Sprite service env)
+
+- Public signup and password recovery enabled; platform admin enabled; Gemini/Tavily/Box staging enabled; live-provider and public-signup approval flags set for the recorded approvals.
+- Resend is the auth email adapter (`STAGE_AUTH_EMAIL_ADAPTER=resend`), sender `no-reply@theatomicshift.com`, domain `theatomicshift.com`.
+- Tavily: `TAVILY_DAILY_REQUEST_CAP=20`, `TAVILY_MONTHLY_REQUEST_CAP=200`, `TAVILY_MAX_QUERIES_PER_RUN=2`, `TAVILY_MAX_RESULTS_PER_QUERY=5`.
+- Discovery and scheduled discovery enabled; worker embedded and running.
+- Gemini: staging enabled, **live disabled** (`GEMINI_STAGING_LIVE_ENABLED=false`); proposed conservative model/route `gemini-2.5-flash-lite` with matching allowlists. No per-workspace budget caps approved yet.
+- The Sprite service env is the source of truth for the Sprite deployment; the local `.env.production.local` intentionally does not carry provider keys or these Sprite overrides.
+
+## 5. Operations
 
 ```powershell
-fly sprites create prospect-radar -o personal --max-cpus 2 --max-ram-gb 2 --max-disk-gb 10 --label app:prospect-radar --skip-console
-```
-
-For an existing Sprite, verify its target and runtime:
-
-```powershell
-fly sprites list -o personal
+# Sprite identity / config (do not print env values)
 fly sprites info -s prospect-radar -o personal
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'node --version && npm --version'
-```
-
-Node 22 or newer is required. This deployment was validated on Node v26.10.0 with npm 11.19.1. Prefer the preinstalled runtime; the commands below install the Node 22 minimum only when Node is absent or document dependencies need repair:
-
-```powershell
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'sudo apt-get update && sudo apt-get install -y ca-certificates curl gnupg build-essential python3 poppler-utils tesseract-ocr'
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs'
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'node --version && npm --version && pdftoppm -v && tesseract --version'
-```
-
-The native dependency is `better-sqlite3`. Reinstall it on the Sprite instead of copying a Windows `node_modules` directory. The `poppler-utils` and `tesseract-ocr` packages support PDF rendering and OCR.
-
-## 4. Install and build the application
-
-Build a versioned source archive locally, upload it, and build on the Sprite:
-
-```powershell
-git archive --format=zip -o "$env:TEMP\prospect-radar-source.zip" HEAD
-fly sprites exec -s prospect-radar -o personal -- mkdir -p /home/sprite/prospect-radar/app /home/sprite/prospect-radar/data /home/sprite/prospect-radar/backups
-fly sprites file push -s prospect-radar -o personal "$env:TEMP\prospect-radar-source.zip" /home/sprite/prospect-radar/app/
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'cd /home/sprite/prospect-radar/app && unzip -o prospect-radar-source.zip && npm ci && npm run build'
-```
-
-Record the commit being deployed in the verification log. Re-run `npm ci` whenever the target platform changes; the SQLite binding must match the Sprite's Node ABI. Do not upload local database files or generated files in the source archive.
-
-## 5. Environment and service registration
-
-Register the HTTP service with the non-secret environment values from section 2:
-
-```powershell
-fly sprites services register http -s prospect-radar -o personal --port 3000 --cwd /home/sprite/prospect-radar/app --restart always -e NODE_ENV=production -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e TRUSTED_PROXY=true -e FLY_SPRITE_NAME=prospect-radar -e PROSPECT_RADAR_RUNTIME_KIND=sprite -e PROSPECT_RADAR_RUNTIME_NAME=prospect-radar -e PROSPECT_RADAR_DURABLE_ROOT=/home/sprite -e PROSPECT_RADAR_DATA_DIR=/home/sprite/prospect-radar/data -- npm start
-```
-
-Use the `http` service name: it is the endpoint the Sprite's URL routes to. Keep model and provider credentials out of this command. Inspect without printing secrets:
-
-```powershell
-fly sprites services list -s prospect-radar -o personal
 fly sprites services status http -s prospect-radar -o personal
-fly sprites services logs http -s prospect-radar -o personal
+fly sprites services list -s prospect-radar -o personal
+
+# Logs without streaming; never paste raw logs containing addresses/ids into shared docs
+fly sprites services logs http -s prospect-radar -o personal --no-tail
+
+# Restart the web service
+fly sprites services restart http -s prospect-radar -o personal
+
+# Health
+Invoke-WebRequest -Uri 'https://prospect-radar-bkwpp.sprites.app/api/health' -UseBasicParsing
 ```
 
-The application sign-in remains required. The Sprite URL is made public only for judge access, and only after application authentication is verified. Set that URL policy explicitly when the Sprite's own login wall would otherwise block the app sign-in:
+### Deploying a code update without exposing secrets
+
+From the repository, upload changed source files into `/home/sprite/prospect-radar/app`, then rebuild and restart. Example pattern using stdin (avoids command-line length limits):
 
 ```powershell
-fly sprites config update -s prospect-radar -o personal --url-auth public
+$b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("src\modules\discovery\planner.ts"))
+$b | fly sprites exec --stdin -s prospect-radar -o personal -- bash -lc "base64 -d > /home/sprite/prospect-radar/app/src/modules/discovery/planner.ts && cd /home/sprite/prospect-radar/app && NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 npm run build"
+fly sprites services restart http -s prospect-radar -o personal
 ```
 
-Do not expose the application without its own authentication.
+Never upload `.env*`, local databases, `node_modules`, `.next` or `.git` from the workstation. Do not print service env values, connector discovery output or logs containing personal data.
 
-## 6. Consistent backup before migration
+### Backups and checkpoints
 
-1. Stop the old Fly Machine from accepting writes and confirm it is stopped. Keep its volume intact.
-2. Take a consistent SQLite backup with the application's backup utility. The utility uses SQLite's backup API, runs `integrity_check`, counts critical tables, and records a SHA-256 checksum. It never prints row contents or credentials.
-
-Run from the old app directory when the utility is present:
-
-```powershell
-fly ssh console -a prospect-radar-olajide -C "sh -lc 'cd /app && mkdir -p /data/prospect-radar/backups && npm run backup -- --out /data/prospect-radar/backups/migration-backup.sqlite'"
-```
-
-If the source path is not the default, pass `--db <source> --out <destination>`. The destination must not already exist. Use a fresh timestamped path for every backup.
-
-An equivalent non-Docker workflow is to copy the live database into a temporary local directory and run:
-
-```powershell
-npm run backup -- --db <source-db> --out <new-backup-file>
-```
-
-Record the backup timestamp, checksum, critical counts, source commit, and environment variable **names** (never values). Transfer the backup and generated files to the Sprite:
-
-```powershell
-fly sprites file push -s prospect-radar -o personal <backup-file> /home/sprite/prospect-radar/backups/
-fly sprites file push -s prospect-radar -o personal --recursive <generated-files-directory> /home/sprite/prospect-radar/data/
-```
-
-## 7. Restore checks and cutover
-
-Stop the Sprite service before replacing its active database. Copy the backup to a scratch path and verify it before touching the live file:
-
-```powershell
-fly sprites services stop http -s prospect-radar -o personal
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'cd /home/sprite/prospect-radar/app && cp /home/sprite/prospect-radar/backups/migration-backup.sqlite /home/sprite/prospect-radar/data/scratch.sqlite && npm run backup -- --db /home/sprite/prospect-radar/data/scratch.sqlite --out /home/sprite/prospect-radar/backups/scratch-verified.sqlite'
-```
-
-Check the checksum and critical counts against the baseline. Only then replace the active database, preserving a pre-cutover copy:
-
-```powershell
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'cd /home/sprite/prospect-radar/data && test ! -f prospect-radar.sqlite || cp prospect-radar.sqlite pre-migration.sqlite; cp /home/sprite/prospect-radar/backups/migration-backup.sqlite prospect-radar.sqlite'
-fly sprites services start http -s prospect-radar -o personal
-```
-
-Sign in, open an existing profile, opportunity, and evidence record, and perform a read-only query. Compare counts to the backup. The old Fly Machine must remain stopped from writing. Never merge two divergent databases.
-
-For a quick database backup from a shell inside the Sprite, use the same utility:
-
-```powershell
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'cd /home/sprite/prospect-radar/app && npm run backup -- --out /home/sprite/prospect-radar/backups/$(date +%Y%m%d-%H%M%S).sqlite'
-```
-
-## 8. Scheduled discovery
-
-`src/jobs/radar-cycle.ts` finds active scannable tracks, queues daily work with an idempotency key containing `automation:<name>:<local-date>`, and drains at most `--max-jobs` through the same lease-protected worker. It does not create a second polling worker. Verify the helper first:
-
-```powershell
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'cd /home/sprite/prospect-radar/app && NODE_ENV=production PROSPECT_RADAR_RUNTIME_KIND=sprite PROSPECT_RADAR_RUNTIME_NAME=prospect-radar PROSPECT_RADAR_DURABLE_ROOT=/home/sprite PROSPECT_RADAR_DATA_DIR=/home/sprite/prospect-radar/data npm run radar-cycle -- --workspace-id c8fda26d-76b9-4fb1-95db-91abcac1dc47 --automation-name radar-daily --max-jobs 5'
-```
-
-Create the real platform automation in the workspace's IANA timezone. The example below uses `Africa/Lagos`, the selected demo workspace, and a weekday 06:00 schedule; adjust the cron, timezone, and workspace for a different target. The automation command uses `bash -lc` because Sprites automation args are argv, not shell syntax. `--exec` already wakes the Sprite, so do not add `--wake`; the CLI rejects that combination.
-
-```powershell
-fly sprites automations create radar-daily -s prospect-radar -o personal --cron "0 6 * * MON-FRI" --timezone Africa/Lagos --paused --exec --timeout 20m --after sleep_if_woken -- bash -lc 'cd /home/sprite/prospect-radar/app && NODE_ENV=production PROSPECT_RADAR_RUNTIME_KIND=sprite PROSPECT_RADAR_RUNTIME_NAME=prospect-radar PROSPECT_RADAR_DURABLE_ROOT=/home/sprite PROSPECT_RADAR_DATA_DIR=/home/sprite/prospect-radar/data npm run radar-cycle -- --workspace-id c8fda26d-76b9-4fb1-95db-91abcac1dc47 --automation-name radar-daily --max-jobs 5'
-```
-
-Start it paused, trigger it once, inspect the result, then resume:
-
-```powershell
-fly sprites automations list -s prospect-radar -o personal --json
-fly sprites automations run radar-daily -s prospect-radar -o personal
-fly sprites automations get radar-daily -s prospect-radar -o personal --json
-fly sprites automations resume radar-daily -s prospect-radar -o personal
-```
-
-A successful proof must show one durable run for the local date, the same idempotency key on a repeated trigger, and no duplicate job ownership. The automation uses the operator's Fly login only at creation time; no Fly control token is needed inside the Sprite.
-
-## 9. Readiness and live verification
-
-Sign in to the Sprite and open **Settings** or **Overview**. The readiness card reports explicit runtime identity, durable storage writability, embedded worker state, Box/Tavily required states, optional connectors, and the latest automation-queued discovery. A missing connector must show `setup`, a denied grant `restricted`, and an expired grant `reauthorization`; none is displayed as connected.
-
-Run a manual discovery and then a real automation trigger:
-
-1. Confirm Box evidence read and a generated-document round trip through the connector.
-2. Confirm a Tavily search and saved contribution with usage.
-3. Confirm the latest scheduled discovery appears in the readiness card.
-4. Open the run receipt from readiness, Radar, or Agent Activity and check provider → Box version → draft revision → approval → upload.
-5. Compare every claim to the dated redacted record template below.
-
-## 10. Restart, sleep, wake, and rollback
-
-1. Create a checkpoint before risky changes:
+- The pre-PostgreSQL Sprite backup (old SQLite data and application archive) and the current Sprite checkpoint `v1` are retained for recovery. PostgreSQL data is backed up/restored via Neon, not via Sprite filesystem checkpoints.
+- Create a new Sprite checkpoint before risky host-level changes:
 
 ```powershell
 fly sprites checkpoint create -s prospect-radar -o personal --comment "Prospect Radar verified baseline"
 ```
 
-2. Restart the HTTP service and confirm durable records and readiness still work:
+## 6. Live verification record — 2026-12-31 (UTC)
 
-```powershell
-fly sprites services restart http -s prospect-radar -o personal
-```
+All checks below were run from the operator workstation against the public Sprite URL and, for connector calls, from inside the Sprite. Test workspace/user data was removed afterwards; the production database contains the original owner workspace and platform admin only. No IDs, tokens, cookies, gateway URLs or provider responses are recorded here.
 
-3. Stop the Sprite, trigger the automation to wake it, wait for the automation to finish, then start the Sprite and confirm the data and page remain. A successful trigger on a stopped Sprite records exit 0 and then returns to sleep without discarding data. A direct HTTP request did **not** wake the stopped Sprite in this verification (it returned 503), so disable auto-idle while judges need immediate access:
+### Host, auth and isolation
 
-```powershell
-fly sprites stop -s prospect-radar -o personal
-fly sprites automations run radar-daily -s prospect-radar -o personal
-fly sprites automations get radar-daily -s prospect-radar -o personal --json
-fly sprites start -s prospect-radar -o personal
-fly sprites services status http -s prospect-radar -o personal
-fly sprites config update -s prospect-radar -o personal --no-auto-idle
-fly sprites services start http -s prospect-radar -o personal
-```
+- `GET /api/health` → HTTP 200, `runtime: "postgres"`, `app/database/worker/queue: ok`, heartbeat age 1–3 s (rechecked after rebuild and cleanup).
+- `/stage/login`, `/stage/signup`, `/admin/login` → 200. `/workspace/overview` → 307 to `/stage/workspace`; legacy `/overview` and `/api/auth/login` → 404. Unauthenticated `/api/stage/workspace` and `/api/admin/overview` → 401.
+- Existing owner sign-in → 200; workspace loaded as "Prospect Radar"; same-origin workspace rename → 200. Admin sign-in with password + TOTP → 200 `role=platform_owner`; admin overview → 200 aggregate data; wrong MFA → 401. Customer session denied admin (401); admin session denied stage (401).
+- Public signup → 200, verified owner workspace created distinct from the existing owner workspace; active verification token issued; verify-email endpoint → 200; forgot-password → 200 with reset token issued; reset-password endpoint → 200. Old password rejected (401); new password login → 200.
+- New customer workspace distinct from the owner workspace; forged `workspaceId` in a track payload → 422; old password login denied after reset.
+- Service logs contained one expected `platform_admin_login_failure` (`bad_totp`) from the wrong-MFA check and no `stage_auth_email_failed` events.
 
-4. If login, record counts, worker ownership, connectors, or restart checks fail, stop Sprite writes and reactivate the untouched Fly Machine. Keep the failed database for diagnosis; do not merge it with the baseline.
-5. Restore a checkpoint only after taking a fresh backup of the state that would be lost.
+### Resend (real connector, live send)
 
-```powershell
-fly sprites checkpoint restore <checkpoint-id> -s prospect-radar -o personal
-```
+- Signup and forgot-password dispatched real auth messages through the Resend connector with no failure log events. The connector does not permit listing/reading messages (list 403, retrieve 401), so the raw email links cannot be read back from the shared Resend account.
+- To exercise the verification and reset endpoints, the operator provisioned single-use test tokens directly for the temporary test user after the real signup/reset requests, then consumed them via the public endpoints. This is a test-method note, not a production flow.
+- Direct connector live send: `POST /emails` from `no-reply@theatomicshift.com` → HTTP 200 with message id. Delivery status read-back via `GET /emails/<id>` is not available through the connector (401).
+- Two test emails were sent to the operator's `+pr-sprite-<timestamp>` Outlook alias.
 
-The old Fly Machine and volume stay intact until the Sprite passes wake, restart, and connector verification and the retirement decision is recorded.
+### Box (real connector, live read/upload/import)
 
-## 11. Demo workspace seed and reset
+- Workspace Box connect → 201, returns `/stage/box?box=connected`; connection saved as `connected`; database row stores no provider token, no refresh token and no provider email (`token_key_id=connector`).
+- Root folder listing → 200 (`Drafts`, `Evidence`); `Evidence` approved for the workspace; folder listing → 200.
+- Connector upload of a unique text verification file into `Evidence` → HTTP 201 (saved, 116 bytes).
+- Stage file import → HTTP 200, file indexed, 1 evidence item created; evidence listing and database rows matched; parsed text matched the verification content.
+- Connector delete of the test file → HTTP 403 (delete is outside the connector's permitted operations). **The file `prospect-radar-sprite-verification-mybnl7s5.txt` remains in the Box `Evidence` folder and can be deleted manually in Box.** No other Box files were touched.
 
-Use a dedicated demo owner and workspace, never the owner's personal workspace. The seed creates or reuses a workspace only when it is already labelled `Demo — Sample Data`, then adds one sample profile, three active tracks, three public URLs, and clearly labelled illustrative opportunities. It creates no credentials beyond the operator-supplied demo owner and inserts no Box IDs, uploads, evidence files, or contact addresses.
+### Tavily (real connector, live discovery + schedule)
 
-From the Sprite's application directory, seed a new or existing dedicated demo owner. The script safely prompts for the password when it has to create the owner:
+- Usage endpoint before discovery: plan Researcher, plan usage 8, plan limit 1000.
+- Manual discovery job (owner consent + active career track) completed: `providerConfigured=true`, `queries=1`, `providerCalls=1`, `created=5`, `budgetExhausted=false`. Five real "product engineer London" job results were persisted as opportunities.
+- Schedule enabled with explicit consent and `intervalSeconds=604800` (weekly); schedule without consent → 422. The queued scheduled job was made due by the operator and processed via the tenant tick: completed in `mode=scheduled`, `queries=1`, `providerCalls=1`, `updated=5`; `lastRunAt` set, `nextRunAt` ~7 days ahead, and the next scheduled job queued for the future.
+- `usage_ledger` recorded exactly 2 completed Tavily request units (1 per run), within the 20/day and 200/month caps; no failed or reserved leftovers.
+- **Observation:** the Tavily connector `/usage` endpoint still reported plan usage 8 after the two connector-backed searches (rechecked later). Usage reporting via that endpoint appears delayed or attributed differently from the connector's search path; the app's per-workspace ledger enforced and recorded the requests. Check the Tavily dashboard before raising caps.
 
-```powershell
-fly sprites exec --tty -s prospect-radar -o personal -- bash -lc 'cd /home/sprite/prospect-radar/app && read -r -s -p "Demo password: " PROSPECT_RADAR_SEED_PASSWORD && echo && export PROSPECT_RADAR_SEED_PASSWORD && NODE_ENV=production PROSPECT_RADAR_RUNTIME_KIND=sprite PROSPECT_RADAR_RUNTIME_NAME=prospect-radar PROSPECT_RADAR_DURABLE_ROOT=/home/sprite PROSPECT_RADAR_DATA_DIR=/home/sprite/prospect-radar/data npm run seed-demo -- --username demo-owner'
-```
+### Gemini
 
-For a new owner, the command reports the selected workspace ID. If an existing username belongs to a workspace not labelled `Demo — Sample Data`, the seed refuses to continue; do not force it. Use a different demo username.
+- Connector model list → 200, 50 models, includes `gemini-2.5-flash-lite`.
+- Workspace consent flow: status `CONSENT_REQUIRED` → grant → `BUDGET_NOT_CONFIGURED` → extraction attempt returned HTTP 503 `MODEL_UNAVAILABLE` because live calls are disabled (zero provider calls) → consent withdrawn → `CONSENT_REQUIRED`. Usage ledger has zero Gemini rows. **No live Gemini call or spend occurred.**
 
-Take the dedicated demo baseline while the database is consistent:
+### Regression fixed during verification
 
-```powershell
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'cd /home/sprite/prospect-radar/app && NODE_ENV=production PROSPECT_RADAR_DURABLE_ROOT=/home/sprite PROSPECT_RADAR_DATA_DIR=/home/sprite/prospect-radar/data npm run backup -- --out /home/sprite/prospect-radar/backups/demo-baseline.sqlite'
-```
+- Discovery planned zero queries for a stage career track because the planner read legacy keys (`roles/titles/keywords`) while the track schema stores `targetRoles`. Fixed `src/modules/discovery/planner.ts` to include `targetRoles` for career tracks and added `tests/unit/career-plan.test.ts` coverage. The Sprite was rebuilt and restarted with the fix before the successful discovery runs.
 
-To reset local demo records later, stop writes, remove stale SQLite sidecar files, restore the dedicated baseline, and restart:
+### Cleanup
 
-```powershell
-fly sprites services stop http -s prospect-radar -o personal
-fly sprites exec -s prospect-radar -o personal -- bash -lc 'cd /home/sprite/prospect-radar/data && rm -f prospect-radar.sqlite-wal prospect-radar.sqlite-shm && cp /home/sprite/prospect-radar/backups/demo-baseline.sqlite prospect-radar.sqlite'
-fly sprites services start http -s prospect-radar -o personal
-```
+- Temporary test workspace/user, its evidence, Box connection, schedule, jobs, usage rows and auth tokens were deleted after verification (database verified: 1 user, 1 workspace, 1 platform admin remaining).
+- Temporary local files containing test credentials/state and the Sprite service JSON were deleted. Temporary remote probe scripts were deleted.
+- The Box verification file remains (connector delete not allowed) and should be removed manually in Box.
 
-This restores the database only. It does not delete files already uploaded to Box. Remove the demo's generated drafts in Box itself, and leave unrelated Box files untouched. Repopulate the Box demo folder through the real connector; never invent Box file IDs or present illustrative sample records as live uploads or live connector results.
+## 7. Testing checklist (operator / judge)
 
-## 12. Redacted verification log template
+1. Open https://prospect-radar-bkwpp.sprites.app and confirm the sign-in page loads; confirm `GET /api/health` returns 200 with all four checks `ok`.
+2. Sign in with the owner credentials held in the local operator files (not in this repository/docs) at `/stage/login`, confirm the "Prospect Radar" workspace loads, update a field, reload and confirm it persists.
+3. Open `/stage/signup` and confirm public registration is available; open `/stage/forgot-password` and confirm self-service recovery is available.
+4. Open `/admin/login`, sign in with the platform admin password + TOTP code, confirm the aggregate overview loads and a customer session cannot open `/admin`.
+5. Open `/stage/box`, confirm the organization Box connector is shown connected, approve a folder, and confirm files can be listed/imported into evidence. Remove the leftover verification file in Box.
+6. Open `/stage/jobs`: confirm worker/discovery/scheduled flags are on, enqueue a manual discovery and confirm the job completes with provider calls and persisted opportunities within the daily/monthly caps.
+7. Open `/stage/gemini`: confirm consent and budget gates are enforced and live model calls remain disabled until approved.
+8. Confirm legacy routes `/overview` and `/api/auth/login` return 404 and `/workspace/overview` redirects to `/stage/workspace`.
+9. Confirm the Fly Machine `prospect-radar-prod` remains stopped while the Sprite is active.
 
-Never include tokens, cookies, signed Box links, raw provider responses, account IDs, internal connector URLs, or database paths in a shared record.
+## 8. Pending approvals and blockers
 
-| Field | Value |
+| Item | Status | Needed to proceed |
+|---|---|---|
+| Gemini live calls | **Blocked** — live disabled, 503 `MODEL_UNAVAILABLE`, no spend | Operator approval of conservative model `gemini-2.5-flash-lite` and per-workspace budget caps (daily/monthly request units), budget configuration, then enable live flag. |
+| Support access + retention policy | **Pending** — proposed settings need operator approval | Approve support-access and retention settings before finalizing activation documentation. |
+| Box per-workspace OAuth | Not supported via org connector | Current flow uses the org Box connector with per-workspace folder allowlist/evidence isolation. Per-workspace OAuth would require a Box OAuth app (client credentials, redirect URI, token keyring). |
+| Resend delivery read-back | Not available via connector | Send works; list/retrieve is not permitted through the connector. Use the Resend dashboard for delivery status/bounces. |
+| Tavily usage endpoint lag | Observed | App ledger is authoritative for caps; verify dashboard usage before increasing caps. |
+| Box test file cleanup | Manual | Delete `prospect-radar-sprite-verification-mybnl7s5.txt` from the Box `Evidence` folder manually. |
+| Fly Machine fallback | Stopped intentionally | Keep stopped while Sprite writes; start only after stopping Sprite writes. |
+
+## 9. Rollback / fallback to the Fly Machine
+
+1. Stop Sprite writes first: `fly sprites services stop http -s prospect-radar -o personal`. Confirm no Sprite request path can write.
+2. Start the existing Fly Machine: `fly machine start <machine-id> -a prospect-radar-prod` (confirm its id with `fly machine list -a prospect-radar-prod`).
+3. Verify `https://prospect-radar-prod.fly.dev/api/health` returns 200 with app/database/worker/queue `ok`, then sign in there.
+4. Keep the Sprite stopped until the fallback decision is reversed. Never run both writers against the same PostgreSQL database and never merge divergent data.
+5. The fallback Fly image predates the Sprite connector transports and the planner `targetRoles` fix; credentials are direct env/Fly secrets on that host. Follow [fly-production-deployment.md](fly-production-deployment.md) for its flags.
+
+The Sprite's pre-PostgreSQL checkpoint/backups are for filesystem/host recovery only; PostgreSQL data recovery uses Neon (see [postgres-production-runbook.md](postgres-production-runbook.md)).
+
+## 10. Cost notes (verify in billing dashboards)
+
+| Item | Notes |
 |---|---|
-| Date and time | `<UTC timestamp>` |
-| Sprite | `prospect-radar` (personal organization) |
-| Source commit | `<commit>` |
-| Service URL | `https://<sprite-url>` |
-| Runtime / worker | sprite / `<state>` |
-| Storage | `<state>`; writable `<yes/no>` |
-| Box | `<connected/setup/restricted/reauthorization>`; operation `<read/upload/retrieve>`; result `<redacted>` |
-| Tavily | `<connected/setup/restricted/reauthorization>`; result count `<number>` |
-| Last scheduled run | run `<id>`; status `<status>`; duplicate check `<pass/fail>` |
-| Restart / wake | `<pass/fail>`; durable count check `<redacted-counts>` |
-| Failure/fallback | `<none or explicit decision>` |
+| Fly Personal organization | Free plan with card on file and a monthly usage credit; the Sprite's CPU/RAM usage counts against Fly org usage (check the Fly billing dashboard for the current cycle). |
+| Neon (Vercel-managed) | Free plan, $0/month (light single-customer load); upgrade optional if longer retention/PITR is needed. |
+| Resend | Existing account/domain; free-tier sending; no new paid plan purchased. |
+| Tavily | Existing Researcher plan (1000 monthly request cap on the account); approved app caps 20/day, 200/month keep spend bounded. |
+| Box | Existing account via connector; no new paid services purchased. |
+| Gemini | $0 — live calls disabled, no spend. |
 
-Keep the full underlying screenshots or logs only in the operator's approved private evidence store. Fixtures and mocks must be labelled as such and must not be presented as live connector proof.
-
-## 13. Redacted verification record — 2026-12-30 (UTC)
-
-| Field | Recorded value |
-|---|---|
-| Date and time | 2026-12-30, final local checks and live verification |
-| Sprite | `prospect-radar` (personal organization) |
-| Source commit | Recorded in the final submission commit and repository link |
-| Service URL | `https://prospect-radar-bkwpp.sprites.app` |
-| Runtime / worker | Node v26.10.0, npm 11.19.1; sprite runtime; embedded worker active; 33 built routes |
-| Storage | ready and writable under `/home/sprite`; app records persisted across restart |
-| Box | connected; live root read, folder creation, approved draft upload, and byte-for-byte retrieval verified; uploaded document was 905 bytes and its SHA-256 matched the approved revision |
-| Tavily | connected; authorized live probe returned a public result; career scan `f252f144-4a3b-47cb-91cc-6ba4fe25cc66` completed with one saved contribution, five opportunity results, and one reconciled request |
-| Scheduled automation | `radar-daily`, weekday 06:00 `Africa/Lagos`, 20-minute timeout, workspace `c8fda26d-76b9-4fb1-95db-91abcac1dc47`; first trigger created three completed jobs and a second trigger left the count at three; readiness linked run `d70ac6de-8496-4a99-8b0c-7773d08a2c4d` |
-| Restart / wake | service restart preserved all counts; after `sprites stop`, the automation woke the Sprite and exited 0; after restart the login page returned HTTP 200; counts at that check were workspaces 2, profiles 2, tracks 3, opportunities 18, generated documents 1, uploads 1, runs 4, jobs 4 |
-| Final demo trace | after the restart check, one live-sourced opportunity was given a manually authored cover letter, approved, and reconciled to Box; the run now has one saved contribution, five public sources, one output, and one approval, and the final generated-document and upload counts are 2 each |
-| Backup | `verification-20261230-150259.sqlite`; 888,832 bytes; integrity `ok`; SHA-256 `7eb232b7c70b58592cb21e6725331a4e48e27456d4506a9182030da2c6773bca` |
-| Fly Machine | old Machine `8592e4a4e5ee38` confirmed `stopped`; retained as rollback only |
-| Connector scope | Box grant is broad and named for this Sprite; the app additionally requires a per-workspace folder allowlist. Provider credentials remain in Fly and were not copied into the Sprite |
-| Unconnected optional providers | Gemini and GitHub remain `setup`; no claim of a connection |
-| Local checks | typecheck passed; 81 unit/integration files and 388 tests passed; all 53 Playwright E2E tests passed; production build passed with 33 routes. A preparation-page race found during the final run was fixed with a latest-request guard and the clean suite was rerun |
-| Judge access | Auto-idle is disabled for the judging window because direct HTTP requests returned 503 for a stopped Sprite. The scheduled automation can wake a stopped Sprite; an operator can start the service explicitly. Judge access still requires the app's own sign-in |
-| Failure/fallback | No failure requiring rollback. The old Machine remains untouched and stopped |
+No paid provider calls were made during this verification (Tavily's 2 requests used the existing account plan). Confirm actual monthly totals in each billing dashboard before relying on these figures.

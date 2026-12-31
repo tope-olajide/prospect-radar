@@ -165,7 +165,7 @@ export function JobsWorkbench({
       <Panel>
         <PanelHeader
           title="Manual worker trigger"
-          description="The background worker is off unless its staging flag is enabled."
+          description="The background worker runs when its deployment flag is enabled."
           action={
             <Button
               type="button"

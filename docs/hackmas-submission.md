@@ -25,7 +25,8 @@ The live proof used a dedicated demo account and a Box folder containing only de
 
 ## Why this is a Sprite submission
 
-- One Sprite owns one SQLite database, one embedded worker, and one HTTP service.
+- One Sprite runs the app, one embedded worker, and one HTTP service. The current PostgreSQL/Neon build (verified 2026-12-31) keeps data in Neon PostgreSQL through the Fly Neon connector and uses real Sprites connectors for Box, Resend, Tavily and Gemini; the SQLite/automation demo described below is the earlier verified baseline preserved in the demo video.
+- The current Sprite live checks cover public signup and password recovery (Resend connector), Box connector upload/import into workspace evidence, Tavily connector manual and weekly scheduled discovery with usage caps, Gemini consent/budget gates (live calls still disabled pending approval), platform admin MFA, and isolated workspaces.
 - The scheduler is a real Sprite automation at weekday 06:00 `Africa/Lagos`, with a bounded 20-minute run.
 - Two triggers on the same local day created three jobs total, one per active track, and did not duplicate them.
 - The automation woke a stopped Sprite and exited 0.

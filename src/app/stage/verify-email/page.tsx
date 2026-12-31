@@ -19,7 +19,7 @@ export default async function StageVerifyEmailPage({
       <main className="auth-page">
         <section className="auth-card">
           <div className="auth-brand">
-            <p className="eyebrow">Prospect Radar · Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Verification link unavailable</h1>
             <p className="muted">
               This verification link is invalid, expired or already used.

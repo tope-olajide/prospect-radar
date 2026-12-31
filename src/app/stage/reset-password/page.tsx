@@ -19,7 +19,7 @@ export default async function StageResetPasswordPage({
       <main className="auth-page">
         <section className="auth-card">
           <div className="auth-brand">
-            <p className="eyebrow">Prospect Radar · Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Reset link unavailable</h1>
             <p className="muted">
               This reset link is invalid, expired or already used.

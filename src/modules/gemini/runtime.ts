@@ -1,5 +1,7 @@
 import {
+  createDirectGeminiTransport,
   createGatewayGeminiTransport,
+  DIRECT_GEMINI_BASE_URL,
   type GeminiTransport,
 } from "@/integrations/gemini";
 import {
@@ -34,6 +36,23 @@ export function geminiStagingEnabled(): boolean {
 
 export function geminiLiveEnabled(): boolean {
   return process.env.GEMINI_STAGING_LIVE_ENABLED === "true";
+}
+
+function directGeminiApiKey(): string | null {
+  const value = process.env.GEMINI_API_KEY?.trim();
+  return value ? value : null;
+}
+
+function directGeminiBaseUrl(): string {
+  const value = process.env.GEMINI_API_BASE_URL?.trim();
+  if (!value) return DIRECT_GEMINI_BASE_URL;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:") return value.replace(/\/+$/, "");
+  } catch {
+    // Fall back to the fixed Google endpoint when the override is invalid.
+  }
+  return DIRECT_GEMINI_BASE_URL;
 }
 
 function isLoopbackPublicUrl(): boolean {
@@ -101,6 +120,23 @@ export async function getStagingGeminiRuntime(): Promise<StagingGeminiRuntime> {
       "MODEL_UNAVAILABLE",
       "Live model calls are disabled until a separately approved cap is in place. You can add profile facts manually.",
     );
+  }
+
+  const apiKey = directGeminiApiKey();
+  if (apiKey) {
+    const baseUrl = directGeminiBaseUrl();
+    return {
+      model,
+      routePath,
+      mode: "live",
+      connector: {
+        name: "gemini",
+        state: "connected",
+        baseUrl,
+        allowedOperations: ["generate"],
+      },
+      transport: createDirectGeminiTransport({ apiKey, baseUrl }),
+    };
   }
 
   let connector: DiscoveredConnector;

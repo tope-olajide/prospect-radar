@@ -30,8 +30,13 @@ WITH expected(table_name, privilege_name) AS (
     ('evidence_files', 'UPDATE'),
     ('evidence_items', 'SELECT'), ('evidence_items', 'INSERT'),
     ('evidence_items', 'DELETE'), ('fact_evidence', 'SELECT'),
-    ('review_flags', 'SELECT'), ('opportunities', 'SELECT'), ('opportunity_tracks', 'SELECT'),
-    ('source_observations', 'SELECT'), ('business_signals', 'SELECT'),
+    ('review_flags', 'SELECT'),
+    ('opportunities', 'SELECT'), ('opportunities', 'INSERT'),
+    ('opportunities', 'UPDATE'),
+    ('opportunity_tracks', 'SELECT'), ('opportunity_tracks', 'INSERT'),
+    ('opportunity_tracks', 'UPDATE'),
+    ('source_observations', 'SELECT'), ('source_observations', 'INSERT'),
+    ('business_signals', 'SELECT'),
     ('runs', 'SELECT'), ('run_jobs', 'SELECT'), ('run_steps', 'SELECT'),
     ('outbox', 'SELECT'), ('provider_contributions', 'SELECT'),
     ('jobs', 'SELECT'), ('jobs', 'INSERT'), ('jobs', 'UPDATE'),
@@ -53,11 +58,27 @@ WITH expected(table_name, privilege_name) AS (
     ('provider_policies', 'SELECT'), ('provider_cache', 'SELECT'),
     ('connector_readiness', 'SELECT'),
     ('gemini_consents', 'SELECT'), ('gemini_consents', 'INSERT'),
-    ('gemini_budgets', 'SELECT'),
+    ('gemini_budgets', 'SELECT'), ('gemini_budgets', 'INSERT'),
+    ('gemini_budgets', 'UPDATE'),
     ('gemini_request_results', 'SELECT'), ('gemini_request_results', 'INSERT'),
     ('provider_contribution_refs', 'SELECT'),
     ('usage_ledger', 'SELECT'), ('usage_ledger', 'INSERT'),
-    ('usage_ledger', 'UPDATE')
+    ('usage_ledger', 'UPDATE'),
+    ('platform_admin_users', 'SELECT'),
+    ('platform_admin_sessions', 'SELECT'), ('platform_admin_sessions', 'INSERT'),
+    ('platform_admin_sessions', 'UPDATE'),
+    ('platform_admin_audit', 'SELECT'), ('platform_admin_audit', 'INSERT'),
+    ('platform_admin_mfa', 'SELECT'), ('platform_admin_mfa', 'INSERT'),
+    ('platform_admin_mfa', 'UPDATE'),
+    ('platform_admin_recovery_codes', 'SELECT'),
+    ('platform_admin_recovery_codes', 'INSERT'),
+    ('platform_admin_recovery_codes', 'UPDATE'),
+    ('workspace_admin_controls', 'SELECT'), ('workspace_admin_controls', 'INSERT'),
+    ('workspace_admin_controls', 'UPDATE'),
+    ('workspace_admin_metrics', 'SELECT'),
+    ('operations_worker_heartbeats', 'SELECT'),
+    ('operations_worker_heartbeats', 'INSERT'),
+    ('operations_worker_heartbeats', 'UPDATE')
 ),
 actual AS (
   SELECT t.table_name, p.privilege_name
@@ -76,7 +97,11 @@ actual AS (
       ('gemini_request_results'), ('provider_contribution_refs'),
       ('workspace_schedules'), ('notification_settings'),
       ('notification_tokens'), ('notification_items'),
-      ('notification_outbox'), ('notification_outbox_items')
+      ('notification_outbox'), ('notification_outbox_items'),
+      ('platform_admin_users'), ('platform_admin_sessions'),
+      ('platform_admin_audit'), ('platform_admin_mfa'),
+      ('platform_admin_recovery_codes'), ('workspace_admin_controls'),
+      ('workspace_admin_metrics'), ('operations_worker_heartbeats')
     ) AS t(table_name)
     CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'))
       AS p(privilege_name)
@@ -115,8 +140,13 @@ WITH expected(table_name, privilege_name) AS (
     ('evidence_files', 'UPDATE'),
     ('evidence_items', 'SELECT'), ('evidence_items', 'INSERT'),
     ('evidence_items', 'DELETE'), ('fact_evidence', 'SELECT'),
-    ('review_flags', 'SELECT'), ('opportunities', 'SELECT'), ('opportunity_tracks', 'SELECT'),
-    ('source_observations', 'SELECT'), ('business_signals', 'SELECT'),
+    ('review_flags', 'SELECT'),
+    ('opportunities', 'SELECT'), ('opportunities', 'INSERT'),
+    ('opportunities', 'UPDATE'),
+    ('opportunity_tracks', 'SELECT'), ('opportunity_tracks', 'INSERT'),
+    ('opportunity_tracks', 'UPDATE'),
+    ('source_observations', 'SELECT'), ('source_observations', 'INSERT'),
+    ('business_signals', 'SELECT'),
     ('runs', 'SELECT'), ('run_jobs', 'SELECT'), ('run_steps', 'SELECT'),
     ('outbox', 'SELECT'), ('provider_contributions', 'SELECT'),
     ('jobs', 'SELECT'), ('jobs', 'INSERT'), ('jobs', 'UPDATE'),
@@ -138,11 +168,27 @@ WITH expected(table_name, privilege_name) AS (
     ('provider_policies', 'SELECT'), ('provider_cache', 'SELECT'),
     ('connector_readiness', 'SELECT'),
     ('gemini_consents', 'SELECT'), ('gemini_consents', 'INSERT'),
-    ('gemini_budgets', 'SELECT'),
+    ('gemini_budgets', 'SELECT'), ('gemini_budgets', 'INSERT'),
+    ('gemini_budgets', 'UPDATE'),
     ('gemini_request_results', 'SELECT'), ('gemini_request_results', 'INSERT'),
     ('provider_contribution_refs', 'SELECT'),
     ('usage_ledger', 'SELECT'), ('usage_ledger', 'INSERT'),
-    ('usage_ledger', 'UPDATE')
+    ('usage_ledger', 'UPDATE'),
+    ('platform_admin_users', 'SELECT'),
+    ('platform_admin_sessions', 'SELECT'), ('platform_admin_sessions', 'INSERT'),
+    ('platform_admin_sessions', 'UPDATE'),
+    ('platform_admin_audit', 'SELECT'), ('platform_admin_audit', 'INSERT'),
+    ('platform_admin_mfa', 'SELECT'), ('platform_admin_mfa', 'INSERT'),
+    ('platform_admin_mfa', 'UPDATE'),
+    ('platform_admin_recovery_codes', 'SELECT'),
+    ('platform_admin_recovery_codes', 'INSERT'),
+    ('platform_admin_recovery_codes', 'UPDATE'),
+    ('workspace_admin_controls', 'SELECT'), ('workspace_admin_controls', 'INSERT'),
+    ('workspace_admin_controls', 'UPDATE'),
+    ('workspace_admin_metrics', 'SELECT'),
+    ('operations_worker_heartbeats', 'SELECT'),
+    ('operations_worker_heartbeats', 'INSERT'),
+    ('operations_worker_heartbeats', 'UPDATE')
 ),
 actual AS (
   SELECT t.table_name, p.privilege_name
@@ -161,7 +207,11 @@ actual AS (
       ('gemini_request_results'), ('provider_contribution_refs'),
       ('workspace_schedules'), ('notification_settings'),
       ('notification_tokens'), ('notification_items'),
-      ('notification_outbox'), ('notification_outbox_items')
+      ('notification_outbox'), ('notification_outbox_items'),
+      ('platform_admin_users'), ('platform_admin_sessions'),
+      ('platform_admin_audit'), ('platform_admin_mfa'),
+      ('platform_admin_recovery_codes'), ('workspace_admin_controls'),
+      ('workspace_admin_metrics'), ('operations_worker_heartbeats')
     ) AS t(table_name)
     CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'))
       AS p(privilege_name)
@@ -186,3 +236,4 @@ SELECT
     AS can_delete_legacy_aliases,
   has_schema_privilege('pr_runtime', 'public', 'CREATE')
     AS can_create_in_public;
+

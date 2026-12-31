@@ -24,7 +24,7 @@ export default async function StagingWorkspacePage() {
       <div className="page-stack" style={{ width: "min(100%, 44rem)" }}>
         <header className="page-header">
           <div>
-            <p className="eyebrow">Prospect Radar · Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Workspace settings</h1>
             <p>Change the display name of the one workspace this account owns.</p>
           </div>
@@ -42,17 +42,15 @@ export default async function StagingWorkspacePage() {
 
         <section className="panel">
           <div className="panel-body stack-sm">
-            <h2 style={{ margin: 0 }}>What this staging slice includes</h2>
+            <h2 style={{ margin: 0 }}>What this workspace includes</h2>
             <p className="small muted" style={{ margin: 0 }}>
-              The operator-provisioned account and a verified staging signup each own a
-              private workspace, imported profile, facts and provenance, saved onboarding
-              progress and discovery tracks stored in PostgreSQL. Batch 2B also imports
-              evidence, opportunities, documents, discovery, jobs, provider policy, usage
-              and outbox state for read-only inspection. Slice 3 adds email/password
-              signup, email verification, resend, recovery and session revocation behind
-              the staging flags. Production signup, worker execution, scheduling, provider
-              calls and notification delivery remain disabled. The live service continues
-              to run on its existing SQLite path.
+              Your account owns a private workspace with a profile, facts and provenance,
+              saved onboarding progress and discovery tracks stored in PostgreSQL.
+              Evidence, opportunities, documents, jobs, provider policy, usage and outbox
+              state are available for inspection. Email and password sign-in, session
+              revocation and profile editing are enabled. Public signup, scheduling,
+              live provider calls and live email delivery remain disabled until the
+              operator enables them.
             </p>
           </div>
         </section>

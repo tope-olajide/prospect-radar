@@ -392,6 +392,16 @@ export async function bootstrapStagingOwner(
          VALUES ($1, $2, 'owner')`,
         [workspaceRow.rows[0].id, user.rows[0].id],
       );
+      await client.query(
+        `INSERT INTO profiles (id, workspace_id, updated_at)
+         VALUES ($1, $2, now())`,
+        [crypto.randomUUID(), workspaceRow.rows[0].id],
+      );
+      await client.query(
+        `INSERT INTO onboarding_state (workspace_id, updated_at)
+         VALUES ($1, now())`,
+        [workspaceRow.rows[0].id],
+      );
       return { userId: user.rows[0].id, workspaceId: workspaceRow.rows[0].id };
     });
   } catch (error) {

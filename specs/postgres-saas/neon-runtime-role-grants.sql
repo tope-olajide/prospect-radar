@@ -1,4 +1,4 @@
--- Run as the migration/owner role after applying migrations 0001 through 0013.
+-- Run as the migration/owner role after applying migrations 0001 through 0015.
 -- Create the pr_migrator and pr_runtime roles and grant database CONNECT as the
 -- Neon database owner before running this file. Never use this role for the
 -- application or give its connection URL to the web app.
@@ -47,7 +47,9 @@ GRANT SELECT, INSERT, DELETE ON public.evidence_items TO pr_runtime;
 -- operator-managed and read-only to the web role. Model results remain tenant
 -- scoped, while the usage ledger is the platform cost source of truth.
 GRANT SELECT, INSERT ON public.gemini_consents TO pr_runtime;
-GRANT SELECT ON public.gemini_budgets TO pr_runtime;
+-- Budgets stay read-only to customers; approved admin quota changes write here
+-- only inside a verified admin context. Row updates are audited separately.
+GRANT SELECT, INSERT, UPDATE ON public.gemini_budgets TO pr_runtime;
 GRANT SELECT, INSERT ON public.gemini_request_results TO pr_runtime;
 GRANT SELECT ON public.provider_contribution_refs TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.usage_ledger TO pr_runtime;
@@ -57,13 +59,19 @@ GRANT SELECT, INSERT, UPDATE ON public.usage_ledger TO pr_runtime;
 -- change adds a runtime write path. The legacy outbox remains read-only;
 -- Slice 9 uses the dedicated notification_* outbox instead.
 GRANT SELECT ON public.fact_evidence,
-  public.review_flags, public.opportunities, public.opportunity_tracks,
-  public.source_observations, public.business_signals, public.runs,
+  public.review_flags, public.business_signals, public.runs,
   public.run_jobs, public.run_steps, public.outbox,
   public.provider_contributions, public.packets, public.generated_documents,
   public.generated_document_facts, public.document_revisions, public.provider_policies,
   public.provider_cache, public.connector_readiness
   TO pr_runtime;
+
+-- Tavily discovery writes: the worker may create/refresh opportunities,
+-- link them to tracks and append source observations. Observations are
+-- append-only and no discovery table is granted DELETE.
+GRANT SELECT, INSERT, UPDATE ON public.opportunities, public.opportunity_tracks
+  TO pr_runtime;
+GRANT SELECT, INSERT ON public.source_observations TO pr_runtime;
 
 -- Slice 9 durable jobs and global worker leases. Tenant RLS plus the fenced
 -- lease token restrict every row operation; DELETE is intentionally absent.
@@ -81,6 +89,26 @@ GRANT SELECT, INSERT, UPDATE ON public.notification_tokens TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.notification_items TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.notification_outbox TO pr_runtime;
 GRANT SELECT, INSERT ON public.notification_outbox_items TO pr_runtime;
+
+-- Slice 10 platform administration. Identities can only be created and roles
+-- assigned by an operator connection; the runtime can resolve/administer
+-- sessions and append audit rows, and read/write operational controls. No
+-- DELETE on audit/identity/session rows and no tenant-content grants change.
+GRANT SELECT ON public.platform_admin_users TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.platform_admin_sessions TO pr_runtime;
+GRANT SELECT, INSERT ON public.platform_admin_audit TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.workspace_admin_controls TO pr_runtime;
+GRANT SELECT ON public.workspace_admin_metrics TO pr_runtime;
+-- platform_admin_bootstrap is operator-only and intentionally not granted.
+
+-- Slice 12 platform-admin MFA. TOTP secrets and recovery-code hashes are only
+-- reachable inside the verified admin context; there is no DELETE grant.
+GRANT SELECT, INSERT, UPDATE ON public.platform_admin_mfa TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.platform_admin_recovery_codes TO pr_runtime;
+
+-- Slice 11 operations health. Only aggregate worker counters/timestamps;
+-- no tenant content or credentials live here.
+GRANT SELECT, INSERT, UPDATE ON public.operations_worker_heartbeats TO pr_runtime;
 
 -- Explicitly verify the protected records stay inaccessible and the mapping is
 -- read-only through the table privilege path. (PUBLIC must not have been given
@@ -129,6 +157,46 @@ BEGIN
      OR NOT has_table_privilege('pr_runtime', 'public.notification_outbox', 'UPDATE')
      OR NOT has_table_privilege('pr_runtime', 'public.workspace_schedules', 'INSERT') THEN
     RAISE EXCEPTION 'pr_runtime lost a required Slice 9 permission';
+  END IF;
+  IF has_table_privilege('pr_runtime', 'public.platform_admin_users', 'INSERT')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_users', 'UPDATE')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_users', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_bootstrap', 'SELECT')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_bootstrap', 'INSERT')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_audit', 'UPDATE')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_audit', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_sessions', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_mfa', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_recovery_codes', 'DELETE') THEN
+    RAISE EXCEPTION 'pr_runtime has a disallowed platform-admin permission';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.platform_admin_sessions', 'INSERT')
+     OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_audit', 'INSERT')
+     OR NOT has_table_privilege('pr_runtime', 'public.workspace_admin_controls', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.workspace_admin_metrics', 'SELECT')
+     OR NOT has_table_privilege('pr_runtime', 'public.gemini_budgets', 'UPDATE') THEN
+    RAISE EXCEPTION 'pr_runtime lost a required Slice 10 permission';
+  END IF;
+  IF has_table_privilege('pr_runtime', 'public.opportunities', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.opportunity_tracks', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.source_observations', 'UPDATE')
+     OR has_table_privilege('pr_runtime', 'public.source_observations', 'DELETE') THEN
+    RAISE EXCEPTION 'pr_runtime has a disallowed discovery record permission';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.opportunities', 'INSERT')
+     OR NOT has_table_privilege('pr_runtime', 'public.opportunities', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.opportunity_tracks', 'INSERT')
+     OR NOT has_table_privilege('pr_runtime', 'public.opportunity_tracks', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.source_observations', 'INSERT') THEN
+    RAISE EXCEPTION 'pr_runtime lost a required discovery write permission';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.platform_admin_mfa', 'SELECT')
+     OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_mfa', 'INSERT')
+     OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_mfa', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_recovery_codes', 'SELECT')
+     OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_recovery_codes', 'INSERT')
+     OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_recovery_codes', 'UPDATE') THEN
+    RAISE EXCEPTION 'pr_runtime lost a required Slice 12 permission';
   END IF;
 END
 $$;

@@ -18,11 +18,11 @@ export default function StageSignupPage() {
       <main className="auth-page">
         <section className="auth-card">
           <div className="auth-brand">
-            <p className="eyebrow">Prospect Radar · Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Registration is disabled</h1>
             <p className="muted">
               This environment does not allow public sign-up. Existing accounts
-              can still use the staging sign-in. Email verification must also be
+              can still use the standard sign-in. Email verification must also be
               configured before registration can run.
             </p>
           </div>

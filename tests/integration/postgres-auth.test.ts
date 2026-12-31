@@ -147,6 +147,14 @@ describePg("PostgreSQL staging authentication", () => {
     expect(owners.rows[0].role).toBe("owner");
     expect(owners.rows[0].verified).not.toBeNull();
 
+    const scaffold = await isolated.pool.query<{ profile_count: number; onboarding_count: number }>(
+      `SELECT
+         (SELECT count(*)::int FROM profiles WHERE workspace_id = $1) AS profile_count,
+         (SELECT count(*)::int FROM onboarding_state WHERE workspace_id = $1) AS onboarding_count`,
+      [workspaceAId],
+    );
+    expect(scaffold.rows[0]).toEqual({ profile_count: 1, onboarding_count: 1 });
+
     await expect(
       bootstrapStagingOwner(isolated.pool, {
         email: EMAIL_A,

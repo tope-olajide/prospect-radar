@@ -332,7 +332,7 @@ export function NotificationsWorkbench({
       <Panel>
         <PanelHeader
           title="Outbox deliveries"
-          description="Staging delivery uses the mocked adapter. No provider credential is stored."
+          description="Live email delivery is disabled unless configured and approved. No provider credential is stored."
         />
         <PanelBody>
           {initialDeliveries.length === 0 ? (

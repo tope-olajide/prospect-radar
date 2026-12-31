@@ -37,6 +37,8 @@ Sprites automation (weekday 06:00 Africa/Lagos)
 
 The migration design, requirements, and task record live in [`specs/hackmas-sprites`](specs/hackmas-sprites). The operator path, including backup, sleep/wake, automation, and rollback, is in the [Sprite deployment runbook](docs/sprite-deployment-runbook.md).
 
+The PostgreSQL staging design and task record live in [`specs/postgres-saas`](specs/postgres-saas). Slice 10 admin controls and the Slice 11 production PostgreSQL cutover are prepared but not activated in production; see the [production PostgreSQL cutover and recovery runbook](docs/postgres-production-runbook.md), the [Slice 11 operator checklist](docs/slice11-operator-checklist.md) and the [Slice 11 readiness and rehearsal report](docs/slice11-readiness-report.md) for the required decisions, secret names (never values), health checks, ETL/restore/rollback commands and approval gates. Production still runs on SQLite until the approved cutover.
+
 ## Local development
 
 Requirements: Node 22 or newer, npm, and the native build tools needed by `better-sqlite3`. The production Sprite was validated on Node v26.10.0.

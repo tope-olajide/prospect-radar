@@ -264,6 +264,48 @@ function hasSafeRelativePath(value: string): boolean {
   return /^[A-Za-z0-9_./:-]+$/.test(value);
 }
 
+async function postGeminiGenerate(
+  fetchImpl: typeof fetch,
+  url: string,
+  headers: Record<string, string>,
+  request: GeminiRequest,
+  timeoutMs: number,
+): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const signal = request.signal
+    ? AbortSignal.any([request.signal, controller.signal])
+    : controller.signal;
+  try {
+    const response = await fetchImpl(url, {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({
+        model: request.model,
+        contents: [{ role: "user", parts: [{ text: request.prompt }] }],
+        generationConfig: { responseMimeType: "application/json" },
+      }),
+      signal,
+    });
+    if (!response.ok) {
+      throw new ProfileExtractionError(
+        "MODEL_UNAVAILABLE",
+        "The Gemini connector did not complete the request.",
+      );
+    }
+    return await response.json();
+  } catch (error) {
+    if (error instanceof ProfileExtractionError) throw error;
+    throw new ProfileExtractionError(
+      "MODEL_UNAVAILABLE",
+      "The Gemini connector is not reachable right now.",
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * The gateway injects provider credentials. We only call it when the connector
  * is discovered as connected, the operation is allowlisted, and an operator
@@ -284,39 +326,56 @@ export function createGatewayGeminiTransport(
         );
       }
       const base = connector.baseUrl.replace(/\/+$/, "");
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 25_000);
-      const signal = request.signal
-        ? AbortSignal.any([request.signal, controller.signal])
-        : controller.signal;
-      try {
-        const response = await fetchImpl(`${base}/${routeSuffix}`, {
-          method: "POST",
-          redirect: "error",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: request.model,
-            contents: [{ role: "user", parts: [{ text: request.prompt }] }],
-            generationConfig: { responseMimeType: "application/json" },
-          }),
-          signal,
-        });
-        if (!response.ok) {
-          throw new ProfileExtractionError(
-            "MODEL_UNAVAILABLE",
-            "The Gemini connector did not complete the request.",
-          );
-        }
-        return await response.json();
-      } catch (error) {
-        if (error instanceof ProfileExtractionError) throw error;
+      return postGeminiGenerate(
+        fetchImpl,
+        `${base}/${routeSuffix}`,
+        {},
+        request,
+        25_000,
+      );
+    },
+  };
+}
+
+export const DIRECT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
+
+/**
+ * Direct Google Generative Language transport for deployments (such as Fly.io)
+ * that cannot reach the Sprite connector gateway. The API key is sent only in
+ * the x-goog-api-key header and is never placed in the URL or error messages.
+ */
+export function createDirectGeminiTransport(options: {
+  apiKey: string;
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): GeminiTransport {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  return {
+    async generate(connector, request) {
+      const routeSuffix = process.env.PROSPECT_RADAR_GEMINI_GENERATE_PATH;
+      if (!connector.baseUrl || !routeSuffix || !hasSafeRelativePath(routeSuffix)) {
         throw new ProfileExtractionError(
           "MODEL_UNAVAILABLE",
-          "The Gemini connector is not reachable right now.",
+          "No verified Gemini API route is configured.",
         );
-      } finally {
-        clearTimeout(timer);
       }
+      const connectorBase = connector.baseUrl.replace(/\/+$/, "");
+      const url = `${connectorBase}/${routeSuffix}`;
+      const apiKey = options.apiKey.trim();
+      if (!apiKey) {
+        throw new ProfileExtractionError(
+          "MODEL_UNAVAILABLE",
+          "No Gemini API key is configured.",
+        );
+      }
+      return postGeminiGenerate(
+        fetchImpl,
+        url,
+        { "x-goog-api-key": apiKey },
+        request,
+        options.timeoutMs ?? 25_000,
+      );
     },
   };
 }

@@ -4,12 +4,19 @@ import {
   withPostgresTransaction,
   type PostgresTenantContext,
 } from "@/db/postgres/pool";
+import { isWorkspaceSuspended, WorkspaceSuspendedError } from "@/modules/admin/workspace-status";
 import {
   BoxOAuthError,
   boxOAuthConfigurationFromEnv,
   HttpBoxOAuthProvider,
   type BoxOAuthProvider,
 } from "@/integrations/box/oauth";
+import {
+  BOX_CONNECTOR_SUBJECT,
+  BOX_CONNECTOR_TOKEN_KEY_ID,
+  ConnectorBoxOAuthProvider,
+  isConnectorBoxProvider,
+} from "@/integrations/box/connector-provider";
 import { parseDocument, ParserError } from "@/modules/evidence/parsers";
 import { LocalBrowserBoxProviderDouble } from "@/integrations/box/oauth-test-double";
 import {
@@ -130,9 +137,14 @@ function toConnectionDto(
 }
 
 let localBrowserBoxProvider: LocalBrowserBoxProviderDouble | null = null;
+let connectorBoxProvider: ConnectorBoxOAuthProvider | null = null;
 
 export function getStagingBoxProvider(): BoxOAuthProvider | null {
   if (!BOX_STAGING_ENABLED()) return null;
+  if (process.env.PROSPECT_RADAR_SPRITE_CONNECTORS_ENABLED === "true") {
+    connectorBoxProvider ??= new ConnectorBoxOAuthProvider();
+    return connectorBoxProvider;
+  }
   if (!isBoxTokenEncryptionConfigured()) return null;
   if (process.env.BOX_STAGING_TEST_DOUBLE === "true") {
     const redirectUri = process.env.BOX_OAUTH_REDIRECT_URI ?? "";
@@ -202,6 +214,53 @@ export async function beginStagingBoxConnect(
   provider: BoxOAuthProvider,
   now = new Date(),
 ): Promise<{ authorizationUrl: string; expiresAt: string }> {
+  if (isConnectorBoxProvider(provider)) {
+    await provider.ensureConnected();
+    const connectionId = randomUUID();
+    const saved = await withPostgresTransaction(pool, tenant, async (client) => {
+      const result = await client.query<ConnectionRow>(
+        `INSERT INTO box_connections
+           (id, workspace_id, owner_user_id, provider_subject, provider_email,
+            encrypted_access_token, encrypted_refresh_token, token_key_id,
+            scopes_json, status, expires_at, connected_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, NULL, 'connector', NULL, $5, $6, 'connected',
+                 NULL, $7, $7, $7)
+         ON CONFLICT (workspace_id, provider_subject) DO UPDATE SET
+           owner_user_id = EXCLUDED.owner_user_id,
+           provider_email = NULL,
+           encrypted_access_token = 'connector',
+           encrypted_refresh_token = NULL,
+           token_key_id = EXCLUDED.token_key_id,
+           scopes_json = EXCLUDED.scopes_json,
+           status = 'connected',
+           expires_at = NULL,
+           connected_at = COALESCE(box_connections.connected_at, EXCLUDED.connected_at),
+           updated_at = EXCLUDED.updated_at,
+           revoked_at = NULL
+         RETURNING ${CONNECTION_COLUMNS}`,
+        [
+          connectionId,
+          tenant.workspaceId,
+          tenant.userId,
+          BOX_CONNECTOR_SUBJECT,
+          BOX_CONNECTOR_TOKEN_KEY_ID,
+          JSON.stringify(provider.scopes),
+          now,
+        ],
+      );
+      return result.rows[0];
+    });
+    if (!saved) {
+      throw new BoxOAuthError(
+        "BOX_OAUTH_INVALID_RESPONSE",
+        "Box connection was not saved.",
+      );
+    }
+    return {
+      authorizationUrl: "/stage/box?box=connected",
+      expiresAt: now.toISOString(),
+    };
+  }
   const state = randomUUID() + "." + randomUUID();
   const stateId = randomUUID();
   const verifier = generatePkceVerifier();
@@ -297,6 +356,11 @@ async function consumeOAuthState(
 function connectionTokens(
   connection: ConnectionRow,
 ): { accessToken: string; refreshToken: string | null } {
+  if (connection.token_key_id === BOX_CONNECTOR_TOKEN_KEY_ID) {
+    // Connector-backed connections hold no provider token on the Sprite; the
+    // gateway injects the organization credential per request.
+    return { accessToken: "", refreshToken: null };
+  }
   const accessToken = decryptIntegrationSecret(
     {
       ciphertext: connection.encrypted_access_token,
@@ -855,7 +919,8 @@ export async function rotateStagingBoxTokenKeys(
          FROM box_connections
         WHERE workspace_id = $1
           AND status = 'connected'
-          AND token_key_id <> $2`,
+          AND token_key_id <> $2
+          AND token_key_id <> 'connector'`,
       [tenant.workspaceId, keyring.activeKeyId],
     );
     for (const connection of result.rows) {

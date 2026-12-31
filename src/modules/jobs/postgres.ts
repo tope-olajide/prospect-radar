@@ -5,6 +5,7 @@ import {
   withPostgresTransaction,
   type PostgresTenantContext,
 } from "@/db/postgres/pool";
+import { isWorkspaceSuspended } from "@/modules/admin/workspace-status";
 
 export const STAGING_JOB_STATES = [
   "queued",
@@ -200,6 +201,7 @@ export async function claimStagingJob(
          SELECT id
            FROM jobs
           WHERE workspace_id = $1
+            AND NOT workspace_is_suspended(workspace_id)
             AND attempts < max_attempts
             AND (
               (state = 'queued' AND available_at <= now())
@@ -278,7 +280,8 @@ export async function claimNextStagingJob(
       `WITH candidate AS (
          SELECT id
            FROM jobs
-          WHERE attempts < max_attempts
+          WHERE NOT workspace_is_suspended(workspace_id)
+            AND attempts < max_attempts
             AND (
               (state = 'queued' AND available_at <= now())
               OR (state = 'running' AND lease_until IS NOT NULL AND lease_until <= now())
@@ -349,6 +352,12 @@ export async function enqueueStagingJob(
       throw new StagingJobError(
         "OWNER_REQUIRED",
         "Only the verified workspace owner can enqueue this job.",
+      );
+    }
+    if (await isWorkspaceSuspended(client, tenant.workspaceId)) {
+      throw new StagingJobError(
+        "WORKSPACE_SUSPENDED",
+        "This workspace is suspended and cannot run jobs.",
       );
     }
     const id = randomUUID();

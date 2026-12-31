@@ -26,6 +26,10 @@ export type PostgresAccessContext = {
   loginIdentifier?: string | null;
   workerId?: string | null;
   notificationTokenHash?: string | null;
+  adminUserId?: string | null;
+  adminSessionId?: string | null;
+  adminLoginIdentifier?: string | null;
+  adminSessionTokenHash?: string | null;
 };
 
 function validateSchema(schema: string): string {
@@ -98,6 +102,10 @@ const CONTEXT_SETTINGS: Array<{
   { key: "loginIdentifier", setting: "app.login_identifier" },
   { key: "workerId", setting: "app.worker_id" },
   { key: "notificationTokenHash", setting: "app.notification_token_hash" },
+  { key: "adminUserId", setting: "app.admin_user_id" },
+  { key: "adminSessionId", setting: "app.admin_session_id" },
+  { key: "adminLoginIdentifier", setting: "app.admin_login_identifier" },
+  { key: "adminSessionTokenHash", setting: "app.admin_session_token_hash" },
 ];
 
 /**

@@ -8,6 +8,5 @@ node_modules
 .env.*
 *.log
 tsconfig.tsbuildinfo
-tests
 docs
 specs

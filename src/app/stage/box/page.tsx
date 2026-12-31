@@ -23,12 +23,12 @@ export default async function StagingBoxPage() {
       <div className="page-stack" style={{ width: "min(100%, 62rem)" }}>
         <header className="page-header">
           <div>
-            <p className="eyebrow">Prospect Radar · Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Box connections</h1>
             <p>
-              Connect {workspace.name}&apos;s own Box account, choose an approved folder,
-              and import evidence. This staging page never uses a platform-wide Box
-              connection.
+              Connect {workspace.name} to Box, choose the folders this workspace
+              approves, and import evidence. Box credentials are not stored on this
+              server; access stays limited to the folders the workspace approves.
             </p>
           </div>
           <div className="row">

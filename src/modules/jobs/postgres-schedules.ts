@@ -4,6 +4,7 @@ import {
   withPostgresTransaction,
   type PostgresTenantContext,
 } from "@/db/postgres/pool";
+import { isWorkspaceSuspended } from "@/modules/admin/workspace-status";
 
 export const SCHEDULED_DISCOVERY_KIND = "discovery.scheduled" as const;
 const MIN_INTERVAL_SECONDS = 300;
@@ -200,6 +201,12 @@ export async function updateStagingSchedule(
 
   return withPostgresTransaction(pool, tenant, async (client) => {
     await assertOwner(client, tenant);
+    if (await isWorkspaceSuspended(client, tenant.workspaceId)) {
+      throw new StagingScheduleError(
+        "WORKSPACE_SUSPENDED",
+        "This workspace is suspended and cannot change schedules.",
+      );
+    }
     const existingResult = await client.query<ScheduleRow>(
       `SELECT * FROM workspace_schedules
         WHERE workspace_id = $1 AND kind = $2 FOR UPDATE`,

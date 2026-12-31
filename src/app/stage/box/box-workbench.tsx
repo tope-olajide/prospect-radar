@@ -63,7 +63,7 @@ export function BoxWorkbench({
     else if (result === "denied") setError("Box authorization was declined.");
     else if (result === "invalid") setError("That Box authorization response was invalid.");
     else if (result === "unavailable") {
-      setError("Box authorization is not configured for staging.");
+      setError("Box authorization is not configured for this deployment.");
     } else if (result === "box_oauth_denied") {
       setError("That Box authorization request was invalid, expired or already used.");
     } else if (result === "box_restricted") {
@@ -205,9 +205,9 @@ export function BoxWorkbench({
         </div>
         <div className="panel-body stack-sm">
           <p className="small muted" style={{ margin: 0 }}>
-            Each workspace owns its Box authorization. Tokens stay on the server, are
-            encrypted at rest, and are never shown in this page. Box access is read-only
-            for the documents you select.
+            Each workspace approves its own Box folders and imports evidence only from
+            those folders. Provider credentials are handled by the Box connection and are
+            never shown in this page. Box access is read-only for the documents you select.
           </p>
           <div className="row">
             <button
@@ -221,8 +221,8 @@ export function BoxWorkbench({
           </div>
           {!configured ? (
             <p className="small muted" role="status" style={{ margin: 0 }}>
-              Box is disabled for staging until its operator credentials and encryption
-              keyring are configured. Manual profile and evidence entry remain available.
+              Box is disabled until its operator credentials or the Box connector
+              are configured. Manual profile and evidence entry remain available.
             </p>
           ) : null}
         </div>
@@ -382,9 +382,9 @@ export function BoxWorkbench({
 
       <section className="panel">
         <div className="panel-body stack-sm">
-          <h2 style={{ margin: 0 }}>Staging boundary</h2>
+          <h2 style={{ margin: 0 }}>Service boundary</h2>
           <p className="small muted" style={{ margin: 0 }}>
-            Box is an optional staging integration. This page cannot use a shared platform
+            Box is an optional integration. This page cannot use a shared platform
             Box token, start a background sync, or expose provider tokens. Disconnecting
             stops future access while previously imported evidence stays in this
             workspace&apos;s records.

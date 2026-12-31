@@ -36,12 +36,12 @@ async function postStageJson(
 }
 
 function statusMessage(response: Response | null): string {
-  if (!response) return "Unable to reach the staging service. Please try again.";
+  if (!response) return "Unable to reach the service. Please try again.";
   if (response.status === 429) {
     return "Too many attempts. Wait a moment before trying again.";
   }
   if (response.status === 503) {
-    return "Email verification is not configured in this staging environment.";
+    return "Email verification is not configured for this deployment.";
   }
   if (response.status === 403) {
     return "The form expired. Please reload and try again.";
@@ -89,7 +89,7 @@ function SuccessCard({
   links: Array<{ href: string; label: string }>;
 }) {
   return (
-    <AuthLayout eyebrow="Prospect Radar · Staging" title={title}>
+    <AuthLayout eyebrow="Prospect Radar" title={title}>
       <div className="stack-sm">
         <p className="alert alert-success" role="status">
           {message}
@@ -149,7 +149,7 @@ export function StageSignupForm() {
     return (
       <SuccessCard
         title="Check your inbox to activate your workspace"
-        message="If this email can be registered, a verification link is on its way. Open it to activate your private workspace. Staging uses a local test email adapter, not live email delivery."
+        message="If this email can be registered, a verification link is on its way. Open it to activate your private workspace. Email delivery is not enabled for this deployment."
         links={[
           { href: "/stage/resend-verification", label: "Resend verification" },
           { href: "/stage/login", label: "Back to sign in" },
@@ -159,7 +159,7 @@ export function StageSignupForm() {
   }
 
   return (
-    <AuthLayout eyebrow="Prospect Radar · Staging" title="Create your private workspace">
+    <AuthLayout eyebrow="Prospect Radar" title="Create your private workspace">
       <p className="muted">
         Start with an email and password. You will verify your email before the
         workspace opens.
@@ -267,7 +267,7 @@ export function StageVerifyEmailForm({ token }: { token: string }) {
   }
 
   return (
-    <AuthLayout eyebrow="Prospect Radar · Staging" title="Verify your email">
+    <AuthLayout eyebrow="Prospect Radar" title="Verify your email">
       <p className="muted">
         Confirm that this email belongs to you. The link can be used once.
       </p>
@@ -332,7 +332,7 @@ function EmailOnlyForm({
   }
 
   return (
-    <AuthLayout eyebrow="Prospect Radar · Staging" title={title}>
+    <AuthLayout eyebrow="Prospect Radar" title={title}>
       <p className="muted">{description}</p>
       <form className="auth-form" method="post" onSubmit={handleSubmit}>
         <div className="field">
@@ -383,7 +383,7 @@ export function StageForgotPasswordForm() {
       description="Enter the verified email attached to your account. We will send a short-lived, single-use reset link."
       buttonLabel="Send reset link"
       successTitle="Check your inbox"
-      successMessage="If a verified account exists for that address, a password reset link is on its way. Staging uses a local test email adapter, not live email delivery."
+      successMessage="If a verified account exists for that address, a password reset link is on its way. Email delivery is not enabled for this deployment."
     />
   );
 }
@@ -440,7 +440,7 @@ export function StageResetPasswordForm({ token }: { token: string }) {
   }
 
   return (
-    <AuthLayout eyebrow="Prospect Radar · Staging" title="Choose a new password">
+    <AuthLayout eyebrow="Prospect Radar" title="Choose a new password">
       <form className="auth-form" method="post" onSubmit={handleSubmit}>
         <div className="field">
           <label className="field-label" htmlFor="reset-password">

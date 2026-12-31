@@ -31,12 +31,12 @@ export default async function StagingJobsPage() {
       <div className="page-stack" style={{ width: "min(100%, 58rem)" }}>
         <header className="page-header">
           <div>
-            <p className="eyebrow">Prospect Radar - Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Jobs and schedules</h1>
             <p>
               Durable PostgreSQL work for {workspace.name}. The background worker is
-              disabled by default; run one tenant-scoped tick manually to demonstrate
-              mocked processing.
+              enabled on this deployment; you can also run one tenant-scoped tick manually
+              to process queued work.
             </p>
           </div>
           <div className="row">

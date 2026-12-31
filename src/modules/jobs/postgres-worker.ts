@@ -24,10 +24,20 @@ import {
 } from "./postgres";
 import { SCHEDULED_DISCOVERY_KIND } from "./postgres-schedules";
 import {
+  readTavilyCaps,
+  runPostgresTavilyDiscovery,
+} from "@/modules/discovery/postgres";
+import {
+  discoverSpriteConnector,
+  spriteConnectorsEnabled,
+  type ConnectorDiscoverer,
+} from "@/integrations/sprite-connectors";
+import {
   dispatchStagingOutbox,
   type StagingNotificationAdapter,
   type StagingTestSinkOptions,
 } from "@/modules/notifications/postgres-dispatch";
+import { recordWorkerHeartbeat } from "@/modules/operations/postgres-health";
 
 const MAX_RETRY_DELAY_MS = 15 * 60 * 1000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,6 +72,10 @@ export interface StagingWorkerRunOptions {
   now?: () => Date;
   notificationAdapter?: StagingNotificationAdapter;
   testSink?: StagingTestSinkOptions | null;
+  /** Test seam for Tavily discovery calls; production uses global fetch. */
+  discoveryFetcher?: typeof fetch;
+  /** Test seam for Sprite connector discovery. */
+  connectorDiscoverer?: ConnectorDiscoverer;
 }
 
 export interface StagingWorkerHandle {
@@ -160,9 +174,73 @@ type HandlerOutcome =
   | { type: "retry"; code: string; message: string; delayMs: number }
   | { type: "fail"; code: string; message: string };
 
+type DiscoveryExecutionSummary = {
+  providerConfigured: boolean;
+  providerCalls: number;
+  queries: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  budgetExhausted: boolean;
+};
+
+async function executeDiscovery(
+  pool: Pool,
+  tenant: PostgresTenantContext,
+  claimId: string,
+  options: StagingWorkerRunOptions,
+): Promise<DiscoveryExecutionSummary> {
+  const apiKey = process.env.TAVILY_API_KEY?.trim();
+  let connectorBaseUrl: string | undefined;
+  if (!apiKey) {
+    if (spriteConnectorsEnabled()) {
+      const connector = await discoverSpriteConnector("tavily", "search", {
+        discover: options.connectorDiscoverer,
+      });
+      connectorBaseUrl = connector?.baseUrl;
+    }
+    if (!connectorBaseUrl) {
+      // No provider credential means no external call; the job still reports
+      // a summary so staging flag/schedule behaviour remains observable.
+      return {
+        providerConfigured: false,
+        providerCalls: 0,
+        queries: 0,
+        created: 0,
+        updated: 0,
+        skipped: 0,
+        budgetExhausted: false,
+      };
+    }
+  }
+  const caps = readTavilyCaps(process.env);
+  if (!caps.ok) {
+    throw new StagingWorkerPermanentError(caps.code, caps.message);
+  }
+  const execution = await runPostgresTavilyDiscovery(pool, tenant, {
+    jobId: claimId,
+    apiKey: apiKey || undefined,
+    connectorBaseUrl,
+    caps: caps.caps,
+    fetchImpl: options.discoveryFetcher,
+    now: options.now?.(),
+  });
+  return {
+    providerConfigured: true,
+    providerCalls: execution.providerCalls,
+    queries: execution.queries,
+    created: execution.created,
+    updated: execution.updated,
+    skipped: execution.skipped,
+    budgetExhausted: execution.budgetExhausted,
+  };
+}
+
 async function runManualDiscovery(
   pool: Pool,
   tenant: PostgresTenantContext,
+  claimId: string,
+  options: StagingWorkerRunOptions,
 ): Promise<HandlerOutcome> {
   if (!isPostgresStagingDiscoveryEnabled()) {
     throw new StagingWorkerPermanentError(
@@ -170,30 +248,28 @@ async function runManualDiscovery(
       "Discovery jobs are disabled on this staging deployment.",
     );
   }
-  const summary = await withPostgresTransaction(pool, tenant, async (client) => {
-    const owner = await client.query(
-      `SELECT 1 FROM workspace_memberships
-        WHERE workspace_id = $1 AND user_id = $2 AND role = 'owner'`,
-      [tenant.workspaceId, tenant.userId],
-    );
-    if (!owner.rows[0]) {
-      throw new StagingWorkerPermanentError(
-        "INVALID_TENANT_CONTEXT",
-        "The claimed job owner no longer belongs to this workspace.",
-      );
-    }
-    return summarizeDiscovery(client, tenant.workspaceId);
-  });
+  const execution = await executeDiscovery(pool, tenant, claimId, options);
+  const summary = await withPostgresTransaction(pool, tenant, (client) =>
+    summarizeDiscovery(client, tenant.workspaceId),
+  );
   return {
     type: "complete",
-    result: { status: "completed", mode: "manual", summary },
+    result: {
+      status: "completed",
+      mode: "manual",
+      provider: "tavily",
+      ...execution,
+      summary,
+    },
   };
 }
 
 async function runScheduledDiscovery(
   pool: Pool,
   tenant: PostgresTenantContext,
+  claimId: string,
   now: Date,
+  options: StagingWorkerRunOptions,
 ): Promise<HandlerOutcome> {
   if (!isPostgresStagingScheduledDiscoveryEnabled()) {
     throw new StagingWorkerPermanentError(
@@ -201,18 +277,25 @@ async function runScheduledDiscovery(
       "Scheduled discovery is disabled on this staging deployment.",
     );
   }
-  return withPostgresTransaction(pool, tenant, async (client) => {
-    const owner = await client.query(
-      `SELECT 1 FROM workspace_memberships
-        WHERE workspace_id = $1 AND user_id = $2 AND role = 'owner'`,
-      [tenant.workspaceId, tenant.userId],
+  const scheduleReady = await withPostgresTransaction(pool, tenant, async (client) => {
+    const result = await client.query<{ enabled: boolean; consent: boolean }>(
+      `SELECT enabled, consent
+         FROM workspace_schedules
+        WHERE workspace_id = $1 AND kind = $2`,
+      [tenant.workspaceId, SCHEDULED_DISCOVERY_KIND],
     );
-    if (!owner.rows[0]) {
-      throw new StagingWorkerPermanentError(
-        "INVALID_TENANT_CONTEXT",
-        "The claimed job owner no longer belongs to this workspace.",
-      );
-    }
+    const schedule = result.rows[0];
+    return Boolean(schedule && schedule.enabled && schedule.consent);
+  });
+  if (!scheduleReady) {
+    return {
+      type: "fail",
+      code: "SCHEDULE_DISABLED",
+      message: "The workspace schedule is disabled or lacks consent.",
+    };
+  }
+  const execution = await executeDiscovery(pool, tenant, claimId, options);
+  return withPostgresTransaction(pool, tenant, async (client) => {
     const scheduleResult = await client.query<{
       enabled: boolean;
       consent: boolean;
@@ -286,6 +369,8 @@ async function runScheduledDiscovery(
       result: {
         status: "completed",
         mode: "scheduled",
+        provider: "tavily",
+        ...execution,
         summary,
         nextRunAt: runAtIso,
       },
@@ -352,12 +437,12 @@ async function executeClaimedJob(
 ): Promise<HandlerOutcome> {
   if (claim.kind === "discovery.manual") {
     validateJobPayload(claim, []);
-    return runManualDiscovery(pool, tenant);
+    return runManualDiscovery(pool, tenant, claim.id, options);
   }
   if (claim.kind === SCHEDULED_DISCOVERY_KIND) {
     validateJobPayload(claim, []);
     const now = options.now?.() ?? new Date();
-    return runScheduledDiscovery(pool, tenant, now);
+    return runScheduledDiscovery(pool, tenant, claim.id, now, options);
   }
   if (claim.kind === "notification.dispatch") {
     return runNotificationDispatch(pool, tenant, claim, options);
@@ -383,10 +468,14 @@ function safeFailure(error: unknown): { code: string; message: string; permanent
     typeof (error as { code?: unknown }).code === "string"
       ? ((error as { code: string }).code || "JOB_EXECUTION_FAILED").slice(0, 120)
       : "JOB_EXECUTION_FAILED";
+  const permanent =
+    error !== null &&
+    typeof error === "object" &&
+    (error as { permanent?: unknown }).permanent === true;
   return {
     code,
     message: "The background job failed before it could complete.",
-    permanent: false,
+    permanent,
   };
 }
 
@@ -395,6 +484,13 @@ export async function runStagingWorkerTick(
   options: StagingWorkerRunOptions = {},
 ): Promise<StagingWorkerTickResult> {
   const workerId = options.workerId?.trim() || `staging-worker-${process.pid}`;
+  if (!options.tenant) {
+    try {
+      await recordWorkerHeartbeat(pool, workerId);
+    } catch (error) {
+      logError("PostgreSQL worker heartbeat failed", errorSummary(error));
+    }
+  }
   const claim = options.tenant
     ? await claimStagingJob(pool, {
         tenant: options.tenant,

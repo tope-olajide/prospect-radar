@@ -28,7 +28,8 @@ describePg("PostgreSQL migration runner", () => {
     const first = await runPostgresMigrations(isolated.pool);
     expect(first.applied).toEqual([
       "0001", "0002", "0003", "0004", "0005", "0006",
-      "0007", "0008", "0009", "0010", "0011", "0012", "0013",
+      "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015",
+      "0016",
     ]);
     expect(first.alreadyApplied).toEqual([]);
 
@@ -36,7 +37,8 @@ describePg("PostgreSQL migration runner", () => {
     expect(second.applied).toEqual([]);
     expect(second.alreadyApplied).toEqual([
       "0001", "0002", "0003", "0004", "0005", "0006",
-      "0007", "0008", "0009", "0010", "0011", "0012", "0013",
+      "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015",
+      "0016",
     ]);
 
     const tables = await isolated.pool.query<{ table_name: string }>(
@@ -71,10 +73,17 @@ describePg("PostgreSQL migration runner", () => {
       "notification_settings",
       "notification_tokens",
       "onboarding_state",
+      "operations_worker_heartbeats",
       "opportunities",
       "opportunity_tracks",
       "outbox",
       "packets",
+      "platform_admin_audit",
+      "platform_admin_bootstrap",
+      "platform_admin_mfa",
+      "platform_admin_recovery_codes",
+      "platform_admin_sessions",
+      "platform_admin_users",
       "postgres_migrations",
       "profile_facts",
       "profiles",
@@ -92,6 +101,8 @@ describePg("PostgreSQL migration runner", () => {
       "usage_ledger",
       "users",
       "worker_leases",
+      "workspace_admin_controls",
+      "workspace_admin_metrics",
       "workspace_memberships",
       "workspace_schedules",
       "workspaces",
@@ -179,7 +190,8 @@ describePg("PostgreSQL migration runner", () => {
 
       const second = await runPostgresMigrations(existing.pool);
       expect(second.applied).toEqual([
-        "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013",
+        "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015",
+        "0016",
       ]);
       expect(second.alreadyApplied).toEqual(["0001", "0002"]);
       const retained = await existing.pool.query<{ name: string }>(
@@ -211,9 +223,10 @@ describePg("PostgreSQL migration runner", () => {
       const applied = [...left.applied, ...right.applied];
       expect(applied).toEqual([
         "0001", "0002", "0003", "0004", "0005", "0006",
-        "0007", "0008", "0009", "0010", "0011", "0012", "0013",
+        "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015",
+        "0016",
       ]);
-      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(13);
+      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(16);
     } finally {
       await fresh.teardown();
     }
@@ -278,3 +291,4 @@ describePg("PostgreSQL migration runner", () => {
     expect(after.rowCount).toBe(0);
   });
 });
+

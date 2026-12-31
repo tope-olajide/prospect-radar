@@ -26,7 +26,7 @@ test.describe("PostgreSQL staging workspace journey", () => {
 
     await signIn(page);
     await expect(page.getByRole("heading", { name: "Workspace settings" })).toBeVisible();
-    await expect(page.getByText("What this staging slice includes")).toBeVisible();
+    await expect(page.getByText("What this workspace includes")).toBeVisible();
 
     await page.getByLabel("Display name").fill(nextName);
     await page.getByRole("button", { name: "Save workspace name" }).click();

@@ -20,7 +20,7 @@ export default async function StagingUnsubscribePage({
     <main className="auth-page">
       <section className="auth-card">
         <div className="auth-brand">
-          <p className="eyebrow">Prospect Radar - Staging</p>
+          <p className="eyebrow">Prospect Radar</p>
           <h1>Email preferences</h1>
           {preview.valid ? (
             <p className="muted">

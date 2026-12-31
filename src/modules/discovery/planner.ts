@@ -82,7 +82,7 @@ export function buildSearchPlan(
           ]
         : track.type === "project"
           ? [...strings(preferences.projectTypes)]
-          : []),
+          : [...strings(preferences.targetRoles)]),
       ...strings(preferences.roles),
       ...strings(preferences.titles),
       ...strings(preferences.keywords),

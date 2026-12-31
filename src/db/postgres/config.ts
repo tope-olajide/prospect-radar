@@ -18,6 +18,17 @@ export function isPostgresStagingSignupEnabled(): boolean {
   );
 }
 
+/**
+ * Platform administration is a separate, default-off staging capability.
+ * Production activation requires explicit operator approval outside this slice.
+ */
+export function isPostgresStagingAdminEnabled(): boolean {
+  return (
+    isPostgresStagingEnabled() &&
+    process.env.POSTGRES_STAGING_ADMIN_ENABLED === "true"
+  );
+}
+
 function postgresUrl(value: string | undefined, label: string): string {
   if (!value) {
     throw new Error(`${label} is not configured`);

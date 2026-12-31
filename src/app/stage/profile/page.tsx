@@ -30,7 +30,7 @@ export default async function StagingProfilePage() {
       <div className="page-stack" style={{ width: "min(100%, 56rem)" }}>
         <header className="page-header">
           <div>
-            <p className="eyebrow">Prospect Radar · Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Profile and tracks</h1>
             <p>
               Review the imported profile, its recorded provenance, saved onboarding
@@ -79,9 +79,9 @@ export default async function StagingProfilePage() {
 
         <section className="panel">
           <div className="panel-body stack-sm">
-            <h2 style={{ margin: 0 }}>Staging boundary</h2>
+            <h2 style={{ margin: 0 }}>Service boundary</h2>
             <p className="small muted" style={{ margin: 0 }}>
-              This page is PostgreSQL staging only. Provider access remains disabled
+              Provider access remains disabled
               unless an operator configures it and the owner grants current consent.
               Model calls also require an active workspace budget; worker execution and
               the production path remain disabled.

@@ -31,12 +31,12 @@ export default async function StagingNotificationsPage() {
       <div className="page-stack" style={{ width: "min(100%, 58rem)" }}>
         <header className="page-header">
           <div>
-            <p className="eyebrow">Prospect Radar - Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Notifications</h1>
             <p>
               Verify the owner address, choose opportunity alert preferences and inspect
               the tenant-scoped outbox for {workspace.name}. Delivery uses a labelled
-              mocked double in staging; no live email is sent.
+              mocked adapter unless live email delivery is configured and approved.
             </p>
           </div>
           <div className="row">

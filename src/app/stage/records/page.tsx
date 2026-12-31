@@ -62,7 +62,7 @@ export default async function StagingRecordsPage() {
       <div className="page-stack" style={{ width: "min(100%, 70rem)" }}>
         <header className="page-header">
           <div>
-            <p className="eyebrow">Prospect Radar · Staging</p>
+            <p className="eyebrow">Prospect Radar</p>
             <h1>Imported records</h1>
             <p>
               Read-only inspection of the evidence, opportunities, documents and discovery
@@ -366,9 +366,9 @@ export default async function StagingRecordsPage() {
 
         <section className="panel">
           <div className="panel-body stack-sm">
-            <h2 style={{ margin: 0 }}>Staging boundary</h2>
+            <h2 style={{ margin: 0 }}>Service boundary</h2>
             <p className="small muted" style={{ margin: 0 }}>
-              This is an operator-only PostgreSQL staging view. Imported jobs, runs,
+              This is a read-only view of imported state. Imported jobs, runs,
               provider policies and outbox rows are displayed as state only. No worker is
               started here, no provider call is made, no notification is delivered and no
               scheduling is enabled. The live service still uses its existing SQLite
