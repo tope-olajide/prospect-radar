@@ -76,6 +76,12 @@ const TENANT_TABLES = [
   "sessions",
   "users",
   "auth_tokens",
+  "workspace_schedules",
+  "notification_settings",
+  "notification_tokens",
+  "notification_items",
+  "notification_outbox",
+  "notification_outbox_items",
 ];
 
 describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {

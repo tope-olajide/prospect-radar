@@ -1,4 +1,4 @@
--- Run as the migration/owner role after applying migrations 0001 through 0008.
+-- Run as the migration/owner role after applying migrations 0001 through 0013.
 -- Create the pr_migrator and pr_runtime roles and grant database CONNECT as the
 -- Neon database owner before running this file. Never use this role for the
 -- application or give its connection URL to the web app.
@@ -54,15 +54,33 @@ GRANT SELECT, INSERT, UPDATE ON public.usage_ledger TO pr_runtime;
 
 -- Batch 2B imported records are shown in the staging review screens but are
 -- not written by the web runtime. Keep these SELECT-only until a reviewed
--- change adds a runtime write path.
+-- change adds a runtime write path. The legacy outbox remains read-only;
+-- Slice 9 uses the dedicated notification_* outbox instead.
 GRANT SELECT ON public.fact_evidence,
   public.review_flags, public.opportunities, public.opportunity_tracks,
-  public.source_observations, public.business_signals, public.jobs, public.runs,
-  public.run_jobs, public.run_steps, public.outbox, public.worker_leases,
+  public.source_observations, public.business_signals, public.runs,
+  public.run_jobs, public.run_steps, public.outbox,
   public.provider_contributions, public.packets, public.generated_documents,
   public.generated_document_facts, public.document_revisions, public.provider_policies,
   public.provider_cache, public.connector_readiness
   TO pr_runtime;
+
+-- Slice 9 durable jobs and global worker leases. Tenant RLS plus the fenced
+-- lease token restrict every row operation; DELETE is intentionally absent.
+GRANT SELECT, INSERT, UPDATE ON public.jobs TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.worker_leases TO pr_runtime;
+
+-- Workspace scheduling stays disabled and without consent until explicitly
+-- changed by the verified workspace owner.
+GRANT SELECT, INSERT, UPDATE ON public.workspace_schedules TO pr_runtime;
+
+-- Tenant-scoped notification settings, tokens, items and outbox. Payloads are
+-- encrypted by the runtime before storage; no provider credentials live here.
+GRANT SELECT, INSERT, UPDATE ON public.notification_settings TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.notification_tokens TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.notification_items TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.notification_outbox TO pr_runtime;
+GRANT SELECT, INSERT ON public.notification_outbox_items TO pr_runtime;
 
 -- Explicitly verify the protected records stay inaccessible and the mapping is
 -- read-only through the table privilege path. (PUBLIC must not have been given
@@ -96,6 +114,21 @@ BEGIN
   END IF;
   IF NOT has_table_privilege('pr_runtime', 'public.generated_documents', 'SELECT') THEN
     RAISE EXCEPTION 'pr_runtime lost read access to imported staging records';
+  END IF;
+  IF has_table_privilege('pr_runtime', 'public.jobs', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.notification_outbox', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.notification_tokens', 'DELETE') THEN
+    RAISE EXCEPTION 'pr_runtime must not delete durable jobs or notification evidence';
+  END IF;
+  IF has_table_privilege('pr_runtime', 'public.outbox', 'INSERT')
+     OR has_table_privilege('pr_runtime', 'public.outbox', 'UPDATE') THEN
+    RAISE EXCEPTION 'legacy outbox must remain read-only';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.jobs', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.worker_leases', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.notification_outbox', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.workspace_schedules', 'INSERT') THEN
+    RAISE EXCEPTION 'pr_runtime lost a required Slice 9 permission';
   END IF;
 END
 $$;

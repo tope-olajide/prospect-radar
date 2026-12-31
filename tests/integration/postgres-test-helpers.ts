@@ -76,6 +76,33 @@ export async function restrictGeminiRuntimePrivileges(
   );
 }
 
+/** Apply the Slice 9 durable-evidence and least-privilege runtime limits. */
+export async function restrictSlice9RuntimePrivileges(
+  isolated: IsolatedPostgres,
+  runtime: RuntimePostgresRole,
+): Promise<void> {
+  await isolated.admin.query(
+    `REVOKE DELETE ON
+       ${isolated.schema}.jobs,
+       ${isolated.schema}.worker_leases,
+       ${isolated.schema}.workspace_schedules,
+       ${isolated.schema}.notification_settings,
+       ${isolated.schema}.notification_tokens,
+       ${isolated.schema}.notification_items,
+       ${isolated.schema}.notification_outbox,
+       ${isolated.schema}.notification_outbox_items
+     FROM ${runtime.role}`,
+  );
+  await isolated.admin.query(
+    `REVOKE UPDATE, DELETE ON ${isolated.schema}.notification_outbox_items
+     FROM ${runtime.role}`,
+  );
+  await isolated.admin.query(
+    `REVOKE INSERT, UPDATE, DELETE ON ${isolated.schema}.outbox
+     FROM ${runtime.role}`,
+  );
+}
+
 export async function createRuntimePostgresRole(
   isolated: IsolatedPostgres,
 ): Promise<RuntimePostgresRole> {

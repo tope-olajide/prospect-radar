@@ -79,8 +79,12 @@ const TRACK_LABEL: Record<string, string> = {
   project: "Project",
 };
 
-function authenticatedRadarLink(origin: string, opportunityId?: string): string {
-  const url = new URL("/workspace/radar", origin);
+function authenticatedRadarLink(
+  origin: string,
+  opportunityId?: string,
+  radarPath = "/workspace/radar",
+): string {
+  const url = new URL(radarPath, origin);
   if (opportunityId) url.searchParams.set("opportunity", opportunityId);
   return url.toString();
 }
@@ -90,6 +94,7 @@ function renderItem(
   origin: string,
   textLines: string[],
   htmlLines: string[],
+  radarPath: string,
 ): void {
   const typeLabels = item.trackTypes.map((type) => TRACK_LABEL[type] ?? type).join(", ") || "Opportunity";
   textLines.push(`Opportunity: ${item.title}`);
@@ -97,7 +102,7 @@ function renderItem(
   textLines.push(`Match reasons: ${item.matchReasons.join(" ")}`);
   textLines.push(`Source: ${item.source.provider} (${item.source.availability})`);
   textLines.push(`Uncertainty: ${item.source.uncertainty}`);
-  textLines.push(`View in Radar: ${authenticatedRadarLink(origin, item.opportunityId)}`);
+  textLines.push(`View in Radar: ${authenticatedRadarLink(origin, item.opportunityId, radarPath)}`);
   if (safeExternalUrl(item.source.url)) textLines.push(`Source link: ${item.source.url}`);
 
   htmlLines.push(`<h2>${escapeHtml(item.title)}</h2>`);
@@ -112,20 +117,27 @@ function renderItem(
   );
   htmlLines.push(`<p><strong>Uncertainty:</strong> ${escapeHtml(item.source.uncertainty)}</p>`);
   htmlLines.push(
-    `<p><a href="${escapeHtml(authenticatedRadarLink(origin, item.opportunityId))}">View this opportunity in Radar</a></p>`,
+    `<p><a href="${escapeHtml(authenticatedRadarLink(origin, item.opportunityId, radarPath))}">View this opportunity in Radar</a></p>`,
   );
   const source = safeExternalUrl(item.source.url);
   if (source) htmlLines.push(`<p><a href="${escapeHtml(source)}">Open the source page</a></p>`);
 }
 
+export interface RenderNotificationPaths {
+  confirmPath?: string;
+  unsubscribePath?: string;
+  radarPath?: string;
+}
+
 export function renderNotificationEmail(
   payload: FrozenPayload,
   origin: string,
+  paths: RenderNotificationPaths = {},
 ): RenderedEmail {
   const textLines: string[] = [];
   const htmlLines: string[] = [];
   if (payload.kind === "verification") {
-    const link = new URL("/confirm-email", origin);
+    const link = new URL(paths.confirmPath ?? "/confirm-email", origin);
     link.searchParams.set("token", payload.token);
     textLines.push("Confirm this owner email address for Prospect Radar:");
     textLines.push(link.toString());
@@ -150,13 +162,27 @@ export function renderNotificationEmail(
   if (payload.kind === "alert") {
     textLines.push("A qualified opportunity matches your saved alert preferences.");
     htmlLines.push("<h1>A qualified opportunity matches your saved alert preferences.</h1>");
-    renderItem(payload.item, origin, textLines, htmlLines);
+    renderItem(
+      payload.item,
+      origin,
+      textLines,
+      htmlLines,
+      paths.radarPath ?? "/workspace/radar",
+    );
   } else {
     textLines.push("Your opportunity digest contains newly qualified matches.");
     htmlLines.push("<h1>Your opportunity digest</h1>");
-    for (const item of payload.items) renderItem(item, origin, textLines, htmlLines);
+    for (const item of payload.items) {
+      renderItem(
+        item,
+        origin,
+        textLines,
+        htmlLines,
+        paths.radarPath ?? "/workspace/radar",
+      );
+    }
   }
-  const unsubscribe = new URL("/unsubscribe", origin);
+  const unsubscribe = new URL(paths.unsubscribePath ?? "/unsubscribe", origin);
   unsubscribe.searchParams.set("token", payload.unsubscribeToken);
   textLines.push(`Turn off opportunity emails: ${unsubscribe.toString()}`);
   htmlLines.push(`<p><a href="${escapeHtml(unsubscribe.toString())}">Turn off opportunity emails</a></p>`);

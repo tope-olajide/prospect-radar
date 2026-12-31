@@ -48,6 +48,59 @@ export function requirePostgresStagingDatabaseUrl(): string {
   );
 }
 
+/** Background worker execution is a separate, default-off staging switch. */
+export function isPostgresStagingWorkerEnabled(): boolean {
+  return (
+    isPostgresStagingEnabled() &&
+    process.env.POSTGRES_STAGING_WORKER_ENABLED === "true"
+  );
+}
+
+/** Manual discovery jobs are gated independently and default to off. */
+export function isPostgresStagingDiscoveryEnabled(): boolean {
+  return (
+    isPostgresStagingEnabled() &&
+    process.env.POSTGRES_STAGING_DISCOVERY_ENABLED === "true"
+  );
+}
+
+/** Scheduled discovery additionally requires an explicit platform gate. */
+export function isPostgresStagingScheduledDiscoveryEnabled(): boolean {
+  return (
+    isPostgresStagingDiscoveryEnabled() &&
+    process.env.POSTGRES_STAGING_SCHEDULED_DISCOVERY_ENABLED === "true"
+  );
+}
+
+export function postgresStagingWorkerPollMs(): number {
+  const raw = Number(process.env.POSTGRES_STAGING_WORKER_POLL_MS);
+  if (!Number.isFinite(raw)) return 2000;
+  return Math.max(50, Math.min(60_000, Math.trunc(raw)));
+}
+
+/**
+ * Optional worker URL. It may be a narrower role than the web runtime, but it
+ * must never be the migration/owner URL used to apply schema changes.
+ */
+export function requirePostgresStagingWorkerDatabaseUrl(): string {
+  if (!isPostgresStagingWorkerEnabled()) {
+    throw new Error("PostgreSQL staging worker is not enabled");
+  }
+  const workerValue = process.env.POSTGRES_STAGING_WORKER_DATABASE_URL?.trim();
+  if (workerValue) {
+    const workerUrl = postgresUrl(
+      workerValue,
+      "POSTGRES_STAGING_WORKER_DATABASE_URL",
+    );
+    const migrationValue = process.env.POSTGRES_STAGING_MIGRATION_URL?.trim();
+    if (migrationValue && workerUrl === migrationValue) {
+      throw new Error("The worker must not use the migration database URL");
+    }
+    return workerUrl;
+  }
+  return requirePostgresStagingDatabaseUrl();
+}
+
 /** A separate role owns migrations and staging operator bootstrap. */
 export function requirePostgresStagingMigrationUrl(): string {
   if (!isPostgresStagingEnabled()) {

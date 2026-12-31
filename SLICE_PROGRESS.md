@@ -82,3 +82,31 @@ Production remains on SQLite. Each entry is local staging evidence, not PM accep
 - AC-8.7 remains live-unverified until an operator approves a Gemini route/credentials, confirmed free/paid terms and a measured live cap.
 - D4/D9 budget defaults and spend authorization remain pending; no default budget is authorized and the feature remains off unless explicitly configured.
 - No background or scheduled model calls exist; manual profile entry remains available when Gemini is unavailable.
+
+## Slice 9 - Tenant-aware scheduling, jobs and notifications
+
+**Status:** Implemented and locally verified with labelled mocked delivery; awaiting PM acceptance. Live Resend/email verification: **unverified** (no approved live provider credentials or sender-domain check; zero live email calls and zero spend claimed). Scheduled discovery remains disabled by default.
+
+**Implemented**
+- Added forward migration 0013 with tenant-bound durable job lifecycle columns, owner-membership constraints, worker-only global claim context, workspace schedules, and notification settings/tokens/items/outbox tables with forced RLS and composite tenant keys.
+- Replaced the SQLite job lease path in PostgreSQL staging with `FOR UPDATE SKIP LOCKED` claims, configurable worker polling, fenced lease tokens, idempotent completion, bounded retry/backoff, poison-job terminal handling, expired-lease recovery and cancellation.
+- Carried verified tenant context from claim through execution, retry and completion; missing, revoked and payload-supplied tenant context or tenant-like payload IDs are rejected.
+- Enforced per-workspace schedule consent/settings and execution-time feature flags. Schedules default disabled with no consent and no seeded rows; enabling requires explicit owner consent and creates a future scheduled job; disabling cancels queued scheduled jobs.
+- Kept the background worker default-off behind `POSTGRES_STAGING_WORKER_ENABLED`, with manual tenant-scoped worker ticks available for staging demonstration. Worker configuration rejects using the migration URL.
+- Enforced verified-address-only delivery, consent and suppression immediately before dispatch, encrypted recipient/payload storage, token hashing, single-use verification, and a generic opt-out token that revokes consent and cancels pending alerts.
+- Added a labelled mocked delivery adapter and local test sink; every delivered row records `delivery_mode = 'mocked'`, and provider credentials are neither stored nor logged.
+- Added owner-facing staging pages and routes for jobs/schedules, notifications, verification and unsubscribe, plus least-privilege runtime-role grants/checks for all Slice 9 tables.
+
+**Verification evidence (2026-12-31, local disposable PostgreSQL 16)**
+- `TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/pr_test npm test -- tests/integration/postgres-jobs.test.ts tests/integration/postgres-notifications.test.ts` - 2 files, 15 tests passed (single claim under concurrency, idempotent completion, expired-lease recovery/fencing, A/B isolation, composite constraints, tenant-context rejection, poison/retry exhaustion/cancellation, schedule consent/disable, execution-time flags, worker flag smoke and migration-URL rejection, verified/suppressed/opted-out pre-send checks, mocked delivery, bounded retries, token hashing/RLS, test-email quota and digest freeze).
+- Full PostgreSQL integration sweep: `npm test -- <12 postgres-*.test.ts suites>` with `TEST_DATABASE_URL` - 12 files, 71 tests passed.
+- Full suite: `npm test` - 82 files passed, 17 skipped; 391 tests passed, 93 skipped.
+- `npm run typecheck` - passed.
+- `npm run build` - passed.
+- `npx playwright test --config playwright.stage.config.ts tests/e2e/postgres-stage-slice9.spec.ts` against a local staging server with `POSTGRES_STAGING_WORKER_ENABLED=false`, `POSTGRES_STAGING_DISCOVERY_ENABLED=false` and `POSTGRES_STAGING_SCHEDULED_DISCOVERY_ENABLED=false` - 1 browser journey passed: owner signup/verification, notification verification job queued, manual worker tick completed from `/stage/jobs`, verification link consumed once, test email queued, manual tick completed, and outbox showed `Mode: mocked` with a `mocked-` delivery reference. The journey used the local mocked sink only; no live provider was called.
+- Migrations applied: 0001 through 0013 on a fresh local staging database using the migration role; the runtime role was restricted with `specs/postgres-saas/neon-runtime-role-grants.sql` and used by the staging server.
+
+**Known boundary**
+- AC-9.7: live delivery is not implemented or verified; all automated and browser evidence is labelled mocked delivery.
+- Scheduled discovery automatic activation requires PM approval and remains off in staging; manual job triggers were used for the demonstration.
+- Resend credentials, verified sender domain and bounce/complaint processing remain external prerequisites for a future approved live check.
