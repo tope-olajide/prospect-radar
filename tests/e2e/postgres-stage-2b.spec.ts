@@ -5,11 +5,11 @@ const username = process.env.POSTGRES_STAGE_2B_E2E_USERNAME;
 const password = process.env.POSTGRES_STAGE_2B_E2E_PASSWORD;
 
 async function signIn(page: Page) {
-  await page.goto("/stage/login");
+  await page.goto("/login");
   await page.getByLabel("Email or username").fill(username ?? "");
   await page.getByLabel("Password").fill(password ?? "");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/stage/workspace");
+  await page.waitForURL("**/workspace");
 }
 
 test.describe("PostgreSQL batch 2B imported records journey", () => {

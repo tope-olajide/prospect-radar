@@ -44,7 +44,7 @@ async function findEmail(to: string, purpose: AuthTestEmail["purpose"]) {
 }
 
 async function signUpAndVerify(page: Page, email: string): Promise<void> {
-  await page.goto("/stage/signup");
+  await page.goto("/signup");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
@@ -53,11 +53,11 @@ async function signUpAndVerify(page: Page, email: string): Promise<void> {
   await page.goto(message.link);
   await page.getByRole("button", { name: "Verify email" }).click();
   await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
-  await page.goto("/stage/login");
+  await page.goto("/login");
   await page.getByLabel("Email or username").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/stage/workspace");
+  await page.waitForURL("**/workspace");
 }
 
 async function setBudgetForEmail(email: string, limitUnits: number) {
@@ -115,7 +115,7 @@ test.describe("PostgreSQL Slice 8 Gemini extraction journey", () => {
     const email = `gemini-browser-${Date.now()}-${randomUUID().slice(0, 8)}@example.test`;
     await signUpAndVerify(page, email);
     await setBudgetForEmail(email, 1);
-    await page.goto("/stage/profile");
+    await page.goto("/workspace/profile");
 
     await expect(
       page.getByRole("heading", { name: "Gemini-assisted profile extraction" }),

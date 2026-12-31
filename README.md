@@ -138,6 +138,8 @@ PostgreSQL integration tests use a disposable schema when `TEST_DATABASE_URL` is
 
 A repeatable browser smoke script is at `scripts/verify-ui-pg.ts`. It signs in, adds a manual profile fact, creates and approves a document, visits every Field Desk area, checks the legacy redirect, opens the command palette and signs out. It requires a running PostgreSQL-backed app and `UI_E2E_BASE_URL`, `UI_E2E_EMAIL` and `UI_E2E_PASSWORD`.
 
+A read-only deployment check is at `scripts/verify-live-fielddesk.ts`. It signs in, visits every canonical workspace route, captures screenshots in `artifacts/prod-ui/`, checks a legacy route redirect and the command palette, then signs out. It does not create or approve live data and uses the same `UI_E2E_*` variables.
+
 Latest local verification (2026-12-31, PostgreSQL 18.4 test database):
 
 - `npm run typecheck`: passed.

@@ -54,7 +54,7 @@ function uniqueEmail(label: string): string {
 }
 
 async function signUp(page: Page, email: string): Promise<void> {
-  await page.goto("/stage/signup");
+  await page.goto("/signup");
   await expect(
     page.getByRole("heading", { name: "Create your private workspace" }),
   ).toBeVisible();
@@ -68,11 +68,11 @@ async function signUp(page: Page, email: string): Promise<void> {
 }
 
 async function signIn(page: Page, identifier: string, password: string): Promise<void> {
-  await page.goto("/stage/login");
+  await page.goto("/login");
   await page.getByLabel("Email or username").fill(identifier);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/stage/workspace");
+  await page.waitForURL("**/workspace");
 }
 
 async function verifyFromEmail(
@@ -124,7 +124,7 @@ test.describe("PostgreSQL Slice 3 self-service registration journey", () => {
       observe(pageA);
       await signUp(pageA, emailA);
 
-      await pageA.goto("/stage/workspace");
+      await pageA.goto("/workspace");
       await expect(pageA).toHaveURL(/\/stage\/login$/);
 
       await pageA.getByLabel("Email or username").fill(emailA);
@@ -157,8 +157,8 @@ test.describe("PostgreSQL Slice 3 self-service registration journey", () => {
       await expect(pageB.getByText(`Signed in as ${emailB}`)).toBeVisible();
 
       await pageA.getByRole("button", { name: "Sign out" }).click();
-      await pageA.waitForURL("**/stage/login");
-      await pageA.goto("/stage/forgot-password");
+      await pageA.waitForURL("**/login");
+      await pageA.goto("/forgot-password");
       await pageA.locator("#auth-email").fill(emailA);
       await pageA.getByRole("button", { name: "Send reset link" }).click();
       await expect(pageA.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
@@ -178,7 +178,7 @@ test.describe("PostgreSQL Slice 3 self-service registration journey", () => {
         "invalid, expired or already used",
       );
 
-      await pageA.goto("/stage/login");
+      await pageA.goto("/login");
       await pageA.getByLabel("Email or username").fill(emailA);
       await pageA.getByLabel("Password").fill(PASSWORD);
       await pageA.getByRole("button", { name: "Sign in" }).click();
@@ -187,7 +187,7 @@ test.describe("PostgreSQL Slice 3 self-service registration journey", () => {
       );
       await pageA.getByLabel("Password").fill(NEW_PASSWORD);
       await pageA.getByRole("button", { name: "Sign in" }).click();
-      await pageA.waitForURL("**/stage/workspace");
+      await pageA.waitForURL("**/workspace");
       await expect(pageA.getByLabel("Display name")).toHaveValue(privateName);
       await expect(pageB.getByText(`Signed in as ${emailB}`)).toBeVisible();
 

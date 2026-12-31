@@ -50,7 +50,7 @@ function uniqueEmail(label: string): string {
 }
 
 async function signUp(page: Page, email: string): Promise<void> {
-  await page.goto("/stage/signup");
+  await page.goto("/signup");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
@@ -68,16 +68,16 @@ async function verifyFromEmail(page: Page, email: string): Promise<void> {
 }
 
 async function signIn(page: Page, identifier: string): Promise<void> {
-  await page.goto("/stage/login");
+  await page.goto("/login");
   await page.getByLabel("Email or username").fill(identifier);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/stage/workspace");
+  await page.waitForURL("**/workspace");
 }
 
 async function openProfile(page: Page): Promise<void> {
   await page.getByRole("link", { name: "Open profile and tracks" }).click();
-  await page.waitForURL("**/stage/profile");
+  await page.waitForURL("**/workspace/profile");
   await expect(page.getByRole("heading", { name: "Profile and tracks" })).toBeVisible();
 }
 
@@ -159,7 +159,7 @@ test.describe("PostgreSQL Slice 5 manual profile and onboarding journey", () => 
       await expect(pageA.locator("main .alert-success")).toHaveText("Step 2 saved.");
       await pageA.getByRole("link", { name: "Workspace settings" }).click();
       await pageA.getByRole("button", { name: "Sign out" }).click();
-      await pageA.waitForURL("**/stage/login");
+      await pageA.waitForURL("**/login");
 
       await signIn(pageA, emailA);
       await openProfile(pageA);
@@ -195,9 +195,9 @@ test.describe("PostgreSQL Slice 5 manual profile and onboarding journey", () => 
       await career.getByLabel("Preferences (JSON)").fill(JSON.stringify({ targetRoles: ["Platform Engineer"] }));
       await career.getByRole("button", { name: "Save career track" }).click();
       await expect(pageA.locator("main .alert-success")).toHaveText("Career track saved.");
-      await pageA.goto("/stage/workspace");
+      await pageA.goto("/workspace");
       await pageA.getByRole("button", { name: "Sign out" }).click();
-      await pageA.waitForURL("**/stage/login");
+      await pageA.waitForURL("**/login");
       await signIn(pageA, emailA);
       await openProfile(pageA);
       const careerAfterSignIn = pageA.getByRole("form", { name: "Career track settings" });

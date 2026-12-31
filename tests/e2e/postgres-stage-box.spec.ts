@@ -42,7 +42,7 @@ async function findEmail(to: string, purpose: AuthTestEmail["purpose"]) {
 }
 
 async function signUpAndVerify(page: Page, email: string): Promise<void> {
-  await page.goto("/stage/signup");
+  await page.goto("/signup");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
@@ -51,11 +51,11 @@ async function signUpAndVerify(page: Page, email: string): Promise<void> {
   await page.goto(message.link);
   await page.getByRole("button", { name: "Verify email" }).click();
   await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
-  await page.goto("/stage/login");
+  await page.goto("/login");
   await page.getByLabel("Email or username").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/stage/workspace");
+  await page.waitForURL("**/workspace");
 }
 
 test.describe("PostgreSQL Slice 7 Box connection journey", () => {
@@ -70,11 +70,11 @@ test.describe("PostgreSQL Slice 7 Box connection journey", () => {
     test.setTimeout(180_000);
     const email = `box-browser-${Date.now()}-${randomUUID().slice(0, 8)}@example.test`;
     await signUpAndVerify(page, email);
-    await page.goto("/stage/box");
+    await page.goto("/workspace/box");
 
     await expect(page.getByRole("heading", { name: "Box connections" })).toBeVisible();
     await page.getByRole("button", { name: "Connect Box" }).click();
-    await page.waitForURL("**/stage/box?box=connected");
+    await page.waitForURL("**/workspace/box?box=connected");
     await expect(page.locator('main [role="status"]')).toContainText(
       "Box connected. Choose a folder to allow.",
     );

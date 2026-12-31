@@ -27,14 +27,14 @@ test.describe("PostgreSQL staging profile journey", () => {
       }
     });
 
-    await page.goto("/stage/login");
+    await page.goto("/login");
     await page.getByLabel("Email or username").fill(username ?? "");
     await page.getByLabel("Password").fill(password ?? "");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL("**/stage/workspace");
+    await page.waitForURL("**/workspace");
 
     await page.getByRole("link", { name: "Open profile and tracks" }).click();
-    await page.waitForURL("**/stage/profile");
+    await page.waitForURL("**/workspace/profile");
     await expect(page.getByRole("heading", { name: "Profile and tracks" })).toBeVisible();
     await expect(page.getByLabel("Display name")).toHaveValue("Legacy E2E Owner");
     await expect(page.getByText("Legacy evidence reference: legacy-e2e-evidence")).toBeVisible();

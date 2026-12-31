@@ -104,7 +104,7 @@ async function findNotificationEmail(
 }
 
 async function signUpAndVerify(page: Page, email: string): Promise<void> {
-  await page.goto("/stage/signup");
+  await page.goto("/signup");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
@@ -113,11 +113,11 @@ async function signUpAndVerify(page: Page, email: string): Promise<void> {
   await page.goto(message.link);
   await page.getByRole("button", { name: "Verify email" }).click();
   await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
-  await page.goto("/stage/login");
+  await page.goto("/login");
   await page.getByLabel("Email or username").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/stage/workspace");
+  await page.waitForURL("**/workspace");
 }
 
 test.describe("PostgreSQL Slice 9 jobs and notifications journey", () => {
@@ -135,7 +135,7 @@ test.describe("PostgreSQL Slice 9 jobs and notifications journey", () => {
     const notifyEmail = `slice9-notify-${suffix}@example.test`;
     await signUpAndVerify(page, loginEmail);
 
-    await page.goto("/stage/notifications");
+    await page.goto("/workspace/notifications");
     await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
     await expect(page.locator("main")).toContainText("Status: unset");
     await page.locator("#notification-email").fill(notifyEmail);
@@ -170,7 +170,7 @@ test.describe("PostgreSQL Slice 9 jobs and notifications journey", () => {
 
     await page.goto(verificationLink);
     await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
-    await page.goto("/stage/notifications");
+    await page.goto("/workspace/notifications");
     await expect(page.locator("main")).toContainText("Status: verified");
     await expect(page.locator("main")).toContainText(notifyEmail);
 
@@ -187,7 +187,7 @@ test.describe("PostgreSQL Slice 9 jobs and notifications journey", () => {
     expect(testMail.deliveryMode).toBe("mocked");
     expect(testMail.providerMessageId).toMatch(/^mocked-/);
 
-    await page.goto("/stage/notifications");
+    await page.goto("/workspace/notifications");
     await expect(page.locator("main")).toContainText("test");
     await expect(page.locator("main")).toContainText("Mode: mocked");
     await expect(page.locator("main")).toContainText("Delivery reference: mocked-");

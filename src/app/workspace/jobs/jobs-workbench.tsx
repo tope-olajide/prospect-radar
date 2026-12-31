@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Panel, PanelBody, PanelHeader } from "@/components/ui";
+import { formatDateTime } from "@/lib/workspace-format";
 import type { StagingJobRecord } from "@/modules/jobs/postgres";
 import type { StagingScheduleRecord } from "@/modules/jobs/postgres-schedules";
 
@@ -245,7 +246,7 @@ export function JobsWorkbench({
                       <span className="small muted">{job.state}</span>
                       <div className="small muted">
                         Attempts {job.attempts}/{job.maxAttempts} - created{" "}
-                        {new Date(job.createdAt).toLocaleString()}
+                        {formatDateTime(job.createdAt)}
                       </div>
                       {job.lastErrorCode ? (
                         <div className="small">
@@ -289,13 +290,13 @@ export function JobsWorkbench({
           <p className="small muted" style={{ marginTop: 0 }}>
             Current schedule: revision {initialSchedule.revision}
             {initialSchedule.updatedAt
-              ? ` - updated ${new Date(initialSchedule.updatedAt).toLocaleString()}`
+              ? ` - updated ${formatDateTime(initialSchedule.updatedAt)}`
               : " - not configured"}
             {initialSchedule.nextRunAt
-              ? ` - next run ${new Date(initialSchedule.nextRunAt).toLocaleString()}`
+              ? ` - next run ${formatDateTime(initialSchedule.nextRunAt)}`
               : ""}
             {initialSchedule.lastRunAt
-              ? ` - last run ${new Date(initialSchedule.lastRunAt).toLocaleString()}`
+              ? ` - last run ${formatDateTime(initialSchedule.lastRunAt)}`
               : ""}
           </p>
           <form className="auth-form" onSubmit={handleSchedule}>

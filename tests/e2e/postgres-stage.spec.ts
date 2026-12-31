@@ -5,11 +5,11 @@ const email = process.env.POSTGRES_STAGE_E2E_EMAIL;
 const password = process.env.POSTGRES_STAGE_E2E_PASSWORD;
 
 async function signIn(page: Page) {
-  await page.goto("/stage/login");
+  await page.goto("/login");
   await page.getByLabel("Email or username").fill(email ?? "");
   await page.getByLabel("Password").fill(password ?? "");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/stage/workspace");
+  await page.waitForURL("**/workspace");
 }
 
 test.describe("PostgreSQL staging workspace journey", () => {
@@ -52,8 +52,8 @@ test.describe("PostgreSQL staging workspace journey", () => {
     expect(await page.content()).not.toContain(password ?? "");
 
     await secondPage.getByRole("button", { name: "Sign out" }).click();
-    await secondPage.waitForURL("**/stage/login");
-    await secondPage.goto("/stage/workspace");
+    await secondPage.waitForURL("**/login");
+    await secondPage.goto("/workspace");
     await expect(secondPage).toHaveURL(/\/stage\/login$/);
     await secondContext.close();
   });
@@ -63,7 +63,7 @@ test.describe("PostgreSQL staging workspace journey", () => {
   }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
-    await page.goto("/stage/login");
+    await page.goto("/login");
 
     const fakePassword = "synthetic-nojs-password";
     await page.getByLabel("Email or username").fill("synthetic-nojs-user");
@@ -72,7 +72,7 @@ test.describe("PostgreSQL staging workspace journey", () => {
     const submission = page.waitForRequest(
       (request) =>
         request.method() === "POST" &&
-        new URL(request.url()).pathname === "/stage/login",
+        new URL(request.url()).pathname === "/login",
     );
     await page.getByRole("button", { name: "Sign in" }).click();
 
