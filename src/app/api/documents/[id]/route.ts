@@ -1,64 +1,44 @@
 import { z } from "zod";
-import { apiError, apiJson } from "@/lib/api-response";
-import { resolveWorkspace } from "@/lib/authorization";
-import { validateMutationCsrf } from "@/lib/session";
-import {
-  DocumentError,
-  getDocument,
-  listRevisions,
-  saveDocumentRevision,
-} from "@/modules/documents";
-import { PreparationError } from "@/modules/preparation";
+import { getPostgresStagingPool } from "@/db/postgres/pool";
+import { hasValidStageCsrf, stageJson } from "@/lib/stage-http";
+import { getStagingSessionFromRequest } from "@/lib/stage-session";
+import { approveWorkspaceDocument, saveWorkspaceDocument } from "@/modules/workspace/postgres";
 
 export const dynamic = "force-dynamic";
 
-const patchSchema = z
-  .object({
-    content: z.string().trim().min(1).max(100_000),
-    expectedRevision: z.number().int().positive(),
-  })
-  .strict();
-
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const resolved = resolveWorkspace(request);
-  if (!resolved) return apiError(401, "UNAUTHENTICATED", "Sign in to view this document.");
-  const { id } = await params;
-  const document = getDocument(resolved.sqlite, resolved.workspaceId, id);
-  if (!document) return apiError(404, "DOCUMENT_NOT_FOUND", "That document is not available.");
-  return apiJson({
-    document,
-    revisions: listRevisions(resolved.sqlite, resolved.workspaceId, id),
-  });
-}
+const bodySchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("save"), content: z.string().min(1).max(200000) }).strict(),
+  z.object({ action: z.literal("approve"), note: z.string().trim().max(2000).optional() }).strict(),
+]);
 
 export async function PATCH(
   request: Request,
-  { params }: { params: Promise<{ id: string }> },
+  context: { params: Promise<{ id: string }> },
 ) {
-  const resolved = resolveWorkspace(request);
-  if (!resolved) return apiError(401, "UNAUTHENTICATED", "Sign in to edit this document.");
-  if (!validateMutationCsrf(request)) {
-    return apiError(403, "INVALID_CSRF", "This change could not be verified.");
+  const session = await getStagingSessionFromRequest(request);
+  if (!session) return stageJson({ error: "Unauthorized" }, 401);
+  if (!hasValidStageCsrf(request)) return stageJson({ error: "Invalid CSRF" }, 403);
+  const { id } = await context.params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return stageJson({ error: "Document not found" }, 404);
   }
-  const { id } = await params;
-  const parsed = patchSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return apiError(422, "INVALID_INPUT", "Check the document content and revision.");
-  }
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return stageJson({ error: "Check the document action and try again" }, 422);
   try {
-    const document = saveDocumentRevision(resolved.sqlite, {
-      workspaceId: resolved.workspaceId,
-      documentId: id,
-      content: parsed.data.content,
-      expectedRevision: parsed.data.expectedRevision,
-    });
-    return apiJson({ document, revisions: listRevisions(resolved.sqlite, resolved.workspaceId, id) });
+    const result =
+      parsed.data.action === "save"
+        ? await saveWorkspaceDocument(getPostgresStagingPool(), session, id, parsed.data.content)
+        : await approveWorkspaceDocument(
+            getPostgresStagingPool(),
+            session,
+            id,
+            parsed.data.note ?? null,
+          );
+    if (!result) return stageJson({ error: "Document not found" }, 404);
+    return stageJson(result);
   } catch (error) {
-    if (error instanceof PreparationError) {
-      return apiError(error.status, error.code, error.message);
+    if (error instanceof Error && /content cannot be empty|content is too long/.test(error.message)) {
+      return stageJson({ error: error.message }, 422);
     }
     throw error;
   }

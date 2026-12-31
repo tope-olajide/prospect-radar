@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const TRACK_TYPES = ["career", "client", "project"] as const;
+export const TRACK_TYPES = ["career", "client", "project", "growth"] as const;
 export type DiscoveryTrackType = (typeof TRACK_TYPES)[number];
 
 const shortText = z.string().trim().max(160);
@@ -40,6 +40,14 @@ export const trackPreferencesSchemas = {
       budgetMax: z.number().min(0).max(1_000_000_000).optional(),
       rate: shortText.optional().default(""),
       capacity: shortText.optional().default(""),
+    })
+    .strict(),
+  growth: z
+    .object({
+      ...common,
+      targetDomains: stringList,
+      skills: stringList,
+      learningGoals: stringList,
     })
     .strict(),
 } as const;

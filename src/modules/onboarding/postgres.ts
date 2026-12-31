@@ -4,7 +4,7 @@ import {
   type PostgresTenantContext,
 } from "@/db/postgres/pool";
 import type { PgQueryable } from "@/modules/profile/postgres";
-import { ONBOARDING_TOTAL_STEPS } from "./index";
+export const ONBOARDING_TOTAL_STEPS = 4;
 
 export interface StagingOnboardingState {
   currentStep: number;

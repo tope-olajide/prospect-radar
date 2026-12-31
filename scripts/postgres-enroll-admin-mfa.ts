@@ -14,9 +14,6 @@ function requiredEnv(name: string): string {
 }
 
 async function main() {
-  if (process.env.POSTGRES_STAGING_ENABLED !== "true") {
-    throw new Error("Set POSTGRES_STAGING_ENABLED=true for this operator-only command");
-  }
   const email = requiredEnv("POSTGRES_ADMIN_MFA_EMAIL").trim().toLowerCase();
   const outputPath = path.resolve(
     process.env.POSTGRES_ADMIN_MFA_OUTPUT_FILE?.trim() ||

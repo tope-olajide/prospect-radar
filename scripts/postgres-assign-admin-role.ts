@@ -9,9 +9,6 @@ function requiredEnv(name: string): string {
 }
 
 async function main() {
-  if (process.env.POSTGRES_STAGING_ENABLED !== "true") {
-    throw new Error("Set POSTGRES_STAGING_ENABLED=true for this operator-only command");
-  }
   const pool = createPostgresPool({ connectionString: requirePostgresStagingMigrationUrl(), max: 1 });
   try {
     const roleValue = requiredEnv("POSTGRES_ADMIN_ROLE");

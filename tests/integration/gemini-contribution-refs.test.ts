@@ -48,13 +48,11 @@ describePg("PostgreSQL Slice 8 provider contribution mapping", () => {
     isolated = await createIsolatedPostgres();
     await runPostgresMigrations(isolated.pool);
     runtime = await createRuntimePostgresRole(isolated);
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
   });
 
   afterAll(async () => {
-    delete process.env.POSTGRES_STAGING_ENABLED;
     delete process.env.POSTGRES_STAGING_DATABASE_URL;
     delete process.env.POSTGRES_STAGING_TEST_SCHEMA;
     await closePostgresStagingPool();

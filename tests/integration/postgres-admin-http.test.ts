@@ -185,7 +185,6 @@ describePg("PostgreSQL Slice 10 admin HTTP boundary", () => {
     adminMfaSecret = mfa.secret;
 
     for (const key of [
-      "POSTGRES_STAGING_ENABLED",
       "POSTGRES_STAGING_DATABASE_URL",
       "POSTGRES_STAGING_TEST_SCHEMA",
       "POSTGRES_STAGING_ADMIN_ENABLED",
@@ -194,7 +193,6 @@ describePg("PostgreSQL Slice 10 admin HTTP boundary", () => {
       savedEnv[key] = process.env[key];
     }
     await closePostgresStagingPool();
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
     process.env.POSTGRES_STAGING_ADMIN_ENABLED = "true";

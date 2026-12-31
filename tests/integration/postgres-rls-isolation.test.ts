@@ -6,10 +6,10 @@ import {
   withPostgresContext,
   withPostgresTransaction,
 } from "@/db/postgres/pool";
-import { GET as profileGET } from "@/app/api/stage/profile/route";
-import { POST as factPOST } from "@/app/api/stage/profile/facts/route";
-import { POST as decisionPOST } from "@/app/api/stage/profile/facts/[id]/decision/route";
-import { PUT as onboardingPUT } from "@/app/api/stage/onboarding/route";
+import { GET as profileGET } from "@/app/api/profile/route";
+import { POST as factPOST } from "@/app/api/profile/facts/route";
+import { POST as decisionPOST } from "@/app/api/profile/facts/[id]/decision/route";
+import { PUT as onboardingPUT } from "@/app/api/onboarding/route";
 import {
   STAGE_CSRF_COOKIE,
   STAGE_SESSION_COOKIE,
@@ -178,13 +178,11 @@ describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {
     if (!fact) throw new Error("RLS fixture fact failed");
     factAId = fact.id;
 
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
   });
 
   afterAll(async () => {
-    delete process.env.POSTGRES_STAGING_ENABLED;
     delete process.env.POSTGRES_STAGING_DATABASE_URL;
     delete process.env.POSTGRES_STAGING_TEST_SCHEMA;
     await closePostgresStagingPool();
@@ -399,7 +397,7 @@ describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {
 
   it("rejects forged workspace identifiers in URLs, objects and request payloads", async () => {
     const ownProfile = await profileGET(
-      request("/api/stage/profile", { sessionToken: tokenB }),
+      request("/api/profile", { sessionToken: tokenB }),
     );
     expect(ownProfile.status).toBe(200);
     expect(await ownProfile.text()).not.toContain("rls-proof");
@@ -411,7 +409,7 @@ describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {
     expect(forgedSession).toBeNull();
 
     const forgedIdInUrl = await decisionPOST(
-      request(`/api/stage/profile/facts/${factAId}/decision`, {
+      request(`/api/profile/facts/${factAId}/decision`, {
         method: "POST",
         sessionToken: tokenB,
         csrf: true,
@@ -422,7 +420,7 @@ describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {
     expect(forgedIdInUrl.status).toBe(404);
 
     const forgedWorkspaceInBody = await factPOST(
-      request("/api/stage/profile/facts", {
+      request("/api/profile/facts", {
         method: "POST",
         sessionToken: tokenB,
         csrf: true,
@@ -437,7 +435,7 @@ describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {
     expect(forgedWorkspaceInBody.status).toBe(422);
 
     const properB = await factPOST(
-      request("/api/stage/profile/facts", {
+      request("/api/profile/facts", {
         method: "POST",
         sessionToken: tokenB,
         csrf: true,
@@ -447,7 +445,7 @@ describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {
     expect(properB.status).toBe(201);
 
     const forgedOnboarding = await onboardingPUT(
-      request("/api/stage/onboarding", {
+      request("/api/onboarding", {
         method: "PUT",
         sessionToken: tokenB,
         csrf: true,
@@ -457,7 +455,7 @@ describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {
     expect(forgedOnboarding.status).toBe(422);
 
     const ownerAProfile = await profileGET(
-      request("/api/stage/profile", { sessionToken: tokenA }),
+      request("/api/profile", { sessionToken: tokenA }),
     );
     const ownerAText = await ownerAProfile.text();
     expect(ownerAText).toContain("rls-proof");

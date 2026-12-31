@@ -44,7 +44,7 @@ export class BoxOAuthProviderDouble implements BoxOAuthProvider {
 
   constructor(options: { redirectUri?: string } = {}) {
     this.redirectUri =
-      options.redirectUri ?? "https://stage.example.test/api/stage/box/callback";
+      options.redirectUri ?? "https://stage.example.test/api/box/callback";
   }
 
   addAccount(account: BoxAccount): void {

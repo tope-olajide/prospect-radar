@@ -1,35 +1,59 @@
-import { NextResponse } from "next/server";
-import { getDatabase } from "@/lib/db";
-import { authenticateOwner } from "@/modules/auth";
-import { sessionCookieOptions, getCookieValue, getClientIp } from "@/lib/session";
-import { validateCsrfToken, loginSchema, isThrottled } from "@/modules/auth";
-import { validateSameOrigin } from "@/lib/session";
+import { getPostgresStagingPool } from "@/db/postgres/pool";
+import { getClientIp } from "@/lib/request-security";
+import {
+  hasValidStageCsrf,
+  secureForRequest,
+  setStageSessionCookie,
+  stageGuard,
+  stageJson,
+} from "@/lib/stage-http";
+import {
+  STAGE_CSRF_COOKIE,
+  loginSchema,
+  loginWithPassword,
+} from "@/modules/auth/postgres";
 
 export async function POST(request: Request) {
-  const body = await request.json().catch(() => ({}));
+  const unavailable = stageGuard();
+  if (unavailable) return unavailable;
+
+  const body = await request.json().catch(() => null);
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 422 });
+    return stageJson({ error: "Invalid input" }, 422);
   }
-  const origin = request.headers.get("origin");
-  if (origin && !validateSameOrigin(request)) {
-    return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+  if (!hasValidStageCsrf(request)) {
+    return stageJson({ error: "Invalid CSRF" }, 403);
   }
-  const expectedCsrf = getCookieValue(request, "pr_csrf");
-  if (!expectedCsrf || !validateCsrfToken(parsed.data.csrfToken, expectedCsrf)) {
-    return NextResponse.json({ error: "Invalid CSRF" }, { status: 403 });
+
+  const result = await loginWithPassword(getPostgresStagingPool(), {
+    identifier: parsed.data.identifier,
+    password: parsed.data.password,
+    clientIp: getClientIp(request),
+  });
+
+  if (result.kind === "throttled") {
+    return stageJson(
+      { error: "Too many attempts" },
+      429,
+      { "Retry-After": String(result.retryAfterSeconds) },
+    );
   }
-  const { sqlite } = getDatabase();
-  const accountKey = `${parsed.data.username.trim().toLowerCase()}:${getClientIp(request)}`;
-  if (isThrottled(sqlite, accountKey)) {
-    return NextResponse.json({ error: "Too many attempts" }, { status: 429, headers: { "Retry-After": "900" } });
+  if (result.kind === "invalid") {
+    return stageJson({ error: "Invalid credentials" }, 401);
   }
-  const result = await authenticateOwner(sqlite, parsed.data.username, parsed.data.password, accountKey);
-  if (!result) {
-    return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
-  }
-  const response = NextResponse.json({ ok: true });
-  response.cookies.set("pr_csrf", "", { httpOnly: false, sameSite: "lax", path: "/", maxAge: 0 });
-  response.cookies.set("pr_session", result.token, sessionCookieOptions(request));
+
+  const response = stageJson({ ok: true });
+  const secure = secureForRequest(request);
+  setStageSessionCookie(response, result.token, request);
+  // Do not reuse the pre-login binding. The workspace form obtains a fresh
+  // CSRF token before its first mutation.
+  response.cookies.set(STAGE_CSRF_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    path: "/",
+    secure,
+    maxAge: 0,
+  });
   return response;
 }

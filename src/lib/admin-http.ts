@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isPostgresStagingAdminEnabled } from "@/db/postgres/config";
 import { ADMIN_CSRF_COOKIE } from "@/modules/admin/postgres";
-import { getCookieValue, sessionCookieOptions, validateSameOrigin } from "@/lib/session";
+import { getCookieValue, sessionCookieOptions, validateSameOrigin } from "@/lib/request-security";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
 

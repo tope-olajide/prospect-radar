@@ -64,7 +64,6 @@ type SpyAdapter = {
 };
 
 const STAGING_ENV_KEYS = [
-  "POSTGRES_STAGING_ENABLED",
   "POSTGRES_STAGING_WORKER_ENABLED",
   "POSTGRES_STAGING_DISCOVERY_ENABLED",
   "POSTGRES_STAGING_SCHEDULED_DISCOVERY_ENABLED",
@@ -443,7 +442,8 @@ describePg("PostgreSQL staging notification verification, delivery and isolation
       deliveryMode: "mocked",
       to: "owner-verify@example.test",
     });
-    expect(String(alertMails[0]?.text)).toContain("/stage/unsubscribe");
+    expect(String(alertMails[0]?.text)).toContain("/unsubscribe");
+    expect(String(alertMails[0]?.text)).toContain("/workspace/radar");
 
     const deliveries = await listStagingNotificationDeliveries(runtime.pool, tenant);
     const alertDelivery = deliveries.find((entry) => entry.id === queued.outboxId);

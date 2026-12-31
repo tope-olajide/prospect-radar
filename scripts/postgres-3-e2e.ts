@@ -8,9 +8,6 @@ const PASSWORD = "Legacy-Slice3-staging-password-42";
 const EMAIL = "legacy-slice3-e2e@example.test";
 
 async function main() {
-  if (process.env.POSTGRES_STAGING_ENABLED !== "true") {
-    throw new Error("Set POSTGRES_STAGING_ENABLED=true for the staging E2E setup");
-  }
   const databaseUrl = process.env.POSTGRES_STAGING_DATABASE_URL;
   if (!databaseUrl) {
     throw new Error("Set POSTGRES_STAGING_DATABASE_URL for the staging E2E setup");

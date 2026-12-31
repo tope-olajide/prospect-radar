@@ -1,7 +1,7 @@
 import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { adminGuard, adminJson, adminSecureForRequest, hasValidAdminCsrf } from "@/lib/admin-http";
 import { clearAdminSessionCookie } from "@/lib/admin-session";
-import { getCookieValue } from "@/lib/session";
+import { getCookieValue } from "@/lib/request-security";
 import {
   ADMIN_SESSION_COOKIE,
   revokePlatformAdminSession,

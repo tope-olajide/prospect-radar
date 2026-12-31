@@ -24,7 +24,6 @@ const describePg = TEST_DATABASE_URL ? describe : describe.skip;
 type DiscoveryTenant = { workspaceId: string; userId: string };
 
 const ENV_KEYS = [
-  "POSTGRES_STAGING_ENABLED",
   "POSTGRES_STAGING_DISCOVERY_ENABLED",
   "POSTGRES_STAGING_SCHEDULED_DISCOVERY_ENABLED",
   "TAVILY_API_KEY",
@@ -117,7 +116,6 @@ describePg("PostgreSQL Tavily discovery", () => {
   });
 
   function enableDiscovery(): void {
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DISCOVERY_ENABLED = "true";
   }
 

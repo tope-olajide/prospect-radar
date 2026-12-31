@@ -79,7 +79,7 @@ class SessionClient {
   }
 
   async refreshCsrf(): Promise<string> {
-    const response = await this.request("/api/stage/auth/csrf");
+    const response = await this.request("/api/auth/csrf");
     if (!response.ok) throw new Error("csrf endpoint returned " + response.status);
     const body = (await response.json()) as { csrfToken?: string };
     if (!body.csrfToken) throw new Error("csrf token missing from response");
@@ -89,7 +89,7 @@ class SessionClient {
 
   async login(identifier: string, password: string): Promise<void> {
     const csrf = await this.refreshCsrf();
-    const response = await this.request("/api/stage/auth/login", {
+    const response = await this.request("/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json", "x-csrf-token": csrf },
       body: JSON.stringify({ identifier, password, csrfToken: csrf }),
@@ -154,7 +154,7 @@ async function checkHealth(baseUrl: string, checks: SmokeCheck[]): Promise<void>
 
 async function checkSignupGate(baseUrl: string, checks: SmokeCheck[]): Promise<void> {
   try {
-    const response = await fetch(new URL("/api/stage/auth/signup", baseUrl), {
+    const response = await fetch(new URL("/api/auth/signup", baseUrl), {
       method: "POST",
       redirect: "manual",
       headers: {
@@ -175,7 +175,7 @@ async function checkSignupGate(baseUrl: string, checks: SmokeCheck[]): Promise<v
 
 async function checkUnauthenticated(baseUrl: string, checks: SmokeCheck[]): Promise<void> {
   try {
-    const response = await fetch(new URL("/api/stage/workspace", baseUrl), { redirect: "manual" });
+    const response = await fetch(new URL("/api/workspace", baseUrl), { redirect: "manual" });
     record(
       checks,
       "unauthenticated_denied",
@@ -219,8 +219,8 @@ async function run(): Promise<SmokeReport> {
   try {
     await a.login(aId, aPassword);
     await b.login(bId, bPassword);
-    const aw = await a.json<{ workspace?: { id: string } }>("/api/stage/workspace");
-    const bw = await b.json<{ workspace?: { id: string } }>("/api/stage/workspace");
+    const aw = await a.json<{ workspace?: { id: string } }>("/api/workspace");
+    const bw = await b.json<{ workspace?: { id: string } }>("/api/workspace");
     aWorkspaceId = aw.body?.workspace?.id ?? null;
     bWorkspaceId = bw.body?.workspace?.id ?? null;
     if (aw.status === 200 && bw.status === 200 && aWorkspaceId && bWorkspaceId) {
@@ -252,7 +252,7 @@ async function run(): Promise<SmokeReport> {
         : "A and B sessions resolved to the same workspace",
     );
     try {
-      const forged = await a.json<{ error?: string }>("/api/stage/tracks/career", {
+      const forged = await a.json<{ error?: string }>("/api/tracks/career", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -277,7 +277,7 @@ async function run(): Promise<SmokeReport> {
   }
 
   try {
-    const jobs = await a.json<{ flags?: Record<string, boolean> }>("/api/stage/jobs");
+    const jobs = await a.json<{ flags?: Record<string, boolean> }>("/api/jobs");
     const flags = jobs.body?.flags;
     if (jobs.status === 200 && flags && typeof flags.workerEnabled === "boolean") {
       record(
@@ -300,7 +300,7 @@ async function run(): Promise<SmokeReport> {
 
   if (process.argv.includes("--job-tick")) {
     try {
-      const tick = await a.json<{ tick?: { outcome?: string } }>("/api/stage/jobs", {
+      const tick = await a.json<{ tick?: { outcome?: string } }>("/api/jobs", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "run-tick" }),

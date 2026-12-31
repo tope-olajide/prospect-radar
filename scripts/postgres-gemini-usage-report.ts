@@ -2,9 +2,6 @@ import { requirePostgresStagingMigrationUrl } from "../src/db/postgres/config";
 import { createPostgresPool } from "../src/db/postgres/pool";
 
 async function main() {
-  if (process.env.POSTGRES_STAGING_ENABLED !== "true") {
-    throw new Error("PostgreSQL staging mode is not enabled");
-  }
   const pool = createPostgresPool({
     connectionString: requirePostgresStagingMigrationUrl(),
     max: 1,

@@ -180,7 +180,7 @@ export function getStageAuthPublicUrl(): string {
 }
 
 export function buildStageAuthLink(
-  pathname: "/stage/verify-email" | "/stage/reset-password",
+  pathname: "/verify-email" | "/reset-password",
   token: string,
 ): string {
   return `${getStageAuthPublicUrl()}${pathname}?token=${encodeURIComponent(token)}`;

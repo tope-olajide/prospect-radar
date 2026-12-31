@@ -7,7 +7,7 @@ import {
   withPostgresTransaction,
   type PostgresTenantContext,
 } from "@/db/postgres/pool";
-import { PUT as trackPUT } from "@/app/api/stage/tracks/[type]/route";
+import { PUT as trackPUT } from "@/app/api/tracks/[type]/route";
 import {
   STAGE_CSRF_COOKIE,
   STAGE_SESSION_COOKIE,
@@ -126,7 +126,7 @@ async function jobCount(pool: Pool, tenant: PostgresTenantContext): Promise<numb
 const CSRF = "slice6-csrf-token";
 
 function trackHttpRequest(type: string, token: string, body: unknown) {
-  return new Request(`http://localhost/api/stage/tracks/${type}`, {
+  return new Request(`http://localhost/api/tracks/${type}`, {
     method: "PUT",
     headers: {
       origin: "http://localhost",
@@ -160,13 +160,11 @@ describePg("PostgreSQL Slice 6 independent track settings", () => {
     sessionB = loginB.session;
     tokenA = loginA.token;
     tokenB = loginB.token;
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
   });
 
   afterAll(async () => {
-    delete process.env.POSTGRES_STAGING_ENABLED;
     delete process.env.POSTGRES_STAGING_DATABASE_URL;
     delete process.env.POSTGRES_STAGING_TEST_SCHEMA;
     await closePostgresStagingPool();

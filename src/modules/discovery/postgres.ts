@@ -4,7 +4,7 @@ import {
   withPostgresTransaction,
   type PostgresTenantContext,
 } from "@/db/postgres/pool";
-import { normalizeUrl } from "@/modules/opportunities";
+import { normalizeUrl } from "@/modules/opportunities/url";
 import {
   buildSearchPlan,
   type PlanFact,

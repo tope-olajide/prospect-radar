@@ -60,12 +60,6 @@ export function evaluateProductionReadiness(
     });
   };
 
-  add(
-    "postgres_runtime_gate",
-    env.POSTGRES_STAGING_ENABLED === "true",
-    "POSTGRES_STAGING_ENABLED must be true so the app uses PostgreSQL rather than SQLite.",
-  );
-
   const runtimeUrl = env.POSTGRES_STAGING_DATABASE_URL?.trim();
   const migrationUrl = env.POSTGRES_STAGING_MIGRATION_URL?.trim();
   const workerUrl = env.POSTGRES_STAGING_WORKER_DATABASE_URL?.trim();

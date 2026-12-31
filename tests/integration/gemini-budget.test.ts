@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runPostgresMigrations } from "@/db/postgres/migrations";
 import { closePostgresStagingPool } from "@/db/postgres/pool";
-import { POST as extractionPOST } from "@/app/api/stage/gemini/profile-extraction/route";
+import { POST as extractionPOST } from "@/app/api/gemini/profile-extraction/route";
 import type { GeminiTransport } from "@/integrations/gemini";
 import {
   STAGE_CSRF_COOKIE,
@@ -158,7 +158,6 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
     await runPostgresMigrations(isolated.pool);
     runtime = await createRuntimePostgresRole(isolated);
     await restrictGeminiRuntimePrivileges(isolated, runtime);
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
     process.env.GEMINI_STAGING_ENABLED = "true";
@@ -168,7 +167,6 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
   });
 
   afterAll(async () => {
-    delete process.env.POSTGRES_STAGING_ENABLED;
     delete process.env.POSTGRES_STAGING_DATABASE_URL;
     delete process.env.POSTGRES_STAGING_TEST_SCHEMA;
     delete process.env.GEMINI_STAGING_ENABLED;
@@ -464,7 +462,7 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
         requestId: requestIdA,
       };
       const firstA = await extractionPOST(
-        request("/api/stage/gemini/profile-extraction", a.token, body),
+        request("/api/gemini/profile-extraction", a.token, body),
       );
       expect(firstA.status).toBe(201);
       const firstBody = await firstA.json();
@@ -478,7 +476,7 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
       const factIdsA = firstBody.facts.map((fact: { id: string }) => fact.id);
 
       const replayA = await extractionPOST(
-        request("/api/stage/gemini/profile-extraction", a.token, body),
+        request("/api/gemini/profile-extraction", a.token, body),
       );
       expect(replayA.status).toBe(200);
       const replayBody = await replayA.json();
@@ -488,7 +486,7 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
       ).toEqual(factIdsA);
 
       const exhaustedA = await extractionPOST(
-        request("/api/stage/gemini/profile-extraction", a.token, {
+        request("/api/gemini/profile-extraction", a.token, {
           description: "I build reliable PostgreSQL reporting workflows.",
           requestId: `route-a-next-${randomUUID()}`,
         }),
@@ -499,7 +497,7 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
       expect(exhaustedBody.manualEntryAvailable).toBe(true);
 
       const responseB = await extractionPOST(
-        request("/api/stage/gemini/profile-extraction", b.token, {
+        request("/api/gemini/profile-extraction", b.token, {
           description: "I build reliable PostgreSQL reporting workflows.",
           requestId: `route-b-${randomUUID()}`,
         }),

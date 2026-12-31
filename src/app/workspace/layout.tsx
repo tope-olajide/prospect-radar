@@ -1,20 +1,19 @@
+import { redirect } from "next/navigation";
+import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { WorkspaceShell } from "@/components/shell/workspace-shell";
-import { getDatabase } from "@/lib/db";
-import { requireWorkspacePage } from "@/lib/workspace-page";
-import { listRuns } from "@/jobs/store";
+import { requireStagingPageSession } from "@/lib/stage-session";
+import { readStagingWorkspace } from "@/modules/auth/postgres";
+
+export const dynamic = "force-dynamic";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const session = await requireWorkspacePage();
-  const { sqlite } = getDatabase();
-  const row = sqlite.prepare("SELECT name FROM workspaces WHERE id = ?").get(session.workspaceId) as
-    | { name: string }
-    | undefined;
-  const latestRun = listRuns(sqlite, session.workspaceId, 1)[0] ?? null;
-
+  const session = await requireStagingPageSession();
+  const workspace = await readStagingWorkspace(getPostgresStagingPool(), session);
+  if (!workspace) redirect("/login");
   return (
     <WorkspaceShell
-      workspaceName={row?.name ?? "Workspace"}
-      latestRun={latestRun ? { status: latestRun.status, updatedAt: latestRun.updatedAt } : null}
+      workspaceName={workspace.name}
+      userEmail={workspace.email ?? workspace.username ?? "Workspace owner"}
     >
       {children}
     </WorkspaceShell>

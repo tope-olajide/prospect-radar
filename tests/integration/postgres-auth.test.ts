@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closePostgresStagingPool } from "@/db/postgres/pool";
 import { runPostgresMigrations } from "@/db/postgres/migrations";
-import { GET as csrfGET } from "@/app/api/stage/auth/csrf/route";
-import { POST as loginPOST } from "@/app/api/stage/auth/login/route";
-import { POST as logoutPOST } from "@/app/api/stage/auth/logout/route";
-import { GET as workspaceGET, PATCH as workspacePATCH } from "@/app/api/stage/workspace/route";
+import { GET as csrfGET } from "@/app/api/auth/csrf/route";
+import { POST as loginPOST } from "@/app/api/auth/login/route";
+import { POST as logoutPOST } from "@/app/api/auth/logout/route";
+import { GET as workspaceGET, PATCH as workspacePATCH } from "@/app/api/workspace/route";
 import {
   STAGE_CSRF_COOKIE,
   STAGE_SESSION_COOKIE,
@@ -52,7 +52,7 @@ describePg("PostgreSQL staging authentication", () => {
   let workspaceBId = "";
 
   async function issueCsrf() {
-    const response = await csrfGET(new Request("http://localhost/api/stage/auth/csrf"));
+    const response = await csrfGET(new Request("http://localhost/api/auth/csrf"));
     expect(response.status).toBe(200);
     const body = (await response.json()) as { csrfToken: string };
     expect(cookieValue(response, STAGE_CSRF_COOKIE)).toBe(body.csrfToken);
@@ -88,7 +88,7 @@ describePg("PostgreSQL staging authentication", () => {
   async function routeLogin(identifier: string, password = PASSWORD) {
     const csrf = await issueCsrf();
     const response = await loginPOST(
-      await stageJsonRequest("/api/stage/auth/login", {
+      await stageJsonRequest("/api/auth/login", {
         method: "POST",
         body: { identifier, password, csrfToken: csrf.token },
         cookie: csrf.cookie,
@@ -107,7 +107,6 @@ describePg("PostgreSQL staging authentication", () => {
     isolated = await createIsolatedPostgres();
     await runPostgresMigrations(isolated.pool);
 
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = TEST_DATABASE_URL;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
 
@@ -128,7 +127,6 @@ describePg("PostgreSQL staging authentication", () => {
   });
 
   afterAll(async () => {
-    delete process.env.POSTGRES_STAGING_ENABLED;
     delete process.env.POSTGRES_STAGING_DATABASE_URL;
     delete process.env.POSTGRES_STAGING_TEST_SCHEMA;
     await closePostgresStagingPool();
@@ -282,7 +280,7 @@ describePg("PostgreSQL staging authentication", () => {
 
   it("enforces session, CSRF and origin boundaries at the real route handlers", async () => {
     const noSession = await workspaceGET(
-      await stageJsonRequest("/api/stage/workspace"),
+      await stageJsonRequest("/api/workspace"),
     );
     expect(noSession.status).toBe(401);
 
@@ -291,7 +289,7 @@ describePg("PostgreSQL staging authentication", () => {
     expect(login.cookie).toContain(`${STAGE_SESSION_COOKIE}=`);
 
     const workspace = await workspaceGET(
-      await stageJsonRequest("/api/stage/workspace", { cookie: login.cookie }),
+      await stageJsonRequest("/api/workspace", { cookie: login.cookie }),
     );
     expect(workspace.status).toBe(200);
     const workspaceBody = (await workspace.json()) as {
@@ -300,7 +298,7 @@ describePg("PostgreSQL staging authentication", () => {
     expect(workspaceBody.workspace.id).toBe(workspaceAId);
 
     const missingCsrf = await workspacePATCH(
-      await stageJsonRequest("/api/stage/workspace", {
+      await stageJsonRequest("/api/workspace", {
         method: "PATCH",
         cookie: login.cookie,
         body: { name: "Should not persist" },
@@ -310,7 +308,7 @@ describePg("PostgreSQL staging authentication", () => {
 
     const csrf = await issueCsrf();
     const maliciousOrigin = await workspacePATCH(
-      await stageJsonRequest("/api/stage/workspace", {
+      await stageJsonRequest("/api/workspace", {
         method: "PATCH",
         cookie: `${login.cookie}; ${csrf.cookie}`,
         csrfToken: csrf.token,
@@ -321,7 +319,7 @@ describePg("PostgreSQL staging authentication", () => {
     expect(maliciousOrigin.status).toBe(403);
 
     const rename = await workspacePATCH(
-      await stageJsonRequest("/api/stage/workspace", {
+      await stageJsonRequest("/api/workspace", {
         method: "PATCH",
         cookie: `${login.cookie}; ${csrf.cookie}`,
         csrfToken: csrf.token,
@@ -335,7 +333,7 @@ describePg("PostgreSQL staging authentication", () => {
 
     const secondLogin = await routeLogin(EMAIL_A);
     const secondWorkspace = await workspaceGET(
-      await stageJsonRequest("/api/stage/workspace", { cookie: secondLogin.cookie }),
+      await stageJsonRequest("/api/workspace", { cookie: secondLogin.cookie }),
     );
     expect(secondWorkspace.status).toBe(200);
     expect(await secondWorkspace.json()).toMatchObject({
@@ -343,7 +341,7 @@ describePg("PostgreSQL staging authentication", () => {
     });
 
     const logout = await logoutPOST(
-      await stageJsonRequest("/api/stage/auth/logout", {
+      await stageJsonRequest("/api/auth/logout", {
         method: "POST",
         cookie: `${login.cookie}; ${csrf.cookie}`,
         csrfToken: csrf.token,
@@ -351,7 +349,7 @@ describePg("PostgreSQL staging authentication", () => {
     );
     expect(logout.status).toBe(200);
     const afterLogout = await workspaceGET(
-      await stageJsonRequest("/api/stage/workspace", { cookie: login.cookie }),
+      await stageJsonRequest("/api/workspace", { cookie: login.cookie }),
     );
     expect(afterLogout.status).toBe(401);
 
@@ -366,7 +364,7 @@ describePg("PostgreSQL staging authentication", () => {
       [createHash("sha256").update(token).digest("hex"), workspaceBId],
     );
     const changedSession = await workspaceGET(
-      await stageJsonRequest("/api/stage/workspace", { cookie: changed.cookie }),
+      await stageJsonRequest("/api/workspace", { cookie: changed.cookie }),
     );
     expect(changedSession.status).toBe(401);
   }, 20_000);
@@ -382,16 +380,11 @@ describePg("PostgreSQL staging authentication", () => {
     expect(throttled.response.headers.get("retry-after")).toBeTruthy();
   }, 20_000);
 
-  it("returns 404 from the stage API while the staging gate is disabled", async () => {
-    const previous = process.env.POSTGRES_STAGING_ENABLED;
-    delete process.env.POSTGRES_STAGING_ENABLED;
-    try {
-      const response = await csrfGET(
-        new Request("http://localhost/api/stage/auth/csrf"),
-      );
-      expect(response.status).toBe(404);
-    } finally {
-      process.env.POSTGRES_STAGING_ENABLED = previous;
-    }
+  it("serves CSRF from the PostgreSQL auth API without a runtime switch", async () => {
+    const response = await csrfGET(
+      new Request("http://localhost/api/auth/csrf"),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("pr_pg_csrf=");
   });
 });

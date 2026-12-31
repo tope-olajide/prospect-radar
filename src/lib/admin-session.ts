@@ -9,7 +9,7 @@ import {
   resolvePlatformAdminSession,
   type PlatformAdminSession,
 } from "@/modules/admin/postgres";
-import { getCookieValue, sessionCookieOptions } from "@/lib/session";
+import { getCookieValue, sessionCookieOptions } from "@/lib/request-security";
 import type { NextResponse } from "next/server";
 
 export { ADMIN_CSRF_COOKIE, ADMIN_SESSION_COOKIE };

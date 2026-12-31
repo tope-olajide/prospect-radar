@@ -3,14 +3,14 @@ import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runPostgresMigrations } from "@/db/postgres/migrations";
 import { getPostgresStagingPool, closePostgresStagingPool } from "@/db/postgres/pool";
-import { GET as boxGET } from "@/app/api/stage/box/route";
-import { POST as connectPOST } from "@/app/api/stage/box/connect/route";
-import { GET as callbackGET } from "@/app/api/stage/box/callback/route";
-import { GET as foldersGET } from "@/app/api/stage/box/folders/route";
-import { POST as selectPOST } from "@/app/api/stage/box/folders/select/route";
-import { POST as importPOST } from "@/app/api/stage/box/files/import/route";
-import { POST as disconnectPOST } from "@/app/api/stage/box/disconnect/route";
-import { GET as evidenceGET } from "@/app/api/stage/box/evidence/route";
+import { GET as boxGET } from "@/app/api/box/route";
+import { POST as connectPOST } from "@/app/api/box/connect/route";
+import { GET as callbackGET } from "@/app/api/box/callback/route";
+import { GET as foldersGET } from "@/app/api/box/folders/route";
+import { POST as selectPOST } from "@/app/api/box/folders/select/route";
+import { POST as importPOST } from "@/app/api/box/files/import/route";
+import { POST as disconnectPOST } from "@/app/api/box/disconnect/route";
+import { GET as evidenceGET } from "@/app/api/box/evidence/route";
 import {
   STAGE_CSRF_COOKIE,
   STAGE_SESSION_COOKIE,
@@ -69,21 +69,21 @@ function request(path: string, token: string, method = "GET", body?: unknown) {
 
 async function connectBox(token: string) {
   const started = await connectPOST(
-    request("/api/stage/box/connect", token, "POST"),
+    request("/api/box/connect", token, "POST"),
   );
   expect(started.status).toBe(201);
   const data = (await started.json()) as { authorizationUrl: string };
   const authorize = new URL(data.authorizationUrl);
   const callback = await callbackGET(
     request(
-      `/api/stage/box/callback?state=${encodeURIComponent(
+      `/api/box/callback?state=${encodeURIComponent(
         authorize.searchParams.get("state") ?? "",
       )}&code=${encodeURIComponent(authorize.searchParams.get("code") ?? "")}`,
       token,
     ),
   );
   expect(callback.headers.get("location")).toContain("box=connected");
-  const listed = await boxGET(request("/api/stage/box", token));
+  const listed = await boxGET(request("/api/box", token));
   expect(listed.status).toBe(200);
   const payload = (await listed.json()) as {
     connections: Array<{ id: string; providerEmail: string; status: string }>;
@@ -106,18 +106,16 @@ describePg("PostgreSQL Slice 7 real-route Box isolation", () => {
     a = await createOwner(runtime.pool, isolated.pool, "a");
     b = await createOwner(runtime.pool, isolated.pool, "b");
 
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
     process.env.BOX_STAGING_ENABLED = "true";
     process.env.BOX_STAGING_TEST_DOUBLE = "true";
-    process.env.BOX_OAUTH_REDIRECT_URI = "http://localhost/api/stage/box/callback";
+    process.env.BOX_OAUTH_REDIRECT_URI = "http://localhost/api/box/callback";
     process.env.BOX_TOKEN_ENCRYPTION_KEYS = JSON.stringify(KEYS);
     process.env.BOX_TOKEN_ENCRYPTION_ACTIVE_KEY_ID = "active";
   });
 
   afterAll(async () => {
-    delete process.env.POSTGRES_STAGING_ENABLED;
     delete process.env.POSTGRES_STAGING_DATABASE_URL;
     delete process.env.POSTGRES_STAGING_TEST_SCHEMA;
     delete process.env.BOX_STAGING_ENABLED;
@@ -136,7 +134,7 @@ describePg("PostgreSQL Slice 7 real-route Box isolation", () => {
 
     const root = await foldersGET(
       request(
-        `/api/stage/box/folders?connectionId=${connectionA.id}&folderId=0`,
+        `/api/box/folders?connectionId=${connectionA.id}&folderId=0`,
         a.token,
       ),
     );
@@ -146,7 +144,7 @@ describePg("PostgreSQL Slice 7 real-route Box isolation", () => {
     expect(JSON.stringify(rootJson)).not.toContain("access:");
 
     const select = await selectPOST(
-      request("/api/stage/box/folders/select", a.token, "POST", {
+      request("/api/box/folders/select", a.token, "POST", {
         connectionId: connectionA.id,
         folderId: "approved-folder",
       }),
@@ -155,7 +153,7 @@ describePg("PostgreSQL Slice 7 real-route Box isolation", () => {
 
     const folder = await foldersGET(
       request(
-        `/api/stage/box/folders?connectionId=${connectionA.id}&folderId=approved-folder`,
+        `/api/box/folders?connectionId=${connectionA.id}&folderId=approved-folder`,
         a.token,
       ),
     );
@@ -163,7 +161,7 @@ describePg("PostgreSQL Slice 7 real-route Box isolation", () => {
     expect(JSON.stringify(await folder.json())).toContain("staging-evidence.txt");
 
     const imported = await importPOST(
-      request("/api/stage/box/files/import", a.token, "POST", {
+      request("/api/box/files/import", a.token, "POST", {
         connectionId: connectionA.id,
         fileIds: ["browser-evidence-file"],
       }),
@@ -174,26 +172,26 @@ describePg("PostgreSQL Slice 7 real-route Box isolation", () => {
     expect(JSON.stringify(importedJson)).not.toContain("access:");
 
     const evidenceA = await evidenceGET(
-      request(`/api/stage/box/evidence?connectionId=${connectionA.id}`, a.token),
+      request(`/api/box/evidence?connectionId=${connectionA.id}`, a.token),
     );
     expect(evidenceA.status).toBe(200);
     expect(JSON.stringify(await evidenceA.json())).toContain("staging-evidence.txt");
 
     const crossConnection = await evidenceGET(
-      request(`/api/stage/box/evidence?connectionId=${connectionA.id}`, b.token),
+      request(`/api/box/evidence?connectionId=${connectionA.id}`, b.token),
     );
     expect(crossConnection.status).toBe(404);
 
     const crossFolder = await foldersGET(
       request(
-        `/api/stage/box/folders?connectionId=${connectionA.id}&folderId=0`,
+        `/api/box/folders?connectionId=${connectionA.id}&folderId=0`,
         b.token,
       ),
     );
     expect(crossFolder.status).toBe(404);
 
     const crossImport = await importPOST(
-      request("/api/stage/box/files/import", b.token, "POST", {
+      request("/api/box/files/import", b.token, "POST", {
         connectionId: connectionA.id,
         fileIds: ["browser-evidence-file"],
       }),
@@ -201,26 +199,26 @@ describePg("PostgreSQL Slice 7 real-route Box isolation", () => {
     expect(crossImport.status).toBe(404);
 
     const crossDisconnect = await disconnectPOST(
-      request("/api/stage/box/disconnect", b.token, "POST", {
+      request("/api/box/disconnect", b.token, "POST", {
         connectionId: connectionA.id,
       }),
     );
     expect(crossDisconnect.status).toBe(404);
 
     const disconnected = await disconnectPOST(
-      request("/api/stage/box/disconnect", a.token, "POST", {
+      request("/api/box/disconnect", a.token, "POST", {
         connectionId: connectionA.id,
       }),
     );
     expect(disconnected.status).toBe(200);
     const afterDisconnect = await evidenceGET(
-      request(`/api/stage/box/evidence?connectionId=${connectionA.id}`, a.token),
+      request(`/api/box/evidence?connectionId=${connectionA.id}`, a.token),
     );
     expect(afterDisconnect.status).toBe(200);
     expect(JSON.stringify(await afterDisconnect.json())).toContain("staging-evidence.txt");
     const folderAfterDisconnect = await foldersGET(
       request(
-        `/api/stage/box/folders?connectionId=${connectionA.id}&folderId=approved-folder`,
+        `/api/box/folders?connectionId=${connectionA.id}&folderId=approved-folder`,
         a.token,
       ),
     );
@@ -229,24 +227,24 @@ describePg("PostgreSQL Slice 7 real-route Box isolation", () => {
   });
 
   it("rejects a changed callback state and keeps B unaffected", async () => {
-    const started = await connectPOST(request("/api/stage/box/connect", a.token, "POST"));
+    const started = await connectPOST(request("/api/box/connect", a.token, "POST"));
     expect(started.status).toBe(201);
     const data = (await started.json()) as { authorizationUrl: string };
     const authorize = new URL(data.authorizationUrl);
     const state = authorize.searchParams.get("state") ?? "";
     const code = authorize.searchParams.get("code") ?? "";
-    const before = await boxGET(request("/api/stage/box", b.token));
+    const before = await boxGET(request("/api/box", b.token));
     const beforeJson = await before.json();
 
     const callback = await callbackGET(
       request(
-        `/api/stage/box/callback?state=${encodeURIComponent(state)}x&code=${encodeURIComponent(code)}`,
+        `/api/box/callback?state=${encodeURIComponent(state)}x&code=${encodeURIComponent(code)}`,
         a.token,
       ),
     );
     expect(callback.headers.get("location")).toContain("box=box_oauth_denied");
 
-    const after = await boxGET(request("/api/stage/box", b.token));
+    const after = await boxGET(request("/api/box", b.token));
     expect(await after.json()).toEqual(beforeJson);
     expect(getPostgresStagingPool()).toBeDefined();
   });

@@ -17,8 +17,8 @@ import type {
   NotificationItemPayload,
   OutboxPurpose,
   OutboxStatus,
-} from "@/modules/notifications/outbox";
-import { renderNotificationEmail } from "@/modules/resend/dispatch";
+} from "@/modules/notifications/model";
+import { renderNotificationEmail } from "@/modules/notifications/email-render";
 import { notificationAppOrigin } from "@/modules/resend/config";
 import {
   evaluateStagingNotificationEligibility,
@@ -27,7 +27,7 @@ import {
   lockStagingNotificationSettings,
   type StagingOutboxDetail,
 } from "./postgres";
-import type { NotificationSettings } from "@/modules/notifications/settings";
+import type { NotificationSettings } from "@/modules/notifications/model";
 
 const MAX_OUTBOX_ATTEMPTS = 5;
 const IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -911,9 +911,9 @@ export async function dispatchStagingOutbox(
     prepared.payload,
     resolveOrigin(dependencies.origin),
     {
-      confirmPath: "/stage/verify-notification",
-      unsubscribePath: "/stage/unsubscribe",
-      radarPath: "/stage/profile",
+      confirmPath: "/verify-notification",
+      unsubscribePath: "/unsubscribe",
+      radarPath: "/workspace/radar",
     },
   );
   try {

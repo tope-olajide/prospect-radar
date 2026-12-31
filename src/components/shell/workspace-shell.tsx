@@ -2,21 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  Activity,
   Bell,
   BriefcaseBusiness,
   Building2,
   ChevronRight,
-  CircleDot,
   FilePenLine,
   FolderKanban,
   LayoutDashboard,
   Library,
   ListChecks,
   Menu,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Radar,
@@ -27,14 +24,13 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { AskPanel } from "@/components/agent/ask-panel";
-import LogoutButton from "@/app/workspace/logout-button";
-import { CommandPalette } from "@/components/shell/command-palette";
+import { LogoutButton } from "@/components/pg/logout-button";
 
 type NavItem = {
   href: string;
   label: string;
   icon: typeof LayoutDashboard;
+  hint: string;
 };
 
 type NavGroup = {
@@ -46,73 +42,61 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Discover",
     items: [
-      { href: "/workspace/overview", label: "Overview", icon: LayoutDashboard },
-      { href: "/workspace/radar", label: "Opportunity Radar", icon: Radar },
-      { href: "/workspace/career", label: "Career", icon: BriefcaseBusiness },
-      { href: "/workspace/client", label: "Client Acquisition", icon: Building2 },
-      { href: "/workspace/projects", label: "Projects", icon: FolderKanban },
-      { href: "/workspace/pipeline", label: "Pipeline", icon: Workflow },
-      { href: "/workspace/growth", label: "Growth & Positioning", icon: TrendingUp },
+      { href: "/workspace", label: "Overview", icon: LayoutDashboard, hint: "Your daily desk" },
+      { href: "/workspace/radar", label: "Radar", icon: Radar, hint: "Find and qualify opportunities" },
+      { href: "/workspace/pipeline", label: "Pipeline", icon: Workflow, hint: "Move work forward" },
+      { href: "/workspace/growth", label: "Growth", icon: TrendingUp, hint: "Positioning and proof" },
     ],
   },
   {
-    label: "Library",
+    label: "Prepare",
     items: [
-      { href: "/workspace/evidence", label: "Evidence Library", icon: Library },
-      { href: "/workspace/preparation", label: "Preparation Studio", icon: FilePenLine },
-      { href: "/workspace/approvals", label: "Approvals", icon: ListChecks },
-      { href: "/workspace/agent", label: "Agent Activity", icon: Activity },
+      { href: "/workspace/preparation", label: "Preparation", icon: FilePenLine, hint: "Build submissions" },
+      { href: "/workspace/approvals", label: "Approvals", icon: ListChecks, hint: "Review before sending" },
+      { href: "/workspace/evidence", label: "Evidence", icon: Library, hint: "Source-backed proof" },
+      { href: "/workspace/box", label: "Box", icon: FolderKanban, hint: "Connected source folder" },
     ],
   },
   {
-    label: "Workspace",
+    label: "Operate",
     items: [
-      { href: "/workspace/notifications", label: "Notifications", icon: Bell },
-      { href: "/workspace/onboarding", label: "Profile & preferences", icon: UserRound },
-      { href: "/workspace/settings", label: "Settings", icon: Settings },
+      { href: "/workspace/jobs", label: "Jobs & automation", icon: BriefcaseBusiness, hint: "Runs and schedules" },
+      { href: "/workspace/records", label: "Records", icon: Building2, hint: "Underlying workspace records" },
+      { href: "/workspace/notifications", label: "Notifications", icon: Bell, hint: "Alerts and preferences" },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { href: "/workspace/profile", label: "Profile", icon: UserRound, hint: "Facts and tracks" },
+      { href: "/workspace/settings", label: "Settings", icon: Settings, hint: "Workspace controls" },
     ],
   },
 ];
 
 const PAGE_TITLES: Record<string, string> = {
-  "/workspace/overview": "Overview",
+  "/workspace": "Overview",
   "/workspace/radar": "Opportunity Radar",
-  "/workspace/career": "Career",
-  "/workspace/client": "Client Acquisition",
-  "/workspace/projects": "Projects",
   "/workspace/pipeline": "Pipeline",
-  "/workspace/growth": "Growth & Positioning",
-  "/workspace/evidence": "Evidence Library",
-  "/workspace/preparation": "Preparation Studio",
+  "/workspace/growth": "Growth",
+  "/workspace/preparation": "Preparation",
   "/workspace/approvals": "Approvals",
+  "/workspace/evidence": "Evidence",
+  "/workspace/box": "Box",
+  "/workspace/jobs": "Jobs & automation",
+  "/workspace/records": "Records",
   "/workspace/notifications": "Notifications",
-  "/workspace/agent": "Agent Activity",
-  "/workspace/onboarding": "Profile & preferences",
+  "/workspace/profile": "Profile",
   "/workspace/settings": "Settings",
 };
 
-const RUN_STATUS: Record<string, { label: string; tone: string }> = {
-  running: { label: "Agent running", tone: "active" },
-  queued: { label: "Agent queued", tone: "active" },
-  pending_review: { label: "Plan awaiting review", tone: "warning" },
-  paused: { label: "Agent paused", tone: "warning" },
-  failed: { label: "Last run failed", tone: "danger" },
-  cancelled: { label: "Last run cancelled", tone: "neutral" },
-  completed: { label: "Agent idle", tone: "neutral" },
-  completed_with_errors: { label: "Last run had errors", tone: "danger" },
-};
-
 function isActive(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
+  return href === "/workspace"
+    ? pathname === "/workspace"
+    : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function pageTitle(pathname: string): string {
-  if (pathname.startsWith("/workspace/opportunities/")) return "Opportunity";
-  if (pathname.startsWith("/workspace/runs/")) return "Run receipt";
-  return PAGE_TITLES[pathname] ?? "Workspace";
-}
-
-function BrandMark() {
+function brandMark() {
   return (
     <span className="fd-brand-mark" aria-hidden="true">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
@@ -163,51 +147,27 @@ function Navigation({
   );
 }
 
-function AgentStatus({ run }: { run: { status: string; updatedAt: string } | null }) {
-  const state = run ? (RUN_STATUS[run.status] ?? { label: run.status.replaceAll("_", " "), tone: "neutral" }) : null;
-  return (
-    <Link href="/workspace/agent" className="fd-agent-status" title="Open Agent Activity">
-      <span className="fd-status-dot" data-tone={state?.tone ?? "idle"} aria-hidden="true">
-        <CircleDot size={14} />
-      </span>
-      <span className="fd-agent-copy">
-        <strong>{state?.label ?? "No agent run yet"}</strong>
-        <span suppressHydrationWarning>
-          {run
-            ? `Updated ${new Date(run.updatedAt).toLocaleString([], {
-                month: "short",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}`
-            : "Start from a track scan"}
-        </span>
-      </span>
-    </Link>
-  );
-}
-
 function SidebarContents({
   pathname,
   collapsed,
   workspaceName,
-  latestRun,
+  userEmail,
   onNavigate,
 }: {
   pathname: string;
   collapsed: boolean;
   workspaceName: string;
-  latestRun: { status: string; updatedAt: string } | null;
+  userEmail: string;
   onNavigate?: () => void;
 }) {
   return (
     <div className="fd-sidebar-inner">
       <div className="fd-sidebar-head">
-        <Link href="/workspace/overview" className="fd-brand" onClick={onNavigate} aria-label="Prospect Radar home">
-          <BrandMark />
+        <Link href="/workspace" className="fd-brand" onClick={onNavigate} aria-label="Prospect Radar home">
+          {brandMark()}
           <span className="fd-brand-copy">
             <strong>Prospect Radar</strong>
-            <span>Opportunity desk</span>
+            <span>Field desk</span>
           </span>
         </Link>
       </div>
@@ -223,13 +183,12 @@ function SidebarContents({
       </div>
 
       <div className="fd-sidebar-footer">
-        <AgentStatus run={latestRun} />
         <div className="fd-sidebar-account">
           <span className="fd-avatar" aria-hidden="true">
             {workspaceName.trim().slice(0, 1).toUpperCase() || "P"}
           </span>
           <span className="fd-sidebar-account-copy">
-            <strong>Workspace owner</strong>
+            <strong>{userEmail}</strong>
             <span>{workspaceName}</span>
           </span>
           <LogoutButton />
@@ -239,25 +198,114 @@ function SidebarContents({
   );
 }
 
+function Palette({
+  open,
+  pathname,
+  onClose,
+}: {
+  open: boolean;
+  pathname: string;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const items = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return NAV_GROUPS.flatMap((group) => group.items).filter(
+      (item) =>
+        !needle ||
+        item.label.toLowerCase().includes(needle) ||
+        item.hint.toLowerCase().includes(needle),
+    );
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fd-palette-backdrop" role="presentation" onMouseDown={onClose}>
+      <section
+        className="fd-palette"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Workspace search"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="fd-palette-input-wrap">
+          <Search size={18} aria-hidden="true" />
+          <input
+            className="fd-palette-input"
+            autoFocus
+            placeholder="Go to a workspace area..."
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") onClose();
+            }}
+          />
+          <kbd>Esc</kbd>
+        </div>
+        <div className="fd-palette-body">
+          {items.length === 0 ? (
+            <p className="fd-palette-hint">No matching workspace area.</p>
+          ) : (
+            <div className="fd-palette-group">
+              <p className="fd-palette-eyebrow">Workspace areas</p>
+              {items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="fd-palette-item"
+                    onClick={onClose}
+                    aria-current={pathname === item.href ? "page" : undefined}
+                  >
+                    <span className="fd-palette-icon">
+                      <Icon size={16} aria-hidden="true" />
+                    </span>
+                    <span className="fd-palette-copy">
+                      <strong>{item.label}</strong>
+                      <span>{item.hint}</span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        <div className="fd-palette-footer">
+          <span>Ctrl K opens search</span>
+          <span>Escape to close</span>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function WorkspaceShell({
   workspaceName,
-  latestRun,
+  userEmail,
   children,
 }: {
   workspaceName: string;
-  latestRun: { status: string; updatedAt: string } | null;
+  userEmail: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [askOpen, setAskOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const closeAsk = useCallback(() => setAskOpen(false), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const title = pathname.startsWith("/workspace/opportunities/")
+    ? "Opportunity"
+    : PAGE_TITLES[pathname] ?? "Workspace";
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("pr-sidebar-collapsed");
-    if (stored === "true") setCollapsed(true);
+    if (window.localStorage.getItem("pr-sidebar-collapsed") === "true") setCollapsed(true);
   }, []);
 
   useEffect(() => {
@@ -270,9 +318,7 @@ export function WorkspaceShell({
         event.preventDefault();
         setPaletteOpen((open) => !open);
       }
-      if (event.key === "Escape") {
-        setPaletteOpen(false);
-      }
+      if (event.key === "Escape") setPaletteOpen(false);
     };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
@@ -292,25 +338,24 @@ export function WorkspaceShell({
     };
   }, [drawerOpen]);
 
-  const toggleCollapsed = () => {
+  function toggleCollapsed() {
     setCollapsed((value) => {
       window.localStorage.setItem("pr-sidebar-collapsed", String(!value));
       return !value;
     });
-  };
+  }
 
   return (
     <div className="fd-shell" data-collapsed={collapsed ? "true" : "false"}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-
       <aside className="fd-sidebar" aria-label="Sidebar">
         <SidebarContents
           pathname={pathname}
           collapsed={collapsed}
           workspaceName={workspaceName}
-          latestRun={latestRun}
+          userEmail={userEmail}
         />
         <button
           type="button"
@@ -337,10 +382,9 @@ export function WorkspaceShell({
             <div className="fd-breadcrumb">
               <span>{workspaceName}</span>
               <ChevronRight size={14} aria-hidden="true" />
-              <strong>{pageTitle(pathname)}</strong>
+              <strong>{title}</strong>
             </div>
           </div>
-
           <div className="fd-topbar-actions">
             <button
               type="button"
@@ -350,15 +394,11 @@ export function WorkspaceShell({
             >
               <Search size={16} aria-hidden="true" />
               <span>Search</span>
-              <kbd>⌘K</kbd>
+              <kbd>Ctrl K</kbd>
             </button>
             <Link href="/workspace/notifications" className="fd-icon-button" aria-label="Notifications" title="Notifications">
               <Bell size={17} aria-hidden="true" />
             </Link>
-            <button type="button" className="fd-ask-button" onClick={() => setAskOpen(true)}>
-              <MessageSquare size={16} aria-hidden="true" />
-              <span>Ask Radar</span>
-            </button>
             <details className="fd-user-menu">
               <summary aria-label="Open account menu">
                 <span className="fd-avatar" aria-hidden="true">
@@ -366,9 +406,9 @@ export function WorkspaceShell({
                 </span>
               </summary>
               <div className="fd-user-menu-panel">
-                <span className="fd-user-menu-kicker">Signed in to</span>
-                <strong>{workspaceName}</strong>
-                <Link href="/workspace/onboarding">Profile & preferences</Link>
+                <span className="fd-user-menu-kicker">Signed in as</span>
+                <strong>{userEmail}</strong>
+                <Link href="/workspace/profile">Profile</Link>
                 <Link href="/workspace/settings">Settings</Link>
                 <div className="fd-user-menu-logout">
                   <LogoutButton />
@@ -389,7 +429,7 @@ export function WorkspaceShell({
             type="button"
             className="fd-drawer-backdrop"
             aria-label="Close navigation"
-            onClick={() => setDrawerOpen(false)}
+            onClick={closeDrawer}
           />
           <aside className="fd-drawer" role="dialog" aria-modal="true" aria-label="Navigation">
             <div className="fd-drawer-head">
@@ -398,7 +438,7 @@ export function WorkspaceShell({
                 type="button"
                 className="fd-icon-button"
                 aria-label="Close navigation"
-                onClick={() => setDrawerOpen(false)}
+                onClick={closeDrawer}
               >
                 <X size={18} aria-hidden="true" />
               </button>
@@ -407,15 +447,14 @@ export function WorkspaceShell({
               pathname={pathname}
               collapsed={false}
               workspaceName={workspaceName}
-              latestRun={latestRun}
-              onNavigate={() => setDrawerOpen(false)}
+              userEmail={userEmail}
+              onNavigate={closeDrawer}
             />
           </aside>
         </div>
       ) : null}
 
-      <AskPanel open={askOpen} onClose={closeAsk} />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <Palette open={paletteOpen} pathname={pathname} onClose={closePalette} />
     </div>
   );
 }

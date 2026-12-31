@@ -56,10 +56,14 @@ export function AdminLoginForm() {
   }
 
   return (
-    <main className="auth-page">
+    <main className="auth-page fd-admin-auth">
       <section className="auth-card" aria-labelledby="admin-login-heading">
         <div className="auth-brand">
-          <p className="eyebrow">Prospect Radar — Platform administration</p>
+          <a className="fd-auth-logo pg-admin-login-logo" href="/">
+            <span className="fd-brand-mark" aria-hidden="true">PR</span>
+            <span><strong>Prospect Radar</strong><span>Platform administration</span></span>
+          </a>
+          <p className="eyebrow">Separate admin boundary</p>
           <h1 id="admin-login-heading">Admin sign-in</h1>
           <p className="muted" style={{ marginBottom: 0 }}>
             This boundary is separate from customer accounts. Admin sessions cannot be

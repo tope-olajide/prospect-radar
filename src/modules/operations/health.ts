@@ -9,7 +9,7 @@ export type HealthCheckStatus =
 
 export type OperationalHealth = {
   status: "ok" | "degraded" | "unhealthy";
-  runtime: "postgres" | "sqlite" | "unknown";
+  runtime: "postgres" | "unknown";
   checks: {
     app: "ok";
     database: "ok" | "unavailable";
@@ -46,7 +46,7 @@ export function evaluateOperationalHealth(input: {
   now: Date;
   databaseReachable: boolean;
   workerExpected: boolean;
-  /** "unavailable" is used for runtimes without a heartbeat source (SQLite). */
+  /** "unavailable" is used when the worker has no readable heartbeat source. */
   workerTelemetry?: "heartbeat" | "unavailable";
   heartbeatAgeSeconds: number | null;
   oldestQueuedAgeSeconds: number | null;

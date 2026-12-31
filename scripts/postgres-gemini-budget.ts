@@ -12,9 +12,6 @@ function argument(name: string): string | undefined {
 }
 
 async function main() {
-  if (process.env.POSTGRES_STAGING_ENABLED !== "true") {
-    throw new Error("PostgreSQL staging mode is not enabled");
-  }
   const workspaceId = argument("workspace");
   const enabled = argument("enabled") === "true";
   if (!workspaceId || !/^[0-9a-f-]{36}$/i.test(workspaceId)) {

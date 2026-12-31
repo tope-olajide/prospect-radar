@@ -41,7 +41,6 @@ type JobTenant = {
 };
 
 const STAGING_ENV_KEYS = [
-  "POSTGRES_STAGING_ENABLED",
   "POSTGRES_STAGING_WORKER_ENABLED",
   "POSTGRES_STAGING_DISCOVERY_ENABLED",
   "POSTGRES_STAGING_SCHEDULED_DISCOVERY_ENABLED",
@@ -577,7 +576,6 @@ describePg("PostgreSQL staging jobs, schedules and worker isolation", () => {
       dedupeKey: "scheduled-second",
       availableAt: now,
     });
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DISCOVERY_ENABLED = "true";
     expect(
       await runStagingWorkerTick(runtime.pool, {
@@ -679,7 +677,6 @@ describePg("PostgreSQL staging jobs, schedules and worker isolation", () => {
       /not enabled/i,
     );
 
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_WORKER_ENABLED = "true";
     process.env.POSTGRES_STAGING_DISCOVERY_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;

@@ -16,7 +16,7 @@ import type {
   NotificationItemPayload,
   OutboxPurpose,
   OutboxStatus,
-} from "@/modules/notifications/outbox";
+} from "@/modules/notifications/model";
 import {
   isValidTimeZone,
   nextDigestAt,
@@ -26,7 +26,7 @@ import {
   NotificationValidationError,
   type AddressStatus,
   type NotificationSettings,
-} from "@/modules/notifications/settings";
+} from "@/modules/notifications/model";
 
 const VERIFICATION_REQUEST_LIMIT = 5;
 const VERIFICATION_WINDOW_MS = 60 * 60 * 1000;

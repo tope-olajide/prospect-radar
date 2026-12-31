@@ -179,7 +179,7 @@ async function deliverAuthEmail(
   now: Date,
 ): Promise<boolean> {
   const link = buildStageAuthLink(
-    purpose === "verify_email" ? "/stage/verify-email" : "/stage/reset-password",
+    purpose === "verify_email" ? "/verify-email" : "/reset-password",
     token,
   );
   const content = emailContent(purpose, link);

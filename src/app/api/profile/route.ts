@@ -1,9 +1,13 @@
 import { z } from "zod";
-import { apiError, apiJson } from "@/lib/api-response";
-import { resolveWorkspace } from "@/lib/authorization";
-import { validateMutationCsrf } from "@/lib/session";
-import { getProfile, listProfileFacts, updateProfile } from "@/modules/profile";
-import { listTracksForWorkspace } from "@/modules/tracks";
+import { getPostgresStagingPool } from "@/db/postgres/pool";
+import { hasValidStageCsrf, stageGuard, stageJson } from "@/lib/stage-http";
+import { getStagingSessionFromRequest } from "@/lib/stage-session";
+import {
+  getStagingProfile,
+  listStagingProfileFacts,
+  updateStagingProfile,
+} from "@/modules/profile/postgres";
+import { listStagingTracks } from "@/modules/tracks/postgres";
 
 export const dynamic = "force-dynamic";
 
@@ -15,43 +19,53 @@ const patchSchema = z
     timezone: z.string().trim().min(1).max(80).optional(),
     summary: z.string().trim().max(4000).nullable().optional(),
     aiProcessingConsent: z.boolean().optional(),
-    expectedVersion: z.string().min(1),
+    expectedVersion: z
+      .string()
+      .min(1)
+      .refine((value) => !Number.isNaN(Date.parse(value)), "Invalid version"),
   })
   .strict();
 
 export async function GET(request: Request) {
-  const resolved = resolveWorkspace(request);
-  if (!resolved) return apiError(401, "UNAUTHENTICATED", "Sign in to view your profile.");
-  const profile = getProfile(resolved.sqlite, resolved.workspaceId);
-  if (!profile) return apiError(404, "PROFILE_NOT_FOUND", "No profile exists for this workspace.");
-  return apiJson({
-    profile,
-    facts: listProfileFacts(resolved.sqlite, resolved.workspaceId),
-    tracks: listTracksForWorkspace(resolved.sqlite, resolved.workspaceId),
-  });
+  const unavailable = stageGuard();
+  if (unavailable) return unavailable;
+  const session = await getStagingSessionFromRequest(request);
+  if (!session) return stageJson({ error: "Unauthorized" }, 401);
+
+  const pool = getPostgresStagingPool();
+  const profile = await getStagingProfile(pool, session);
+  if (!profile) return stageJson({ error: "Profile not found" }, 404);
+  const [facts, tracks] = await Promise.all([
+    listStagingProfileFacts(pool, session),
+    listStagingTracks(pool, session),
+  ]);
+  return stageJson({ profile, facts, tracks });
 }
 
 export async function PATCH(request: Request) {
-  const resolved = resolveWorkspace(request);
-  if (!resolved) return apiError(401, "UNAUTHENTICATED", "Sign in to update your profile.");
-  if (!validateMutationCsrf(request)) {
-    return apiError(403, "INVALID_CSRF", "This change could not be verified.");
-  }
+  const unavailable = stageGuard();
+  if (unavailable) return unavailable;
+  const session = await getStagingSessionFromRequest(request);
+  if (!session) return stageJson({ error: "Unauthorized" }, 401);
+  if (!hasValidStageCsrf(request)) return stageJson({ error: "Invalid CSRF" }, 403);
+
   const body = await request.json().catch(() => null);
   const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) return apiError(422, "INVALID_INPUT", "Check the profile fields and try again.");
-
-  const existing = getProfile(resolved.sqlite, resolved.workspaceId);
-  if (!existing) return apiError(404, "PROFILE_NOT_FOUND", "No profile exists for this workspace.");
-  if (existing.updatedAt !== parsed.data.expectedVersion) {
-    return apiError(409, "STALE_REVISION", "This profile changed. Reload it before saving.");
+  if (!parsed.success) {
+    return stageJson({ error: "Check the profile fields and try again" }, 422);
   }
 
-  const { expectedVersion: _expectedVersion, ...fields } = parsed.data;
-  const profile = updateProfile(resolved.sqlite, resolved.workspaceId, fields);
-  return apiJson({
-    profile,
-    facts: listProfileFacts(resolved.sqlite, resolved.workspaceId),
-    tracks: listTracksForWorkspace(resolved.sqlite, resolved.workspaceId),
-  });
+  const { expectedVersion, ...fields } = parsed.data;
+  const pool = getPostgresStagingPool();
+  const updated = await updateStagingProfile(pool, session, expectedVersion, fields);
+  if (updated.kind === "not_found") return stageJson({ error: "Profile not found" }, 404);
+  if (updated.kind === "stale") {
+    return stageJson({ error: "This profile changed. Reload it before saving." }, 409);
+  }
+
+  const [facts, tracks] = await Promise.all([
+    listStagingProfileFacts(pool, session),
+    listStagingTracks(pool, session),
+  ]);
+  return stageJson({ profile: updated.profile, facts, tracks });
 }

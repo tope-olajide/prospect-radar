@@ -126,7 +126,7 @@ describePg("Expired authentication state retention cleanup", () => {
            (id, workspace_id, user_id, state_hash, encrypted_code_verifier,
             token_key_id, redirect_uri, scopes_json, expires_at, consumed_at, created_at)
          VALUES ($1, $2, $3, $4, 'ciphertext', 'active',
-                 'http://localhost/api/stage/box/callback', '[]'::jsonb,
+                 'http://localhost/api/box/callback', '[]'::jsonb,
                  now() + make_interval(hours => $5),
                  CASE WHEN $6::int IS NULL THEN NULL
                       ELSE now() - make_interval(hours => $6::int) END,

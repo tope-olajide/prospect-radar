@@ -62,15 +62,15 @@ describe("operations health evaluation", () => {
     expect(disabled.status).toBe("degraded");
     expect(disabled.checks.worker).toBe("disabled");
 
-    const sqlite = evaluateOperationalHealth({
+    const unknownRuntime = evaluateOperationalHealth({
       ...base,
-      runtime: "sqlite",
+      runtime: "unknown",
       workerTelemetry: "unavailable",
       heartbeatAgeSeconds: null,
     });
-    expect(sqlite.status).toBe("degraded");
-    expect(sqlite.checks.worker).toBe("unverified");
-    expect(sqlite.checks.queue).toBe("unverified");
+    expect(unknownRuntime.status).toBe("degraded");
+    expect(unknownRuntime.checks.worker).toBe("unverified");
+    expect(unknownRuntime.checks.queue).toBe("unverified");
   });
 
   it("reports backlog when the oldest queued job exceeds the threshold", () => {

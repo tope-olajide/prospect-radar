@@ -199,7 +199,7 @@ export function getStagingBoxProvider(): BoxOAuthProvider | null {
   if (process.env.BOX_STAGING_TEST_DOUBLE === "true") {
     const redirectUri = process.env.BOX_OAUTH_REDIRECT_URI ?? "";
     if (
-      !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api\/stage\/box\/callback$/.test(
+      !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api\/box\/callback$/.test(
         redirectUri,
       )
     ) {
@@ -310,7 +310,7 @@ export async function beginStagingBoxConnect(
       );
     }
     return {
-      authorizationUrl: "/stage/box?box=connected",
+      authorizationUrl: "/workspace/box?box=connected",
       expiresAt: now.toISOString(),
     };
   }

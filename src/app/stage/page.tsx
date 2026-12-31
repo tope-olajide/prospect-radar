@@ -1,7 +1,5 @@
-import { notFound, redirect } from "next/navigation";
-import { isPostgresStagingEnabled } from "@/db/postgres/config";
+import { redirect } from "next/navigation";
 
-export default function StagingIndexPage() {
-  if (!isPostgresStagingEnabled()) notFound();
-  redirect("/stage/login");
+export default function StageRootRedirect() {
+  redirect("/workspace");
 }

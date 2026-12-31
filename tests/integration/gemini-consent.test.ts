@@ -3,9 +3,9 @@ import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runPostgresMigrations } from "@/db/postgres/migrations";
 import { closePostgresStagingPool } from "@/db/postgres/pool";
-import { GET as geminiGET } from "@/app/api/stage/gemini/route";
-import { POST as consentPOST } from "@/app/api/stage/gemini/consent/route";
-import { POST as extractionPOST } from "@/app/api/stage/gemini/profile-extraction/route";
+import { GET as geminiGET } from "@/app/api/gemini/route";
+import { POST as consentPOST } from "@/app/api/gemini/consent/route";
+import { POST as extractionPOST } from "@/app/api/gemini/profile-extraction/route";
 import {
   STAGE_CSRF_COOKIE,
   STAGE_SESSION_COOKIE,
@@ -132,7 +132,6 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
     await runPostgresMigrations(isolated.pool);
     runtime = await createRuntimePostgresRole(isolated);
     await restrictGeminiRuntimePrivileges(isolated, runtime);
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
     process.env.GEMINI_STAGING_ENABLED = "true";
@@ -142,7 +141,6 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
   });
 
   afterAll(async () => {
-    delete process.env.POSTGRES_STAGING_ENABLED;
     delete process.env.POSTGRES_STAGING_DATABASE_URL;
     delete process.env.POSTGRES_STAGING_TEST_SCHEMA;
     delete process.env.GEMINI_STAGING_ENABLED;
@@ -255,18 +253,18 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
       GEMINI_CONSENT_POLICY_VERSION,
     );
 
-    const aResponse = await geminiGET(request("/api/stage/gemini", a.token));
+    const aResponse = await geminiGET(request("/api/gemini", a.token));
     expect(aResponse.status).toBe(200);
     expect((await aResponse.json()).consent.current).toBe(true);
 
-    const bResponse = await geminiGET(request("/api/stage/gemini", b.token));
+    const bResponse = await geminiGET(request("/api/gemini", b.token));
     expect(bResponse.status).toBe(200);
     const bStatus = await bResponse.json();
     expect(bStatus.consent).toBeNull();
     expect(bStatus.blockedReason).toBe("CONSENT_REQUIRED");
 
     const stale = await consentPOST(
-      request("/api/stage/gemini/consent", b.token, "POST", {
+      request("/api/gemini/consent", b.token, "POST", {
         action: "grant",
         policyVersion: "gemini-profile-old",
       }),
@@ -274,14 +272,14 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
     expect(stale.status).toBe(409);
 
     const bGrant = await consentPOST(
-      request("/api/stage/gemini/consent", b.token, "POST", {
+      request("/api/gemini/consent", b.token, "POST", {
         action: "grant",
         policyVersion: GEMINI_CONSENT_POLICY_VERSION,
       }),
     );
     expect(bGrant.status).toBe(200);
-    const aAfter = await (await geminiGET(request("/api/stage/gemini", a.token))).json();
-    const bAfter = await (await geminiGET(request("/api/stage/gemini", b.token))).json();
+    const aAfter = await (await geminiGET(request("/api/gemini", a.token))).json();
+    const bAfter = await (await geminiGET(request("/api/gemini", b.token))).json();
     expect(aAfter.consent.current).toBe(true);
     expect(bAfter.consent.current).toBe(true);
     expect(aAfter.consent.id).not.toBe(bAfter.consent.id);
@@ -366,7 +364,7 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
     };
     const call = (requestId = `flags-${randomUUID()}`) =>
       extractionPOST(
-        request("/api/stage/gemini/profile-extraction", owner.token, "POST", {
+        request("/api/gemini/profile-extraction", owner.token, "POST", {
           description: "I build reliable PostgreSQL reporting workflows.",
           requestId,
         }),

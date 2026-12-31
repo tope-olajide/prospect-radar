@@ -109,7 +109,7 @@ export function AdminWorkbench({ session }: { session: PlatformAdminSession }) {
   const selected = overview?.workspaces.find((w) => w.workspaceId === selectedWorkspace);
 
   return (
-    <main className="container" style={{ padding: "2rem 1rem", maxWidth: 1100 }}>
+    <main className="page-stack pg-admin-page">
       <header style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "center" }}>
         <div>
           <p className="eyebrow">Platform administration</p>

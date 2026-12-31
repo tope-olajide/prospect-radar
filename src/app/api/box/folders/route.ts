@@ -1,72 +1,45 @@
-import { apiError, apiJson } from "@/lib/api-response";
-import { resolveWorkspace } from "@/lib/authorization";
-import { boxGatewayApiError, boxSetupApiError } from "@/lib/box-http";
-import { resolveBoxRoute, BoxGatewayError } from "@/integrations/box";
+import { z } from "zod";
+import { getPostgresStagingPool } from "@/db/postgres/pool";
+import { boxStageErrorResponse } from "@/lib/box-stage-error";
+import { stageJson } from "@/lib/stage-http";
+import { isStageOwnerGateFailure, requireStageOwner } from "@/lib/stage-owner";
 import {
-  getConsent,
-  listApprovedFolder,
-  recordBoxConnectionState,
-  verifyFolderPath,
-} from "@/modules/box";
+  getStagingBoxProvider,
+  listStagingBoxFolder,
+} from "@/modules/box/postgres";
 
-const folderIdPattern = /^[A-Za-z0-9_-]{1,128}$/;
+const querySchema = z.object({
+  connectionId: z.string().uuid(),
+  folderId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+});
 
 export async function GET(request: Request) {
-  const resolved = resolveWorkspace(request);
-  if (!resolved) return apiError(401, "UNAUTHENTICATED", "Sign in to browse Box folders.");
-  const { sqlite, workspaceId } = resolved;
-  const requested = new URL(request.url).searchParams.get("folderId");
-  if (requested && !folderIdPattern.test(requested)) {
-    return apiError(422, "INVALID_FOLDER", "That Box folder identifier is not valid.");
+  const gate = await requireStageOwner(request);
+  if (isStageOwnerGateFailure(gate)) return gate.response;
+  const provider = getStagingBoxProvider();
+  if (!provider) {
+    return stageJson(
+      { error: "Box authorization is not configured for staging.", code: "BOX_OAUTH_UNAVAILABLE" },
+      503,
+    );
   }
-  const consent = getConsent(sqlite, workspaceId);
-  const route = await resolveBoxRoute();
-  if (!route.client || route.state !== "connected") {
-    if (consent) {
-      const state = route.state === "restricted" ? "restricted" : route.state === "setup" ? "setup" : "unavailable";
-      recordBoxConnectionState(sqlite, workspaceId, state, "BOX_NOT_CONNECTED");
-    }
-    return boxSetupApiError({
-      state: route.state,
-      message: route.message,
-      setupUrl: route.setupUrl,
-      manageUrl: route.reconnectUrl,
-    });
+  const url = new URL(request.url);
+  const parsed = querySchema.safeParse({
+    connectionId: url.searchParams.get("connectionId"),
+    folderId: url.searchParams.get("folderId"),
+  });
+  if (!parsed.success) {
+    return stageJson({ error: "Choose a valid Box connection and folder." }, 422);
   }
-  const client = route.client;
   try {
-    if (consent) {
-      const listing = await listApprovedFolder(
-        client,
-        consent,
-        requested ?? consent.rootFolderId,
-      );
-      recordBoxConnectionState(sqlite, workspaceId, "connected", null);
-      return apiJson({
-        connected: true,
-        state: "connected",
-        consent,
-        ...listing,
-      });
-    }
-    const folderId = requested ?? "0";
-    const path = await verifyFolderPath(client, folderId, "0");
-    return apiJson({
-      connected: false,
-      state: "connected",
-      consent: null,
-      folder: path[0],
-      breadcrumbs: path.slice().reverse(),
-      items: await client.listFolder(folderId),
-    });
+    const entries = await listStagingBoxFolder(
+      getPostgresStagingPool(),
+      gate.session,
+      provider,
+      parsed.data,
+    );
+    return stageJson({ entries });
   } catch (error) {
-    if (error instanceof BoxGatewayError) {
-      if (consent) {
-        const state = error.code === "BOX_REAUTH" ? "reauthorization" : error.code === "BOX_RESTRICTED" ? "restricted" : null;
-        if (state) recordBoxConnectionState(sqlite, workspaceId, state, error.code);
-      }
-      return boxGatewayApiError(error);
-    }
-    throw error;
+    return boxStageErrorResponse(error);
   }
 }

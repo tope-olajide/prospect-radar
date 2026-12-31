@@ -10,7 +10,7 @@ import {
   ADMIN_CSRF_COOKIE,
   setAdminSessionCookie,
 } from "@/lib/admin-session";
-import { getClientIp } from "@/lib/session";
+import { getClientIp } from "@/lib/request-security";
 import {
   adminLoginSchema,
   loginPlatformAdmin,

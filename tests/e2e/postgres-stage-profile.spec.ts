@@ -3,7 +3,6 @@ import { expect, test } from "@playwright/test";
 const username = process.env.POSTGRES_STAGE_E2E_USERNAME;
 const password = process.env.POSTGRES_STAGE_E2E_PASSWORD;
 const enabled =
-  process.env.POSTGRES_STAGING_ENABLED === "true" &&
   Boolean(username) &&
   Boolean(password);
 

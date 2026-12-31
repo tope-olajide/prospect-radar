@@ -3,14 +3,14 @@ import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runPostgresMigrations } from "@/db/postgres/migrations";
 import { closePostgresStagingPool } from "@/db/postgres/pool";
-import { GET as boxGET } from "@/app/api/stage/box/route";
-import { POST as connectPOST } from "@/app/api/stage/box/connect/route";
-import { GET as callbackGET } from "@/app/api/stage/box/callback/route";
-import { GET as foldersGET } from "@/app/api/stage/box/folders/route";
-import { POST as selectPOST } from "@/app/api/stage/box/folders/select/route";
-import { POST as importPOST } from "@/app/api/stage/box/files/import/route";
-import { POST as disconnectPOST } from "@/app/api/stage/box/disconnect/route";
-import { GET as evidenceGET } from "@/app/api/stage/box/evidence/route";
+import { GET as boxGET } from "@/app/api/box/route";
+import { POST as connectPOST } from "@/app/api/box/connect/route";
+import { GET as callbackGET } from "@/app/api/box/callback/route";
+import { GET as foldersGET } from "@/app/api/box/folders/route";
+import { POST as selectPOST } from "@/app/api/box/folders/select/route";
+import { POST as importPOST } from "@/app/api/box/files/import/route";
+import { POST as disconnectPOST } from "@/app/api/box/disconnect/route";
+import { GET as evidenceGET } from "@/app/api/box/evidence/route";
 import { ConnectorBoxOAuthProvider } from "@/integrations/box/connector-provider";
 import {
   STAGE_CSRF_COOKIE,
@@ -110,7 +110,6 @@ describePg("Shared Box connector restriction by workspace", () => {
     owner = await createOwner(runtime.pool, isolated.pool, "owner");
     other = await createOwner(runtime.pool, isolated.pool, "other");
 
-    process.env.POSTGRES_STAGING_ENABLED = "true";
     process.env.POSTGRES_STAGING_DATABASE_URL = runtime.connectionString;
     process.env.POSTGRES_STAGING_TEST_SCHEMA = isolated.schema;
     process.env.BOX_STAGING_ENABLED = "true";
@@ -136,7 +135,6 @@ describePg("Shared Box connector restriction by workspace", () => {
 
   afterAll(async () => {
     vi.restoreAllMocks();
-    delete process.env.POSTGRES_STAGING_ENABLED;
     delete process.env.POSTGRES_STAGING_DATABASE_URL;
     delete process.env.POSTGRES_STAGING_TEST_SCHEMA;
     delete process.env.BOX_STAGING_ENABLED;
@@ -148,7 +146,7 @@ describePg("Shared Box connector restriction by workspace", () => {
   });
 
   it("lets the trusted owner workspace connect, browse, import and read evidence", async () => {
-    const listedBefore = await boxGET(request("/api/stage/box", owner.token));
+    const listedBefore = await boxGET(request("/api/box", owner.token));
     expect(listedBefore.status).toBe(200);
     const beforeJson = await listedBefore.json();
     expect(beforeJson.configured).toBe(true);
@@ -156,12 +154,12 @@ describePg("Shared Box connector restriction by workspace", () => {
     expect(beforeJson.connections).toEqual([]);
 
     const started = await connectPOST(
-      request("/api/stage/box/connect", owner.token, "POST"),
+      request("/api/box/connect", owner.token, "POST"),
     );
     expect(started.status).toBe(201);
     expect(ensureConnected).toHaveBeenCalledTimes(1);
 
-    const listed = await boxGET(request("/api/stage/box", owner.token));
+    const listed = await boxGET(request("/api/box", owner.token));
     const payload = await listed.json();
     expect(payload.restricted).toBe(false);
     const connection = payload.connections.find(
@@ -170,7 +168,7 @@ describePg("Shared Box connector restriction by workspace", () => {
     expect(connection).toBeTruthy();
 
     const selected = await selectPOST(
-      request("/api/stage/box/folders/select", owner.token, "POST", {
+      request("/api/box/folders/select", owner.token, "POST", {
         connectionId: connection.id,
         folderId: "approved-folder",
       }),
@@ -179,7 +177,7 @@ describePg("Shared Box connector restriction by workspace", () => {
 
     const folder = await foldersGET(
       request(
-        `/api/stage/box/folders?connectionId=${connection.id}&folderId=approved-folder`,
+        `/api/box/folders?connectionId=${connection.id}&folderId=approved-folder`,
         owner.token,
       ),
     );
@@ -187,7 +185,7 @@ describePg("Shared Box connector restriction by workspace", () => {
     expect(JSON.stringify(await folder.json())).toContain("staging-evidence.txt");
 
     const imported = await importPOST(
-      request("/api/stage/box/files/import", owner.token, "POST", {
+      request("/api/box/files/import", owner.token, "POST", {
         connectionId: connection.id,
         fileIds: ["shared-file"],
       }),
@@ -196,7 +194,7 @@ describePg("Shared Box connector restriction by workspace", () => {
     expect(JSON.stringify(await imported.json())).toContain('"status":"indexed"');
 
     const evidence = await evidenceGET(
-      request(`/api/stage/box/evidence?connectionId=${connection.id}`, owner.token),
+      request(`/api/box/evidence?connectionId=${connection.id}`, owner.token),
     );
     expect(evidence.status).toBe(200);
     expect(JSON.stringify(await evidence.json())).toContain("staging-evidence.txt");
@@ -216,7 +214,7 @@ describePg("Shared Box connector restriction by workspace", () => {
     );
     vi.clearAllMocks();
 
-    const listed = await boxGET(request("/api/stage/box", other.token));
+    const listed = await boxGET(request("/api/box", other.token));
     expect(listed.status).toBe(200);
     expect(await listed.json()).toEqual({
       configured: false,
@@ -225,14 +223,14 @@ describePg("Shared Box connector restriction by workspace", () => {
     });
 
     const connect = await connectPOST(
-      request("/api/stage/box/connect", other.token, "POST"),
+      request("/api/box/connect", other.token, "POST"),
     );
     expect(connect.status).toBe(403);
     expect((await connect.json()).code).toBe("BOX_RESTRICTED");
 
     const folders = await foldersGET(
       request(
-        `/api/stage/box/folders?connectionId=${otherConnectionId}&folderId=0`,
+        `/api/box/folders?connectionId=${otherConnectionId}&folderId=0`,
         other.token,
       ),
     );
@@ -240,7 +238,7 @@ describePg("Shared Box connector restriction by workspace", () => {
     expect((await folders.json()).code).toBe("BOX_RESTRICTED");
 
     const select = await selectPOST(
-      request("/api/stage/box/folders/select", other.token, "POST", {
+      request("/api/box/folders/select", other.token, "POST", {
         connectionId: otherConnectionId,
         folderId: "approved-folder",
       }),
@@ -249,7 +247,7 @@ describePg("Shared Box connector restriction by workspace", () => {
     expect((await select.json()).code).toBe("BOX_RESTRICTED");
 
     const imported = await importPOST(
-      request("/api/stage/box/files/import", other.token, "POST", {
+      request("/api/box/files/import", other.token, "POST", {
         connectionId: otherConnectionId,
         fileIds: ["shared-file"],
       }),
@@ -259,7 +257,7 @@ describePg("Shared Box connector restriction by workspace", () => {
 
     const evidence = await evidenceGET(
       request(
-        `/api/stage/box/evidence?connectionId=${otherConnectionId}`,
+        `/api/box/evidence?connectionId=${otherConnectionId}`,
         other.token,
       ),
     );
@@ -267,7 +265,7 @@ describePg("Shared Box connector restriction by workspace", () => {
     expect((await evidence.json()).code).toBe("BOX_RESTRICTED");
 
     const callback = await callbackGET(
-      request("/api/stage/box/callback?state=forged&code=forged", other.token),
+      request("/api/box/callback?state=forged&code=forged", other.token),
     );
     expect(callback.headers.get("location")).toContain("box=restricted");
 
@@ -279,7 +277,7 @@ describePg("Shared Box connector restriction by workspace", () => {
 
     // Disconnect stays available so a workspace can always clean up local state.
     const disconnected = await disconnectPOST(
-      request("/api/stage/box/disconnect", other.token, "POST", {
+      request("/api/box/disconnect", other.token, "POST", {
         connectionId: otherConnectionId,
       }),
     );
@@ -300,7 +298,7 @@ describePg("Shared Box connector restriction by workspace", () => {
     vi.clearAllMocks();
     delete process.env.BOX_SHARED_CONNECTOR_WORKSPACE_IDS;
     try {
-      const listed = await boxGET(request("/api/stage/box", owner.token));
+      const listed = await boxGET(request("/api/box", owner.token));
       expect(listed.status).toBe(200);
       expect(await listed.json()).toEqual({
         configured: false,
@@ -308,17 +306,17 @@ describePg("Shared Box connector restriction by workspace", () => {
         connections: [],
       });
       const connect = await connectPOST(
-        request("/api/stage/box/connect", owner.token, "POST"),
+        request("/api/box/connect", owner.token, "POST"),
       );
       expect(connect.status).toBe(403);
       expect((await connect.json()).code).toBe("BOX_RESTRICTED");
 
       process.env.BOX_SHARED_CONNECTOR_WORKSPACE_IDS = "not-a-uuid";
-      const stillBlocked = await boxGET(request("/api/stage/box", owner.token));
+      const stillBlocked = await boxGET(request("/api/box", owner.token));
       expect((await stillBlocked.json()).restricted).toBe(true);
 
       const folders = await foldersGET(
-        request("/api/stage/box/folders?connectionId=00000000-0000-4000-8000-000000000000&folderId=0", owner.token),
+        request("/api/box/folders?connectionId=00000000-0000-4000-8000-000000000000&folderId=0", owner.token),
       );
       expect(folders.status).toBe(403);
       expect((await folders.json()).code).toBe("BOX_RESTRICTED");

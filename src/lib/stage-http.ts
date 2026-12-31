@@ -1,9 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import {
-  isPostgresStagingEnabled,
-  isPostgresStagingSignupEnabled,
-} from "@/db/postgres/config";
+import { isPostgresStagingSignupEnabled } from "@/db/postgres/config";
 import {
   STAGE_CSRF_COOKIE,
   STAGE_SESSION_COOKIE,
@@ -13,7 +10,7 @@ import {
   getCookieValue,
   sessionCookieOptions,
   validateSameOrigin,
-} from "@/lib/session";
+} from "@/lib/request-security";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
 
@@ -33,7 +30,7 @@ export function stageJson(
 }
 
 export function stageGuard(): NextResponse | null {
-  return isPostgresStagingEnabled() ? null : stageUnavailable();
+  return null;
 }
 
 /** Registration stays disabled unless the separate staging switch is on. */

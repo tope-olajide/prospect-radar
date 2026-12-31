@@ -1,38 +1,41 @@
-import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { getDatabase } from "@/lib/db";
-import { revokeSession } from "@/modules/auth";
-import { sessionCookieOptions, validateMutationCsrf, getCookieValue, validateSameOrigin } from "@/lib/session";
-import crypto from "node:crypto";
+import { getPostgresStagingPool } from "@/db/postgres/pool";
+import { logEvent } from "@/lib/structured-log";
+import { getCookieValue } from "@/lib/request-security";
+import {
+  hasValidStageCsrf,
+  secureForRequest,
+  stageGuard,
+  stageJson,
+} from "@/lib/stage-http";
+import {
+  STAGE_SESSION_COOKIE,
+  clearStageSessionCookie,
+} from "@/lib/stage-session";
+import {
+  resolveStagingSession,
+  revokeStagingSession,
+} from "@/modules/auth/postgres";
 
 export async function POST(request: Request) {
-  if (!validateSameOrigin(request)) {
-    return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+  const unavailable = stageGuard();
+  if (unavailable) return unavailable;
+  if (!hasValidStageCsrf(request)) {
+    return stageJson({ error: "Invalid CSRF" }, 403);
   }
-  const headerOk = validateMutationCsrf(request);
-  let bodyOk = false;
-  let csrfFromForm: string | null = null;
-  try {
-    const form = await request.clone().formData();
-    csrfFromForm = form.get("csrfToken")?.toString() ?? null;
-  } catch {}
-  const expected = getCookieValue(request, "pr_csrf");
-  if (csrfFromForm && expected) {
-    const a = Buffer.from(csrfFromForm);
-    const b = Buffer.from(expected);
-    bodyOk = a.length === b.length && crypto.timingSafeEqual(a, b);
-  }
-  if (!headerOk && !bodyOk) {
-    return NextResponse.json({ error: "Invalid CSRF" }, { status: 403 });
-  }
-  const cookieStore = await cookies();
-  const token = cookieStore.get("pr_session")?.value;
+
+  const token = getCookieValue(request, STAGE_SESSION_COOKIE);
   if (token) {
-    const { sqlite } = getDatabase();
-    revokeSession(sqlite, token);
+    const session = await resolveStagingSession(getPostgresStagingPool(), token);
+    await revokeStagingSession(getPostgresStagingPool(), token);
+    if (session) {
+      logEvent("stage_logout", {
+        userId: session.userId,
+        workspaceId: session.workspaceId,
+      });
+    }
   }
-  const response = NextResponse.json({ ok: true });
-  const options = sessionCookieOptions(request);
-  response.cookies.set("pr_session", "", { ...options, maxAge: 0 });
+
+  const response = stageJson({ ok: true });
+  clearStageSessionCookie(response, secureForRequest(request));
   return response;
 }

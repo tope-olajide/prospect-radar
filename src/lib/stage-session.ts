@@ -7,7 +7,7 @@ import {
   resolveStagingSession,
   type StagingSession,
 } from "@/modules/auth/postgres";
-import { getCookieValue } from "@/lib/session";
+import { getCookieValue } from "@/lib/request-security";
 import type { NextResponse } from "next/server";
 
 export { STAGE_CSRF_COOKIE, STAGE_SESSION_COOKIE };
@@ -25,7 +25,7 @@ export async function requireStagingPageSession(): Promise<StagingSession> {
   const session = token
     ? await resolveStagingSession(getPostgresStagingPool(), token)
     : null;
-  if (!session) redirect("/stage/login");
+  if (!session) redirect("/login");
   return session;
 }
 

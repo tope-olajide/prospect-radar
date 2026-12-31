@@ -11,9 +11,6 @@ function requiredEnv(name: string): string {
 }
 
 async function main() {
-  if (process.env.POSTGRES_STAGING_ENABLED !== "true") {
-    throw new Error("Set POSTGRES_STAGING_ENABLED=true for this staging-only command");
-  }
   const email = requiredEnv("POSTGRES_STAGING_BOOTSTRAP_EMAIL");
   const username = process.env.POSTGRES_STAGING_BOOTSTRAP_USERNAME?.trim() || undefined;
   const password = requiredEnv("POSTGRES_STAGING_BOOTSTRAP_PASSWORD");

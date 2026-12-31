@@ -5,7 +5,6 @@ const NOW = new Date("2026-12-31T12:00:00.000Z");
 
 function validEnv(overrides: Record<string, string | undefined> = {}) {
   return {
-    POSTGRES_STAGING_ENABLED: "true",
     POSTGRES_STAGING_DATABASE_URL: "postgresql://runtime:runtime-secret@db.example.test/app",
     POSTGRES_STAGING_MIGRATION_URL: "postgresql://migrator:migration-secret@db.example.test/app",
     POSTGRES_STAGING_WORKER_DATABASE_URL: "postgresql://worker:worker-secret@db.example.test/app",

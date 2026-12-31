@@ -1,16 +1,14 @@
-import { apiError, apiJson } from "@/lib/api-response";
-import { resolveWorkspace } from "@/lib/authorization";
-import { validateMutationCsrf } from "@/lib/session";
-import { getProfile } from "@/modules/profile";
+import { getPostgresStagingPool } from "@/db/postgres/pool";
+import { hasValidStageCsrf, stageGuard, stageJson } from "@/lib/stage-http";
+import { getStagingSessionFromRequest } from "@/lib/stage-session";
 import {
   TRACK_TYPES,
   defaultScoringWeights,
   parseTrackPreferences,
   trackWriteSchema,
 } from "@/modules/tracks/schema";
-import { upsertTrack } from "@/modules/tracks";
-import { getTrack } from "@/modules/tracks";
-import { recalculateCareerAssessments } from "@/modules/qualification";
+import { upsertStagingTrack, getStagingTrack } from "@/modules/tracks/postgres";
+import { completeStagingOnboardingStep } from "@/modules/onboarding/postgres";
 
 function isTrackType(value: string): value is (typeof TRACK_TYPES)[number] {
   return (TRACK_TYPES as readonly string[]).includes(value);
@@ -20,56 +18,56 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ type: string }> },
 ) {
-  const resolved = resolveWorkspace(request);
-  if (!resolved) return apiError(401, "UNAUTHENTICATED", "Sign in to update track preferences.");
-  if (!validateMutationCsrf(request)) {
-    return apiError(403, "INVALID_CSRF", "This change could not be verified.");
-  }
+  const unavailable = stageGuard();
+  if (unavailable) return unavailable;
+  const session = await getStagingSessionFromRequest(request);
+  if (!session) return stageJson({ error: "Unauthorized" }, 401);
+  if (!hasValidStageCsrf(request)) return stageJson({ error: "Invalid CSRF" }, 403);
 
   const { type } = await params;
-  if (!isTrackType(type)) return apiError(404, "TRACK_NOT_FOUND", "That track is not available.");
+  if (!isTrackType(type)) return stageJson({ error: "That track is not available" }, 404);
 
   const body = await request.json().catch(() => null);
   const parsed = trackWriteSchema.safeParse(body);
-  if (!parsed.success) return apiError(422, "INVALID_INPUT", "Check the track settings and try again.");
+  if (!parsed.success) return stageJson({ error: "Check the track settings and try again" }, 422);
   if (parsed.data.active && !parsed.data.activationConfirmed) {
-    return apiError(422, "CONFIRMATION_REQUIRED", "Confirm that you want to activate this track.");
+    return stageJson({ error: "Confirm that you want to activate this track" }, 422);
   }
 
-  let preferencesResult: Record<string, unknown>;
+  let preferences: Record<string, unknown>;
   try {
-    preferencesResult = parseTrackPreferences(type, parsed.data.preferences) as Record<string, unknown>;
+    preferences = parseTrackPreferences(type, parsed.data.preferences) as Record<
+      string,
+      unknown
+    >;
   } catch {
-    return apiError(422, "INVALID_PREFERENCES", "Check the track preferences and try again.");
+    return stageJson({ error: "Check the track preferences and try again" }, 422);
   }
 
   const suppliedWeights = parsed.data.scoringWeights;
   const hasSuppliedWeights = Object.keys(suppliedWeights).length > 0;
-  const weightTotal = Object.values(suppliedWeights).reduce((sum, weight) => sum + (weight ?? 0), 0);
+  const weightTotal = Object.values(suppliedWeights).reduce(
+    (sum, weight) => sum + (weight ?? 0),
+    0,
+  );
   if (hasSuppliedWeights && weightTotal <= 0) {
-    return apiError(422, "INVALID_WEIGHTS", "At least one scoring weight must be above zero.");
+    return stageJson({ error: "At least one scoring weight must be above zero" }, 422);
   }
 
-  const profile = getProfile(resolved.sqlite, resolved.workspaceId);
-  if (!profile) return apiError(404, "PROFILE_NOT_FOUND", "No profile exists for this workspace.");
-
-  upsertTrack(resolved.sqlite, {
-    profileId: profile.id,
+  const pool = getPostgresStagingPool();
+  const existing = hasSuppliedWeights
+    ? null
+    : await getStagingTrack(pool, session, type);
+  const track = await upsertStagingTrack(pool, session, {
     type,
     active: parsed.data.active,
-    preferences: preferencesResult as Record<string, unknown>,
-    scoringWeights: hasSuppliedWeights ? suppliedWeights : defaultScoringWeights(),
+    preferences,
+    scoringWeights: hasSuppliedWeights
+      ? suppliedWeights
+      : (existing?.scoringWeights ?? defaultScoringWeights()),
     activationConfirmed: parsed.data.activationConfirmed,
   });
-
-  const track = getTrack(resolved.sqlite, resolved.workspaceId, type);
-  if (track && type === "career") {
-    recalculateCareerAssessments(resolved.sqlite, {
-      workspaceId: resolved.workspaceId,
-      trackId: track.id,
-      preferences: track.preferences,
-      weights: track.scoringWeights,
-    });
-  }
-  return apiJson({ track });
+  if (!track) return stageJson({ error: "Profile not found" }, 404);
+  await completeStagingOnboardingStep(pool, session, 3);
+  return stageJson({ track });
 }
