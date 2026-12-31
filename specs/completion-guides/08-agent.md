@@ -1,3 +1,5 @@
+> **Historical record (pre-PostgreSQL cutover).** This document describes the retired SQLite build or its migration planning. SQLite was removed and PostgreSQL is now the only database. Commands, paths and status statements below are kept for audit history and are not current operating instructions. See [README](../README.md) and [docs/sqlite-removal.md](../docs/sqlite-removal.md).
+
 # Slice 8 — Persistent agent and Fly scheduling
 
 **Goal** — A bounded agent can execute authorized plans, resume unfinished jobs after restart and run a saved schedule through Fly Automations.

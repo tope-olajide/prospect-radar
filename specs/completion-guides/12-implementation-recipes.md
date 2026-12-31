@@ -1,3 +1,5 @@
+> **Historical record (pre-PostgreSQL cutover).** This document describes the retired SQLite build or its migration planning. SQLite was removed and PostgreSQL is now the only database. Commands, paths and status statements below are kept for audit history and are not current operating instructions. See [README](../README.md) and [docs/sqlite-removal.md](../docs/sqlite-removal.md).
+
 # Implementation recipes for high-risk tasks
 
 These recipes supplement the individual task cards. Names and SQL below are proposed examples. Adapt them to the migrated schema while preserving the behavior. Do not paste a recipe into production without its tests.

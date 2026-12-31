@@ -1,3 +1,5 @@
+> **Historical record (pre-PostgreSQL cutover).** This document describes the retired SQLite build or its migration planning. SQLite was removed and PostgreSQL is now the only database. Commands, paths and status statements below are kept for audit history and are not current operating instructions. See [README](../README.md) and [docs/sqlite-removal.md](../docs/sqlite-removal.md).
+
 # Completion implementation guides
 
 These guides expand [completion tasks](../completion-tasks.md) into implementation instructions. Start with the first unchecked task. Read its card, the linked requirements and the current files before editing. Complete one task and its tests at a time. Finish and verify each slice before starting the next.

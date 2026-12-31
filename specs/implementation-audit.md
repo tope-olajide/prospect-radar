@@ -1,3 +1,5 @@
+> **Historical record (pre-PostgreSQL cutover).** This document describes the retired SQLite build or its migration planning. SQLite was removed and PostgreSQL is now the only database. Commands, paths and status statements below are kept for audit history and are not current operating instructions. See [README](../README.md) and [docs/sqlite-removal.md](../docs/sqlite-removal.md).
+
 # Prospect Radar implementation audit
 
 **Scope** — Repository review against [requirements](requirements.md), [design](design.md) and [original tasks](tasks.md). The working tree was inspected on 28 December 2026. This audit covers source code, local automated checks and an authenticated browser walkthrough. It does not certify a deployed Sprite or live provider accounts.

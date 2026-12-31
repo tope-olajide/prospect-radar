@@ -1,3 +1,5 @@
+> **Historical record (pre-PostgreSQL cutover).** This document describes the retired SQLite build or its migration planning. SQLite was removed and PostgreSQL is now the only database. Commands, paths and status statements below are kept for audit history and are not current operating instructions. See [README](../README.md) and [docs/sqlite-removal.md](../docs/sqlite-removal.md).
+
 # Slice 11 operator checklist - production PostgreSQL cutover
 
 Status: **prepared, not executed**. Production still runs on SQLite. No production cutover, public signup activation, production admin activation, or live provider activation has been performed. Slice 11 code, tests, rollback/rehearsal scripts, health checks and runbooks are ready for operator review.

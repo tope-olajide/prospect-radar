@@ -1,3 +1,5 @@
+> **Historical record (pre-PostgreSQL cutover).** This document describes the retired SQLite build or its migration planning. SQLite was removed and PostgreSQL is now the only database. Commands, paths and status statements below are kept for audit history and are not current operating instructions. See [README](../README.md) and [docs/sqlite-removal.md](../docs/sqlite-removal.md).
+
 # Slice 1 — Secure workspace and onboarding
 
 **Goal** — A fresh owner can sign in, review a profile, activate several tracks and return to the same saved state. Every workspace page and mutation is protected. The responsive visual shell is usable from the first slice.

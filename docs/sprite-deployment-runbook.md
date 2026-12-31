@@ -9,10 +9,10 @@ Related docs: [Fly production deployment](fly-production-deployment.md), [Postgr
 | Item | Value |
 |---|---|
 | Main app / Sprite URL | https://prospect-radar-bkwpp.sprites.app |
-| Customer sign-in | https://prospect-radar-bkwpp.sprites.app/stage/login |
-| Customer sign-up | https://prospect-radar-bkwpp.sprites.app/stage/signup |
-| Customer workspace | https://prospect-radar-bkwpp.sprites.app/stage/workspace |
-| Password recovery | https://prospect-radar-bkwpp.sprites.app/stage/forgot-password |
+| Customer sign-in | https://prospect-radar-bkwpp.sprites.app/login |
+| Customer sign-up | https://prospect-radar-bkwpp.sprites.app/signup |
+| Customer workspace | https://prospect-radar-bkwpp.sprites.app/workspace |
+| Password recovery | https://prospect-radar-bkwpp.sprites.app/forgot-password |
 | Platform admin sign-in (MFA) | https://prospect-radar-bkwpp.sprites.app/admin/login |
 | Health check | https://prospect-radar-bkwpp.sprites.app/api/health |
 
@@ -40,7 +40,7 @@ No provider API keys (`RESEND_API_KEY`, `TAVILY_API_KEY`, `GEMINI_API_KEY`, `BOX
 
 - The Fly Machine is stopped. Confirm it is stopped before starting or restarting the Sprite writer.
 - Do not run the Fly Machine and the Sprite as simultaneous writers to the same PostgreSQL database.
-- The old SQLite app/data from the pre-PostgreSQL Sprite is preserved only as a backup and is not an active runtime.
+- The old SQLite app/data from the pre-PostgreSQL Sprite is preserved only as an archive and is not an active runtime. The current application contains no SQLite code path or fallback.
 
 ## 3. Sprites connectors (real, connected)
 
@@ -108,6 +108,8 @@ fly sprites checkpoint create -s prospect-radar -o personal --comment "Prospect 
 
 ## 6. Live verification record — 2026-12-31 (UTC)
 
+> These records predate the Field Desk upgrade. Where they mention `/stage/*` URLs, those addresses now redirect to the canonical `/workspace/*` pages and the current API routes use `/api/*`. The records are retained as deployment history, not as current route instructions.
+
 All checks below were run from the operator workstation against the public Sprite URL and, for connector calls, from inside the Sprite. Test workspace/user data was removed afterwards; the production database contains the original owner workspace and platform admin only. No IDs, tokens, cookies, gateway URLs or provider responses are recorded here.
 
 ### Host, auth and isolation
@@ -160,13 +162,13 @@ All checks below were run from the operator workstation against the public Sprit
 ## 7. Testing checklist (operator / judge)
 
 1. Open https://prospect-radar-bkwpp.sprites.app and confirm the sign-in page loads; confirm `GET /api/health` returns 200 with all four checks `ok`.
-2. Sign in with the owner credentials held in the local operator files (not in this repository/docs) at `/stage/login`, confirm the "Prospect Radar" workspace loads, update a field, reload and confirm it persists.
-3. Open `/stage/signup` and confirm public registration is available; open `/stage/forgot-password` and confirm self-service recovery is available.
+2. Sign in with the owner credentials held in the local operator files (not in this repository/docs) at `/login`, confirm the workspace overview loads, update a field, reload and confirm it persists.
+3. Open `/signup` and confirm public registration is available; open `/forgot-password` and confirm self-service recovery is available.
 4. Open `/admin/login`, sign in with the platform admin password + TOTP code, confirm the aggregate overview loads and a customer session cannot open `/admin`.
-5. In the trusted owner workspace, open `/stage/box`, confirm the organization Box connector is shown connected, approve a folder, and confirm files can be listed/imported into evidence. Remove the leftover verification file in Box. In any other workspace, confirm `/stage/box` shows the restricted panel and Box API calls return `403 BOX_RESTRICTED`.
-6. Open `/stage/jobs`: confirm worker/discovery/scheduled flags are on, enqueue a manual discovery and confirm the job completes with provider calls and persisted opportunities within the daily/monthly caps.
-7. Open `/stage/profile` and find the Gemini-assisted profile extraction panel: confirm consent and the 20/day, 200/month, 1,000 lifetime budget gates are shown and enforced, and live model calls remain disabled pending operator approval of a usable model (an extraction returns `503 MODEL_UNAVAILABLE` with zero completed usage).
-8. Confirm legacy routes `/overview` and `/api/auth/login` return 404 and `/workspace/overview` redirects to `/stage/workspace`.
+5. In the trusted owner workspace, open `/workspace/box`, confirm the organization Box connector is shown connected, approve a folder, and confirm files can be listed/imported into evidence. In any other workspace, confirm `/workspace/box` shows the restricted panel and Box API calls return `403 BOX_RESTRICTED`.
+6. Open `/workspace/jobs`: confirm worker/discovery/scheduled flags are on, enqueue a manual discovery and confirm the job completes with provider calls and persisted opportunities within the daily/monthly caps.
+7. Open `/workspace/profile` and find the Gemini-assisted profile extraction panel: confirm consent and the 20/day, 200/month, 1,000 lifetime budget gates are shown and enforced, and live model calls remain disabled pending operator approval of a usable model (an extraction returns `503 MODEL_UNAVAILABLE` with zero completed usage).
+8. Confirm a legacy page such as `/stage/profile` redirects to `/workspace/profile`; old SQLite APIs are not mounted.
 9. Confirm the Fly Machine `prospect-radar-prod` remains stopped while the Sprite is active.
 
 ## 8. Pending approvals and blockers
@@ -176,7 +178,7 @@ All checks below were run from the operator workstation against the public Sprit
 | Gemini live calls | **Blocked by provider** — limits configured and verified (20/day, 200/month, 1,000 lifetime); live disabled, 503 `MODEL_UNAVAILABLE`, 0 completed units, no spend | **Operator decision needed on a replacement model.** `gemini-2.5-flash-lite` returns HTTP 404 "no longer available to new users"; provider recommends `gemini-3.5-flash-lite` (other listed flash-lite IDs include `gemini-3.1-flash-lite`, `gemini-flash-lite-latest`). After approval: update `GEMINI_STAGING_ALLOWED_MODELS`, `PROSPECT_RADAR_GEMINI_MODEL`, `GEMINI_STAGING_ALLOWED_ROUTE_PATHS` and `PROSPECT_RADAR_GEMINI_GENERATE_PATH`, set `GEMINI_STAGING_LIVE_ENABLED=true`, then run exactly one controlled extraction (consent → extract → verify 201 + ledger completed 1 + remaining 19/199/999 → reject facts → withdraw consent). |
 | Support access + retention policy | **Approved and in effect (2026-12-31)** — see [support-access-and-retention-policy.md](support-access-and-retention-policy.md) | Aggregate/metadata-only admin overview; customer content only with explicit written consent, reason-scoped, time-boxed ≤24 h, all access logged; admin audit 12 months; service logs 30 days; expired sessions/auth tokens purged 6-hourly once past 30 days after expiry; Box OAuth state purged 1 day after expiry/consumption; Neon backup history retention **6 hours verified** (longer recovery needs plan upgrade); identity-verified deletion requests processed within 7 days; disconnecting Box keeps imported evidence and never deletes Box files. |
 | Box cross-customer isolation | **Mitigated (approved option 1)** — shared connector restricted server-side to the trusted owner workspace allowlist; other workspaces receive `403 BOX_RESTRICTED` on connect, folder listing/selection, import and evidence, and see `configured:false, restricted:true`. Verified by automated tests and a live two-workspace check. | Next step (not yet built): per-workspace Box OAuth so every customer can connect their own Box account (needs a Box OAuth app: client credentials, redirect URI, token keyring). Until then, other workspaces cannot use Box at all while public signup remains open for the rest of the product. |
-| Box upload-back of approved documents | Not in hosted PostgreSQL release | Existed only on the earlier SQLite demo build. Requires porting the generation/approval/upload-back flow; design remains in the product spec. |
+| Box upload-back of approved documents | Not implemented | The workspace now supports draft generation, revision saving and approval, but approved documents are not uploaded back to Box. |
 | Resend delivery read-back | Not available via connector | Send works; list/retrieve is not permitted through the connector. Manual check: Resend dashboard → Emails/Logs → filter sender `no-reply@theatomicshift.com` and the operator alias for today's verification/reset sends; confirm Delivered with no bounces. |
 | Tavily usage endpoint lag | Observed | App ledger is authoritative for caps; verify dashboard usage before increasing caps. |
 | Box test file cleanup | Manual | Delete `prospect-radar-sprite-verification-mybnl7s5.txt` from the Box `Evidence` folder manually: Box → All Files → Evidence → select file → Delete (or Move to trash). Connector delete returns 403. |

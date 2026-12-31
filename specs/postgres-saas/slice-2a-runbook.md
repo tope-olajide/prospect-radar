@@ -1,3 +1,5 @@
+> **Historical record (PostgreSQL cutover planning).** The cutover and SQLite removal are complete. `POSTGRES_STAGING_ENABLED`, SQLite imports and the `/api/stage/*` API described in this record no longer exist. PostgreSQL is the only active database. These documents are not current runbooks. See [README](../../README.md) and [docs/sqlite-removal.md](../../docs/sqlite-removal.md).
+
 # Slice 2A runbook — PostgreSQL staging profile, onboarding and tracks
 
 Status: implemented for PM review. This is a staging-only batch; the public

@@ -1,3 +1,5 @@
+> **Historical record (pre-PostgreSQL cutover).** This document describes the retired SQLite build or its migration planning. SQLite was removed and PostgreSQL is now the only database. Commands, paths and status statements below are kept for audit history and are not current operating instructions. See [README](../README.md) and [docs/sqlite-removal.md](../docs/sqlite-removal.md).
+
 # Slice 3 — Real Career discovery and Radar
 
 **Goal** — The owner starts a scan and sees persisted, source-backed Career results or an honest empty or partial outcome. A restart does not lose the run.

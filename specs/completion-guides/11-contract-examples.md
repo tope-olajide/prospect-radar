@@ -1,3 +1,5 @@
+> **Historical record (pre-PostgreSQL cutover).** This document describes the retired SQLite build or its migration planning. SQLite was removed and PostgreSQL is now the only database. Commands, paths and status statements below are kept for audit history and are not current operating instructions. See [README](../README.md) and [docs/sqlite-removal.md](../docs/sqlite-removal.md).
+
 # API, persistence and test examples
 
 **Purpose** — These examples remove ambiguity for the coding model. They are proposed contracts for the tasks, not evidence that the routes already exist. Use [design section 5](../design.md#5-interfaces-and-validation) as the authority for required behavior. Reuse existing types when they match. Add schemas and tests before wiring the UI.

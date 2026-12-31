@@ -1,121 +1,98 @@
-# Production PostgreSQL cutover and recovery runbook (Slice 11)
+# PostgreSQL production operations runbook
 
-This runbook prepares and rehearses the production move from SQLite to PostgreSQL. It is **not authorization to cut over**. Do not execute the production steps until the [operator checklist](slice11-operator-checklist.md) decisions are recorded and the target environment is confirmed. Never paste database URLs, provider keys, cookies or passwords into chat, source, tickets or reports.
+Status: **PostgreSQL-only production runtime**. The SQLite cutover, ETL and rollback steps have been retired. Production stores workspace data only in PostgreSQL, and the application has no SQLite fallback path. Never paste database URLs, provider keys, cookies or passwords into chat, source, tickets or reports.
 
-> **Hosting note (2026-12-31):** Production PostgreSQL is now served from the Fly Sprite `prospect-radar` (`https://prospect-radar-bkwpp.sprites.app`) using the Neon connector and least-privilege runtime roles; the Fly Machine `prospect-radar-prod` is stopped as cold fallback. Migration, ETL, restore-drill and rollback-compatibility procedures below remain the same; keep a single writer at all times. See [sprite-deployment-runbook.md](sprite-deployment-runbook.md).
+Hosting: the app and embedded worker run on the Fly Sprite `prospect-radar` at `https://prospect-radar-bkwpp.sprites.app`. See [sprite-deployment-runbook.md](sprite-deployment-runbook.md).
 
-## 1. Scope and safety gates
+## 1. Safety and isolation
 
-- Production write freeze is mandatory before the final snapshot and ETL.
-- Public signup stays disabled during cutover and until a separate recorded post-cutover approval.
-- Live Box, Gemini and email delivery stay disabled unless each has its own approval and evidence. Missing credentials are reported as **unverified**, not passed.
-- Production admin activation is out of scope (D8/D11). Stage-only admin bootstrap/role assignment and the separate [platform admin break-glass recovery](platform-admin-break-glass.md) procedure are documented without enabling production admin.
-- Runtime roles are least-privilege; the Neon API key and migration/owner role never enter the app or worker runtime.
-- All scripts in this slice print statuses, counts, timestamps and digests only, never row content or credentials.
+- Back up before schema-changing work. Use the Neon branch/PITR facility; Sprite filesystem checkpoints do not contain PostgreSQL data.
+- Apply migrations as the owner/migration role only. The runtime app and worker use separate least-privilege login roles.
+- Keep the migration URL out of the app and worker environments.
+- Every tenant query runs inside a transaction with tenant context and forced row-level security. Never bypass RLS to deliver customer content, and never derive workspace identity from a client-supplied `workspaceId`.
+- Only one app/worker writer should be active against the production database. Check the stopped Fly Machine fallback before starting the Sprite.
+- Never print row content, credentials, tokens, connector routes or provider account identifiers while executing a runbook step.
 
-## 2. Pre-flight checks (staging/rehearsal branch)
+## 2. Required configuration
 
-1. Apply the full migration history (0001-0015) with the migration role:
+The URL names keep a `POSTGRES_STAGING_` prefix for deployment compatibility. They do **not** select an engine and there is no global PostgreSQL enable switch.
+
+| Variable | Purpose |
+|---|---|
+| `POSTGRES_STAGING_MIGRATION_URL` | Migration-owner connection, used only by operator scripts. Not present in app/worker runtime. |
+| `POSTGRES_STAGING_DATABASE_URL` | Least-privilege app connection. |
+| `POSTGRES_STAGING_WORKER_DATABASE_URL` | Optional separate least-privilege worker connection; may equal the app URL if the role has the required worker privileges. |
+| `POSTGRES_STAGING_SIGNUP_ENABLED` | Public customer signup. |
+| `POSTGRES_STAGING_ADMIN_ENABLED` | Platform admin boundary. |
+| `POSTGRES_STAGING_WORKER_ENABLED` | Embedded job worker. Required for background processing. |
+| `POSTGRES_STAGING_DISCOVERY_ENABLED` | Bounded manual discovery. |
+| `POSTGRES_STAGING_SCHEDULED_DISCOVERY_ENABLED` | Per-workspace scheduled discovery. |
+| `POSTGRES_STAGING_WORKER_POLL_MS` | Worker polling interval. |
+
+Provider consent and budget gates remain separate from these app feature flags. Set the effective values for the current Sprite in its service environment; the source of truth is not a committed `.env` file.
+
+## 3. Deploy a code update
+
+1. Confirm the database branch and migrations needed by the release. Apply the complete migration history with the operator role:
 
    ```powershell
-   $env:POSTGRES_STAGING_ENABLED = 'true'
-   $env:POSTGRES_STAGING_MIGRATION_URL = '<migration-role-url>'
+   $env:POSTGRES_STAGING_MIGRATION_URL = '<migration-owner-url>'
    npm run postgres:migrate
    ```
 
-2. Run `specs/postgres-saas/neon-runtime-role-grants.sql` and `neon-runtime-role-check.sql` as the owner/migration role. They now include `operations_worker_heartbeats` (SELECT/INSERT/UPDATE for the runtime role) and the Slice 10 admin objects. Confirm no unexpected table grants exist.
-
-3. Validate the planned deployment environment names (values are never printed):
-
-   ```powershell
-   npm run postgres:production-readiness
-   ```
-
-   Exit code 1 means a blocking check failed (missing URL, runtime URL equal to migration URL, worker disabled, signup/admin enabled during cutover, test doubles on, unapproved live provider, or missing alert recipient). Unapproved providers and missing public-signup approval are reported as non-blocking `unverified`.
-
-4. Rehearse the rollback compatibility check with the runtime role:
+2. Run `npm run postgres:production-readiness` with the intended deployment environment variables. Resolve blocking failures before starting the app. Missing credentials or unverified optional providers are reported as `unverified`, not as passed.
+3. Build and deploy the app to the Sprite, then restart the `http` service. Never upload local `.env*` files, `node_modules`, `.next` or `.git` from the workstation.
+4. Check health and run the browser/API smoke checks against the new build:
 
    ```powershell
-   $env:POSTGRES_STAGING_DATABASE_URL = '<runtime-role-url>'
-   npm run postgres:rollback-rehearsal
+   Invoke-WebRequest -Uri 'https://prospect-radar-bkwpp.sprites.app/api/health' -UseBasicParsing
    ```
 
-   This is a read-only metadata check that the previous app version's tables, columns and SELECT privileges remain and never drops writes. A failure blocks cutover.
+   A healthy app reports HTTP 200, `runtime: "postgres"`, database `ok`, and worker/queue status consistent with whether the worker is enabled. If the worker is disabled, health can be intentionally degraded while the app and database remain reachable.
 
-### Stage-only platform admin check (Slice 10)
+5. Verify the canonical routes `/login`, `/workspace`, `/workspace/radar`, `/workspace/preparation`, `/workspace/approvals`, `/workspace/evidence`, `/workspace/jobs`, `/workspace/box`, `/workspace/notifications`, `/workspace/settings` and `/admin/login` as appropriate. Legacy `/stage/*` URLs should redirect to their canonical page, not expose a second API.
 
-Do not enable the admin boundary in production. For a staging verification only:
+## 4. Migration checks and RLS
+
+- Migration tests assert the expected schema, constraints, indexes and forced RLS policy coverage.
+- Check runtime grants with the owner role using the repo's runtime-role SQL files. The app role must not have schema-owner, BYPASSRLS or migration privileges.
+- A failed migration must stop the deployment. Do not start a partially migrated app and do not reintroduce SQLite as a fallback.
+- Worker retention purges use the worker role and are limited to expired auth/retention rows.
+
+## 5. Backup, restore and recovery
+
+1. Keep Neon PITR/backup history configured. The current plan's verified history window has been six hours; choose a plan with a longer window if the recovery requirement exceeds it.
+2. For a restore drill, record a marker workspace and timestamp, then restore into a **separate Neon branch** at an explicit recovery point. Never overwrite the production branch for a drill.
+3. Verify the restored branch with aggregate checks: schema version, table counts, latest write time, marker presence, and RLS coverage. Do not export row contents.
+4. Record observed RPO/RTO, the chosen recovery point and the data-loss window. If the documented target cannot be met, report it rather than claiming recovery.
+
+The optional recovery drill command is:
 
 ```powershell
-$env:POSTGRES_STAGING_ENABLED = 'true'
-$env:POSTGRES_STAGING_MIGRATION_URL = '<staging-migration-role-url>'
-$env:POSTGRES_ADMIN_BOOTSTRAP_EMAIL = '<operator-email>'
-$env:POSTGRES_ADMIN_BOOTSTRAP_PASSWORD = '<from-secret-store>'
-$env:POSTGRES_ADMIN_BOOTSTRAP_OPERATOR = '<operator-name>'
-npm run postgres:bootstrap-admin
+$env:POSTGRES_RESTORE_DRILL_URL = '<restored-branch-url>'
+npm run postgres:restore-drill -- --marker-workspace <marker-uuid> --recovery-point <ISO> --last-write-at <ISO>
 ```
 
-Role changes use `npm run postgres:assign-admin-role` with an active `platform_owner` actor ID, target ID, role and reason. The runtime role cannot insert admin identities, read the bootstrap table or delete audit rows. Break-glass recovery is in [platform admin break-glass recovery](platform-admin-break-glass.md).
+Do not use a Sprite checkpoint or a pre-PostgreSQL SQLite backup to restore current customer data.
 
-## 3. Freeze, snapshot and ETL
+## 6. Rollback policy
 
-1. Record maintenance window, operator and rollback authority in the change record. Stop writes and outbound jobs (stop the app service and any worker; do not start them until smoke checks pass).
-2. Take the final SQLite snapshot with the existing backup utility (`npm run backup -- --db <source> --out <new-timestamped-file>`), verify `integrity_check`, counts and checksum, then store it encrypted and access-controlled. Treat it as read-only.
-3. Apply the complete migration history to the production Neon branch (migration role). Confirm migrations applied through `0015`, final schema, roles, forced RLS policies, composite FKs and indexes (the migration test asserts the exact table list including `operations_worker_heartbeats`).
-4. Import the frozen snapshot in order: Batch 2A then Batch 2B using the existing import scripts with the migration role (`npm run postgres:import-2a`, `npm run postgres:import-2b`), recording counts, identifier totals and digests.
-5. Run the dry-run verifier against both snapshots:
+- There is no SQLite rollback path.
+- For an application defect, redeploy a schema-compatible prior application version and keep the PostgreSQL data intact.
+- If data must be restored, use a verified PostgreSQL PITR restore into a new branch, then promote it deliberately after reconciling the data-loss window.
+- Do not drop or mutate production tables to make an older application accept a newer schema.
 
-   ```powershell
-   npm run postgres:verify-etl -- --source-2a <final-2a.sqlite> --source-2b <final-2b.sqlite>
-   ```
+## 7. Signup, admin and live providers
 
-   Each importer re-applies the snapshot inside a transaction, compares source/target counts, keys, relationships and digests, then rolls back. Non-zero exit or any mismatch blocks cutover; zero unexplained differences satisfies AC-11.1.
+- Public signup and platform admin are explicit feature gates, not implicit behavior.
+- Admin sessions are separate from customer sessions and require TOTP; bootstrap and role-assignment tooling use operator credentials only.
+- Each external provider requires its own credentials, consent and, where applicable, budget/allowlist configuration. A configured credential does not mean the provider is approved or available.
+- Verify signup, email verification, login, logout and password recovery after changes to auth or email configuration.
 
-## 4. Switch runtime and smoke checks
+## 8. Evidence and reporting
 
-1. Set production app/worker values from the checklist: PostgreSQL runtime gate on, least-privilege runtime URL on the app, worker gate on, optional separate worker URL distinct from migration URL, signup/admin off, alert recipient set. Keep migration URL only in operator tooling.
-2. Start the app and worker, then verify health:
+Record the commit SHA, deployment time, operator, environment, migration set, health status, smoke-check result and any unresolved provider status. Report only checks actually run. Never include credentials, tokens, provider URLs, customer row content or personal data in a report.
 
-   ```powershell
-   $env:POSTGRES_SMOKE_BASE_URL = 'https://<production-host>'
-   npm run postgres:production-smoke -- --job-tick
-   ```
+## 9. Historical cutover material
 
-   The smoke command uses real HTTP cookie sessions for two existing owners: health, disabled signup (HTTP 404), unauthenticated denial, owner sign-in and workspace access, A/B workspace separation, rejected forged `workspaceId` payload, feature-flag visibility, and an optional explicit tenant-scoped tick. Missing owner credentials or omitting `--job-tick` are reported as `unverified`, not passed; failed checks exit non-zero. Do not print credentials in the record.
-3. Configure the uptime/alert monitor against `https://<production-host>/api/health` and assign the alert recipient. Health covers app/database/worker/queue; worker heartbeat staleness (default 90s) and queue backlog (default 900s) are configurable via `HEALTH_WORKER_STALE_SECONDS` and `HEALTH_QUEUE_BACKLOG_SECONDS`.
-
-## 5. Restore drill (PITR into a separate branch)
-
-1. Before the drill, write a marker workspace (or other unique record) in production after the snapshot and record its UUID and timestamp. Do **not** overwrite production for the drill.
-2. Record the chosen Neon recovery point (ISO timestamp) and last known source write time. Restore into a **separate branch** using Neon PITR; never restore over production.
-3. Verify the restored branch with a dedicated branch role that can bypass RLS for aggregate checks:
-
-   ```powershell
-   $env:POSTGRES_RESTORE_DRILL_URL = '<restored-branch-url>'
-   npm run postgres:restore-drill -- --marker-workspace <marker-uuid> --recovery-point <ISO> --last-write-at <ISO>
-   ```
-
-   The report includes schema version, aggregate table counts, latest restored write timestamp, marker presence/timestamp, recovery lag and the data-loss window (`lastSourceWriteAt - recoveryPoint`). Missing marker, marker after recovery point, unreachable branch or RLS-bypass absence exits non-zero / records an issue. Record observed RPO/RTO against approved targets (AC-11.4). Do not print row content.
-
-## 6. Rollback policy and rehearsal
-
-- **Before the first production Postgres write:** rollback means redeploy the previous app against the frozen SQLite snapshot (old Fly Machine/Sprite path); keep the Postgres branch intact.
-- **After the first production Postgres write:** never restore the stale SQLite snapshot as a shortcut. Preserve Postgres, use a schema-compatible app rollback or a verified PITR restore into a new branch, and report the actual recovery point and data loss.
-- Return to SQLite only after a separately approved reconciliation of post-cutover writes (AC-11.5).
-- Automatic rehearsal: `npm run postgres:rollback-rehearsal` checks previous-slice schema surface and runtime SELECT privileges without dropping writes. A manual rehearsal also deploys the previous app build against the preserved schema and confirms writes remain readable; record the result.
-
-## 7. Public signup and live provider activation (separate approvals)
-
-After cutover, smoke checks and feature review:
-
-1. Record the approved public feature list and separate public signup decision.
-2. Only then set `PRODUCTION_PUBLIC_SIGNUP_APPROVED=true` and `POSTGRES_STAGING_SIGNUP_ENABLED=true`, configure the verified Resend sender/domain and auth email adapter (no test adapter), and rerun signup/verification smoke checks.
-3. Enable each live provider only with its own recorded approval (`BOX_STAGING_ENABLED` + keyring, `GEMINI_STAGING_ENABLED`/`GEMINI_STAGING_LIVE_ENABLED` + allowed routes/models/caps, Resend live delivery). Report each live check separately; do not claim unverified providers are live. `PRODUCTION_LIVE_PROVIDERS_APPROVED=true` is a readiness gate only, not a provider credential.
-
-## 8. Retention and SQLite removal (deferred)
-
-Keep the SQLite snapshot encrypted/read-only through the approved retention period and completed restore drill. After the approved compatibility/retention window and reconciliation, remove SQLite runtime imports, the production SQLite path, backup scripts and the `better-sqlite3` dependency in a dedicated reviewed change. Until then, Production continues on PostgreSQL while SQLite remains only the frozen historical snapshot.
-
-## 9. Evidence and reporting
-
-Record: commit SHA, dates/timestamps in UTC, operator/approver names, migration result, ETL report counts/digests, smoke check statuses, health/queue statuses, restore branch name, chosen recovery point, observed RPO/RTO/data-loss window, rollback rehearsal result, and provider status (live/unverified/disabled). Never include URLs with credentials, API keys, cookies or row content.
+The older SQLite-to-PostgreSQL ETL/import scripts, SQLite snapshots and the `POSTGRES_STAGING_ENABLED` runtime switch were removed. Older cutover reports are retained as historical records in `specs/postgres-saas/` and should not be used as current runbooks. The live database may contain data migrated during the original cutover; restoring an old SQLite snapshot would overwrite or ignore later PostgreSQL writes.
