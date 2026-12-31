@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   if (boxStagingRestrictedForWorkspace(gate.session.workspaceId)) {
     return resultRedirect(request, "restricted");
   }
-  const provider = getStagingBoxProvider();
+  const provider = getStagingBoxProvider(gate.session.workspaceId);
   if (!provider) {
     return NextResponse.redirect(new URL("/workspace/box?box=unavailable", request.url), {
       headers: { "Cache-Control": "no-store" },

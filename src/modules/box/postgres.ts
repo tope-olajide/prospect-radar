@@ -72,14 +72,40 @@ function assertBoxProviderAllowed(
   }
 }
 
-/** True when this workspace cannot use the shared connector (never for OAuth). */
+/**
+ * True when the shared connector is active, this workspace is outside its
+ * allowlist, and no personal OAuth provider is configured. Personal OAuth is
+ * deliberately not subject to the shared-connector allowlist.
+ */
 export function boxStagingRestrictedForWorkspace(workspaceId: string): boolean {
-  const provider = getStagingBoxProvider();
-  return Boolean(
-    provider &&
-      isConnectorBoxProvider(provider) &&
-      !isBoxConnectorAllowedForWorkspace(workspaceId),
+  const shared = sharedConnectorBoxProvider();
+  if (!shared) return false;
+  return (
+    !isBoxConnectorAllowedForWorkspace(workspaceId) &&
+    perWorkspaceBoxOAuthProvider() === null
   );
+}
+
+export type BoxWorkspaceAccessMode =
+  | "personal_oauth"
+  | "trusted_connector"
+  | "restricted"
+  | "unavailable";
+
+/**
+ * Resolve how this workspace reaches Box. A trusted workspace keeps the
+ * operator-managed shared connector. Every other workspace can only use its
+ * own Box OAuth authorization; the shared connector is never a fallback for
+ * customer workspaces.
+ */
+export function boxWorkspaceAccessMode(
+  workspaceId: string,
+): BoxWorkspaceAccessMode {
+  if (!BOX_STAGING_ENABLED()) return "unavailable";
+  if (boxStagingRestrictedForWorkspace(workspaceId)) return "restricted";
+  const provider = getStagingBoxProvider(workspaceId);
+  if (!provider) return "unavailable";
+  return isConnectorBoxProvider(provider) ? "trusted_connector" : "personal_oauth";
 }
 
 export type BoxConnectionStatus =
@@ -189,12 +215,15 @@ function toConnectionDto(
 let localBrowserBoxProvider: LocalBrowserBoxProviderDouble | null = null;
 let connectorBoxProvider: ConnectorBoxOAuthProvider | null = null;
 
-export function getStagingBoxProvider(): BoxOAuthProvider | null {
+function sharedConnectorBoxProvider(): BoxOAuthProvider | null {
   if (!BOX_STAGING_ENABLED()) return null;
-  if (process.env.PROSPECT_RADAR_SPRITE_CONNECTORS_ENABLED === "true") {
-    connectorBoxProvider ??= new ConnectorBoxOAuthProvider();
-    return connectorBoxProvider;
-  }
+  if (process.env.PROSPECT_RADAR_SPRITE_CONNECTORS_ENABLED !== "true") return null;
+  connectorBoxProvider ??= new ConnectorBoxOAuthProvider();
+  return connectorBoxProvider;
+}
+
+function perWorkspaceBoxOAuthProvider(): BoxOAuthProvider | null {
+  if (!BOX_STAGING_ENABLED()) return null;
   if (!isBoxTokenEncryptionConfigured()) return null;
   if (process.env.BOX_STAGING_TEST_DOUBLE === "true") {
     const redirectUri = process.env.BOX_OAUTH_REDIRECT_URI ?? "";
@@ -212,9 +241,23 @@ export function getStagingBoxProvider(): BoxOAuthProvider | null {
   return configuration ? new HttpBoxOAuthProvider(configuration) : null;
 }
 
-export function boxStagingConfigured(workspaceId?: string): boolean {
-  if (workspaceId && boxStagingRestrictedForWorkspace(workspaceId)) return false;
-  return getStagingBoxProvider() !== null;
+export function getStagingBoxProvider(
+  workspaceId: string,
+): BoxOAuthProvider | null {
+  if (!BOX_STAGING_ENABLED()) return null;
+  const shared = sharedConnectorBoxProvider();
+  if (shared && isBoxConnectorAllowedForWorkspace(workspaceId)) return shared;
+  const personal = perWorkspaceBoxOAuthProvider();
+  if (personal) return personal;
+  // A restricted workspace keeps the shared provider only so existing
+  // operations can return the stable BOX_RESTRICTED response and clean up
+  // local connection state. Every provider operation still asserts access.
+  return shared;
+}
+
+export function boxStagingConfigured(workspaceId: string): boolean {
+  const mode = boxWorkspaceAccessMode(workspaceId);
+  return mode === "personal_oauth" || mode === "trusted_connector";
 }
 
 async function loadConnection(

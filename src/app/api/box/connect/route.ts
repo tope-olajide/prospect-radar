@@ -10,7 +10,7 @@ import {
 export async function POST(request: Request) {
   const gate = await requireStageOwner(request, { csrf: true });
   if (isStageOwnerGateFailure(gate)) return gate.response;
-  const provider = getStagingBoxProvider();
+  const provider = getStagingBoxProvider(gate.session.workspaceId);
   if (!provider) {
     return stageJson(
       {

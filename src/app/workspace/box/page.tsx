@@ -5,7 +5,7 @@ import { readStagingWorkspace } from "@/modules/auth/postgres";
 import {
   BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE,
   boxStagingConfigured,
-  boxStagingRestrictedForWorkspace,
+  boxWorkspaceAccessMode,
   listStagingBoxConnections,
 } from "@/modules/box/postgres";
 import { BoxWorkbench } from "./box-workbench";
@@ -17,7 +17,8 @@ export default async function StagingBoxPage() {
   const pool = getPostgresStagingPool();
   const workspace = await readStagingWorkspace(pool, session);
   if (!workspace) redirect("/login");
-  const restricted = boxStagingRestrictedForWorkspace(session.workspaceId);
+  const accessMode = boxWorkspaceAccessMode(session.workspaceId);
+  const restricted = accessMode === "restricted";
 
   return (
     <div className="page-stack">
@@ -26,9 +27,9 @@ export default async function StagingBoxPage() {
             <p className="eyebrow">Prospect Radar</p>
             <h1>Box connections</h1>
             <p>
-              Connect {workspace.name} to Box, choose the folders this workspace
-              approves, and import evidence. Box credentials are not stored on this
-              server; access stays limited to the folders the workspace approves.
+              Box is optional. Connect your own Box account only when you want Prospect
+              Radar to read documents from it. Choose the folders {workspace.name} approves,
+              and import only the files you select. Access is read-only.
             </p>
           </div>
           <div className="row">
@@ -49,19 +50,22 @@ export default async function StagingBoxPage() {
         ) : restricted ? (
           <section className="panel">
             <div className="panel-body stack-sm">
-              <h2 style={{ marginTop: 0 }}>Box is not available for this workspace yet</h2>
+              <h2 style={{ marginTop: 0 }}>Personal Box connections are not available yet</h2>
               <p className="small muted" style={{ margin: 0 }}>
                 {BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE}
               </p>
               <p className="small muted" style={{ margin: 0 }}>
-                Connecting, browsing folders, importing files and uploading are disabled
-                for this workspace. Public signup and all other features remain available.
+                The shared Box workspace is reserved for the operator&apos;s trusted workspace.
+                Customer workspaces cannot use it. You can continue using manual profile and
+                evidence entry, and connect your own Box account here once personal OAuth is
+                enabled for this deployment.
               </p>
             </div>
           </section>
         ) : (
           <BoxWorkbench
             configured={boxStagingConfigured(session.workspaceId)}
+            accessMode={accessMode}
             initialConnections={await listStagingBoxConnections(pool, session)}
           />
         )}

@@ -38,9 +38,11 @@ function statusLabel(status: Connection["status"]): string {
 
 export function BoxWorkbench({
   configured,
+  accessMode,
   initialConnections,
 }: {
   configured: boolean;
+  accessMode: "personal_oauth" | "trusted_connector" | "restricted" | "unavailable";
   initialConnections: Connection[];
 }) {
   const router = useRouter();
@@ -205,15 +207,17 @@ export function BoxWorkbench({
 
       <section className="panel">
         <div className="panel-header">
-          <h2 style={{ margin: 0 }}>Connect your Box account</h2>
+          <h2 style={{ margin: 0 }}>
+            {accessMode === "trusted_connector"
+              ? "Connect the trusted Box workspace"
+              : "Connect your own Box account"}
+          </h2>
         </div>
         <div className="panel-body stack-sm">
           <p className="small muted" style={{ margin: 0 }}>
-            The trusted owner workspace approves Box folders and imports evidence only from
-            those folders. Provider credentials are handled by the server-side Box connector
-            and are never shown in this page. Box access is read-only for the documents you
-            select. Other workspaces cannot use this shared connector until per-workspace
-            Box OAuth is available.
+            {accessMode === "trusted_connector"
+              ? "This workspace can use the operator-managed shared Box account. It is reserved for trusted workspaces and is not a personal Box authorization. Only folders this workspace approves can be read."
+              : "This connection is optional. You authorize Prospect Radar to read only the Box folders you approve, and it imports only files you select. Access is read-only and can be disconnected at any time."}
           </p>
           <div className="row">
             <button
@@ -222,13 +226,17 @@ export function BoxWorkbench({
               onClick={() => void connect()}
               disabled={!configured || pending !== ""}
             >
-              {pending === "connect" ? "Connecting…" : "Connect Box"}
+              {pending === "connect"
+                ? "Connecting…"
+                : accessMode === "trusted_connector"
+                  ? "Connect trusted Box account"
+                  : "Connect Box"}
             </button>
           </div>
           {!configured ? (
             <p className="small muted" role="status" style={{ margin: 0 }}>
-              Box is disabled until its operator credentials or the Box connector
-              are configured. Manual profile and evidence entry remain available.
+              Box is not enabled for this workspace. Manual profile and evidence entry
+              remain available.
             </p>
           ) : null}
         </div>
@@ -390,8 +398,9 @@ export function BoxWorkbench({
         <div className="panel-body stack-sm">
           <h2 style={{ margin: 0 }}>Service boundary</h2>
           <p className="small muted" style={{ margin: 0 }}>
-            Box is an optional integration. The organization Box connector is restricted
-            server-side to the trusted owner workspace; this page cannot expose provider
+            Box is an optional integration. Normal customer workspaces use their own
+            Box OAuth authorization. The organization Box connector is restricted
+            server-side to explicitly trusted workspaces. This page cannot expose provider
             tokens or start a background sync. Disconnecting stops future access while
             previously imported evidence stays in this workspace&apos;s records.
           </p>

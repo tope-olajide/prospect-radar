@@ -56,25 +56,29 @@ Database connection environment names retain the `POSTGRES_STAGING_*` prefix for
 
 ## Box
 
-Box is the approved document workspace. Access is server-side and workspace-scoped.
+Box is an optional document workspace that a customer connects to their own Box account. Access is server-side and workspace-scoped.
 
 - Import only from folders an owner has explicitly approved.
 - Supported imports are parsed into evidence; file listing, folder selection and evidence reads are all tenant-scoped.
-- With the shared Sprite connector, Box remains restricted to the configured owner workspace. Other workspaces receive a restricted Box view instead of access to the shared account. Per-workspace Box OAuth is the next step.
+- The shared Sprite Box connector is an operator exception, restricted by `BOX_SHARED_CONNECTOR_WORKSPACE_IDS` to explicitly trusted workspaces. It fails closed when the allowlist is empty or missing and is never a fallback for a customer workspace.
+- Customer workspaces use their own Box OAuth authorization. Provider selection is per workspace, so app-managed connectors can remain enabled for Tavily, Gemini and Resend while Box OAuth is enabled for customers.
 - Box deletion is not performed by the app.
 - Generated-document upload back to Box is not implemented; approved documents stay in the workspace with their revisions.
 
+See [Integration ownership](docs/integration-ownership.md) for the ownership matrix and the configuration required to enable per-customer Box OAuth.
+
 ## Integrations
 
-| Integration | Role | Notes |
-|---|---|---|
-| PostgreSQL | Durable application store | Required; RLS, tenant context, migrations and least-privilege runtime roles. |
-| Box | Evidence folders and document import | Shared connector limited to the configured owner workspace until per-workspace OAuth exists. |
-| Tavily | Public opportunity discovery | Consent-gated, bounded queries and a per-workspace usage ledger. |
-| Resend | Verification and password-recovery email | Account email only; notification outbox delivery is mocked. |
-| Gemini | Optional profile extraction | Consent, concurrency and per-workspace budget gates; enable only with an operator-approved model. |
+| Integration | Owner | Customer setup | Notes |
+|---|---|---|---|
+| Box | Customer-managed, with an operator-only shared connector exception | Optional personal Box OAuth | Only customer-approved folders are readable. The shared connector is limited to trusted workspaces. |
+| Tavily | App-managed | None | Consent-gated, bounded queries and a per-workspace usage ledger. |
+| Gemini | App-managed | Consent and budget where enabled | Optional profile extraction; enable only with an operator-approved model. |
+| Resend | App-managed | None | Verification and password-recovery email for the Prospect Radar account. |
+| Neon | App-managed | None | Managed PostgreSQL store for all workspace data. |
+| Fly.io | App-managed | None | Runs the application and embedded background worker. |
 
-Provider credentials should remain in the connector gateway or deployment secrets, never in the repository, browser or logs.
+App-managed credentials remain in deployment secrets or the connector gateway, never in the repository, browser or logs. Customers do not need their own API keys for the app-managed services.
 
 ## Architecture
 
@@ -165,7 +169,7 @@ The production URL above must be checked with `/api/health` after each deploymen
 
 ## Current limitations
 
-- Per-workspace Box OAuth is not implemented; the shared Box connector is owner-workspace-only.
+- Per-workspace Box OAuth is implemented but requires a production Box OAuth app and secrets before customers can connect personal Box accounts. Until then, only explicitly trusted workspaces can use the shared Sprite connector; other workspaces continue with manual profile and evidence entry.
 - Approved documents are not uploaded back to Box.
 - Notification outbox delivery is mocked; account emails are sent through Resend.
 - Resend delivery/bounce status is not readable through the connector.
