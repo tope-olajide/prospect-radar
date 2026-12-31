@@ -45,11 +45,11 @@ export function IntegrationOwnership({
   boxAccessMode,
   boxConnected,
 }: IntegrationOwnershipProps) {
-  const geminiStatus = geminiEnabled
-    ? geminiLiveEnabled
-      ? "Live with consent"
-      : "Consent required"
-    : "Activation pending";
+  const geminiStatus = geminiLiveEnabled
+    ? "Live with consent"
+    : geminiEnabled
+      ? "Live processing unavailable"
+      : "Activation pending";
 
   const boxCopy =
     boxAccessMode === "personal_oauth"
@@ -115,7 +115,11 @@ export function IntegrationOwnership({
               role="Profile extraction"
               status={geminiStatus}
               tone={geminiLiveEnabled ? "cyan" : "amber"}
-              detail="Optional extraction from text you submit, subject to workspace consent and a usage budget."
+              detail={
+                geminiLiveEnabled
+                  ? "Optional extraction from text you submit, subject to workspace consent and a usage budget."
+                  : "Live extraction is not enabled on this deployment yet. Manual profile entry remains available."
+              }
             />
             <IncludedService
               name="Resend"

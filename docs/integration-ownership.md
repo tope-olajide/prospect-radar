@@ -107,3 +107,16 @@ The Box page never displays provider tokens. Disconnecting revokes future access
 ## Production status
 
 The live status of each service is shown on `/workspace/settings`. Infrastructure checks are exposed by `/api/health`, which verifies the application, database, worker and queue. Configuration alone is not proof that a provider made a live call; when a provider requires explicit consent or is feature-flagged off, the Field Desk reports its real availability rather than claiming it is active.
+
+Verified on the deployed Sprite:
+
+| Service | Production state | Evidence |
+|---|---|---|
+| Fly.io | Functional | Production Sprite is serving the app; health `app` check is `ok`. |
+| Neon | Functional | Health `database` and `queue` checks are `ok`; worker is `ok`. |
+| Tavily | Enabled for app-managed discovery | Field Desk reports Enabled; discovery flags were enabled in the prior production verification. No new live Tavily call was made for this ownership audit. |
+| Resend | Enabled for account email | Field Desk reports Enabled; it is the deployed auth email adapter. No new live email was sent for this ownership audit. |
+| Gemini | Not functional for live extraction | Field Desk reports live processing unavailable because `GEMINI_STAGING_LIVE_ENABLED` is not enabled for an approved usable model. Manual profile entry remains available. |
+| Box | Shared path active for the trusted owner workspace; personal OAuth not enabled yet | Field Desk reports the owner as a Trusted workspace. Non-trusted customers remain in the restricted state until the Box OAuth app and token keyring are configured. |
+
+The current trusted workspace may use only the shared operator connector. This is not a customer Box authorization. The production path remains safe for public signup because no customer workspace can fall back to that connector.

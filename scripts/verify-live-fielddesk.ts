@@ -48,6 +48,11 @@ async function main() {
     if (!response || response.status() >= 400) {
       issues.push(`GET ${route} -> ${response?.status() ?? "no response"}`);
     }
+    if (route === "/workspace/settings") {
+      await page.getByRole("heading", { name: "Automatically available" }).waitFor();
+      await page.getByRole("heading", { name: "Connect your own account" }).waitFor();
+      await page.getByText("No customer keys needed").waitFor();
+    }
     await page.screenshot({ path: `${outputDir}/${name}.png`, fullPage: true });
   }
 
