@@ -11,6 +11,16 @@ type GeminiConsent = {
   recordedAt: string;
 };
 
+type GeminiBudget = {
+  unitType: "request";
+  period: "daily" | "monthly" | "total";
+  resetPolicy: "calendar_utc";
+  limitUnits: number;
+  usedUnits: number;
+  remainingUnits: number | null;
+  enabled: boolean;
+};
+
 type GeminiStatus = {
   featureEnabled: boolean;
   liveEnabled: boolean;
@@ -18,15 +28,8 @@ type GeminiStatus = {
   policyVersion: string;
   policyText: string;
   consent: GeminiConsent | null;
-  budget: {
-    unitType: "request";
-    period: "daily" | "monthly" | "total";
-    resetPolicy: "calendar_utc";
-    limitUnits: number;
-    usedUnits: number;
-    remainingUnits: number | null;
-    enabled: boolean;
-  } | null;
+  budget: GeminiBudget | null;
+  budgets?: GeminiBudget[];
   blockedReason: string | null;
   manualEntryAvailable: true;
 };
@@ -136,12 +139,18 @@ export function GeminiPanel() {
   }
 
   const consentCurrent = status?.consent?.current === true;
-  const budget = status?.budget ?? null;
-  const exhausted = budget?.remainingUnits !== null && (budget?.remainingUnits ?? 0) <= 0;
+  const budgets = status?.budgets ?? (status?.budget ? [status.budget] : []);
+  const exhausted = budgets.some(
+    (item) => item.remainingUnits !== null && item.remainingUnits <= 0,
+  );
+  const budgetsComplete =
+    budgets.length === 3 &&
+    budgets.every((item) => item.enabled) &&
+    status?.blockedReason !== "BUDGET_NOT_CONFIGURED";
   const extractionReady =
     Boolean(status?.featureEnabled) &&
     consentCurrent &&
-    Boolean(budget?.enabled) &&
+    budgetsComplete &&
     !exhausted;
 
   return (
@@ -166,12 +175,29 @@ export function GeminiPanel() {
                   ? "policy changed; review and grant again"
                   : "not granted"}
             </p>
-            <p className="small" style={{ margin: 0 }}>
-              Budget:{" "}
-              {budget
-                ? `${budget.usedUnits} of ${budget.limitUnits} ${budget.unitType} units used; ${budget.remainingUnits ?? 0} remaining (${budget.period}, ${budget.resetPolicy})`
-                : "not configured by the platform operator"}
-            </p>
+            {budgets.length > 0 ? (
+              <div className="small" style={{ margin: 0 }}>
+                <strong>Budget:</strong>{" "}
+                {budgetsComplete
+                  ? "all approved limits active"
+                  : "not configured completely by the platform operator"}
+                <ul role="list" style={{ margin: "0.25rem 0 0", paddingLeft: "1.1rem" }}>
+                  {budgets.map((item) => (
+                    <li key={item.period}>
+                      {item.period}: {item.usedUnits} of {item.limitUnits}{" "}
+                      {item.unitType} units used; {item.remainingUnits ?? 0} remaining (
+                      {item.period === "total"
+                        ? "lifetime"
+                        : `${item.resetPolicy} calendar`})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="small" style={{ margin: 0 }}>
+                Budget: not configured by the platform operator
+              </p>
+            )}
             {!status.featureEnabled ? (
               <p className="small muted" style={{ margin: 0 }}>
                 Model-assisted extraction is disabled in this environment. Manual entry is available.
@@ -179,7 +205,13 @@ export function GeminiPanel() {
             ) : null}
             {status.blockedReason === "BUDGET_EXHAUSTED" ? (
               <p className="small muted" style={{ margin: 0 }}>
-                The workspace model budget is exhausted. Manual entry is available.
+                A workspace model budget limit is exhausted. Manual entry is available.
+              </p>
+            ) : null}
+            {status.blockedReason === "BUDGET_NOT_CONFIGURED" ? (
+              <p className="small muted" style={{ margin: 0 }}>
+                Daily, monthly and lifetime model budgets must all be enabled. Manual entry
+                is available.
               </p>
             ) : null}
             <div className="row">

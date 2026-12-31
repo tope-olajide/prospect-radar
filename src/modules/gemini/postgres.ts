@@ -13,6 +13,11 @@ import {
 import { createStagingProposedFactsWithClient } from "@/modules/profile/postgres";
 import { GeminiStageError } from "./errors";
 import {
+  effectiveGeminiLimit,
+  GEMINI_BUDGET_PERIODS,
+  type GeminiBudgetPeriod,
+} from "./limits";
+import {
   geminiLiveEnabled,
   geminiStagingEnabled,
   GEMINI_CONSENT_POLICY_TEXT,
@@ -46,7 +51,10 @@ export interface GeminiStatusDto {
   policyVersion: string;
   policyText: string;
   consent: GeminiConsentDto | null;
+  /** Most restrictive configured period, kept for status compatibility. */
   budget: GeminiBudgetDto | null;
+  /** One entry per configured period (daily, monthly, total when complete). */
+  budgets: GeminiBudgetDto[];
   blockedReason:
     | "FEATURE_DISABLED"
     | "CONSENT_REQUIRED"
@@ -175,30 +183,46 @@ export async function getGeminiStatus(
         WHERE workspace_id = $1 AND provider = 'gemini'`,
       [tenant.workspaceId],
     );
-    const budgetRow = budgetResult.rows[0];
-    let budget: GeminiBudgetDto | null = null;
-    if (budgetRow) {
-      const used = await activeUsage(client, tenant.workspaceId, budgetRow);
-      const limit = Number(budgetRow.limit_units);
-      budget = {
-        unitType: budgetRow.unit_type,
-        period: budgetRow.period,
-        resetPolicy: budgetRow.reset_policy,
+    const byPeriod = new Map<GeminiBudgetPeriod, GeminiBudgetDto>();
+    for (const row of budgetResult.rows) {
+      const used = await activeUsage(client, tenant.workspaceId, row);
+      const limit = effectiveGeminiLimit(row.period, Number(row.limit_units));
+      byPeriod.set(row.period, {
+        unitType: row.unit_type,
+        period: row.period,
+        resetPolicy: row.reset_policy,
         limitUnits: limit,
         usedUnits: used,
         remainingUnits: Math.max(0, limit - used),
-        enabled: budgetRow.enabled,
-      };
+        enabled: row.enabled,
+      });
     }
+    const budgets = GEMINI_BUDGET_PERIODS.map((period) =>
+      byPeriod.get(period),
+    ).filter((item): item is GeminiBudgetDto => item !== undefined);
+    const budget =
+      budgets.length === 0
+        ? null
+        : budgets.reduce((tightest, item) => {
+            const currentRemaining = tightest.remainingUnits ?? Number.POSITIVE_INFINITY;
+            const candidateRemaining = item.remainingUnits ?? Number.POSITIVE_INFINITY;
+            return candidateRemaining < currentRemaining ? item : tightest;
+          });
+    const budgetsComplete = GEMINI_BUDGET_PERIODS.every((period) => {
+      const item = byPeriod.get(period);
+      return Boolean(item && item.enabled);
+    });
 
     const featureEnabled = geminiStagingEnabled();
     const blockedReason: GeminiStatusDto["blockedReason"] = !featureEnabled
       ? "FEATURE_DISABLED"
       : !consent?.current
         ? "CONSENT_REQUIRED"
-        : !budget || !budget.enabled
+        : !budgetsComplete
           ? "BUDGET_NOT_CONFIGURED"
-          : budget.remainingUnits !== null && budget.remainingUnits <= 0
+          : budgets.some(
+                (item) => item.remainingUnits !== null && item.remainingUnits <= 0,
+              )
             ? "BUDGET_EXHAUSTED"
             : null;
 
@@ -210,6 +234,7 @@ export async function getGeminiStatus(
       policyText: GEMINI_CONSENT_POLICY_TEXT,
       consent,
       budget,
+      budgets,
       blockedReason,
       manualEntryAvailable: true,
     };
@@ -262,26 +287,32 @@ export async function setStagingGeminiBudget(
   pool: Pool,
   tenant: PostgresTenantContext,
   input: {
-    limitUnits: number;
-    period: "daily" | "monthly" | "total";
+    daily: number;
+    monthly: number;
+    total: number;
     enabled: boolean;
   },
 ): Promise<void> {
-  if (!Number.isInteger(input.limitUnits) || input.limitUnits < 0) {
-    throw new Error("Gemini budget limit must be a non-negative integer");
+  for (const period of GEMINI_BUDGET_PERIODS) {
+    const value = input[period];
+    if (!Number.isInteger(value) || value < 0) {
+      throw new Error(`Gemini ${period} budget limit must be a non-negative integer`);
+    }
   }
   await withPostgresTransaction(pool, tenant, async (client) => {
-    await client.query(
-      `INSERT INTO gemini_budgets
-         (workspace_id, provider, unit_type, period, reset_policy, limit_units, enabled)
-       VALUES ($1, 'gemini', 'request', $2, 'calendar_utc', $3, $4)
-       ON CONFLICT (workspace_id, provider) DO UPDATE
-         SET period = EXCLUDED.period,
-             limit_units = EXCLUDED.limit_units,
-             enabled = EXCLUDED.enabled,
-             updated_at = now()`,
-      [tenant.workspaceId, input.period, input.limitUnits, input.enabled],
-    );
+    for (const period of GEMINI_BUDGET_PERIODS) {
+      const limit = effectiveGeminiLimit(period, input[period]);
+      await client.query(
+        `INSERT INTO gemini_budgets
+           (workspace_id, provider, unit_type, period, reset_policy, limit_units, enabled)
+         VALUES ($1, 'gemini', 'request', $2, 'calendar_utc', $3, $4)
+         ON CONFLICT (workspace_id, provider, period) DO UPDATE
+           SET limit_units = EXCLUDED.limit_units,
+               enabled = EXCLUDED.enabled,
+               updated_at = now()`,
+        [tenant.workspaceId, period, limit, input.enabled],
+      );
+    }
   });
 }
 
@@ -363,13 +394,20 @@ async function reserveRequest(
         WHERE workspace_id = $1 AND provider = 'gemini'`,
       [tenant.workspaceId],
     );
-    const budget = budgetResult.rows[0];
-    if (!budget || !budget.enabled) {
-      throw new GeminiStageError(
-        "BUDGET_NOT_CONFIGURED",
-        "No active Gemini budget is configured for this workspace. Manual entry remains available.",
-      );
+    const budgetsByPeriod = new Map<GeminiBudgetPeriod, BudgetRow>();
+    for (const row of budgetResult.rows) {
+      budgetsByPeriod.set(row.period, row);
     }
+    for (const period of GEMINI_BUDGET_PERIODS) {
+      const row = budgetsByPeriod.get(period);
+      if (!row || !row.enabled) {
+        throw new GeminiStageError(
+          "BUDGET_NOT_CONFIGURED",
+          "No active Gemini budget is configured for this workspace. Manual entry remains available.",
+        );
+      }
+    }
+    const budget = budgetsByPeriod.get("daily") as BudgetRow;
 
     const existing = await client.query<UsageRow>(
       `SELECT id, status, outcome, created_at
@@ -412,12 +450,16 @@ async function reserveRequest(
       );
     }
 
-    const used = await activeUsage(client, tenant.workspaceId, budget);
-    if (used + 1 > Number(budget.limit_units)) {
-      throw new GeminiStageError(
-        "BUDGET_EXHAUSTED",
-        "This workspace has no Gemini budget remaining. Manual entry remains available.",
-      );
+    for (const period of GEMINI_BUDGET_PERIODS) {
+      const row = budgetsByPeriod.get(period) as BudgetRow;
+      const used = await activeUsage(client, tenant.workspaceId, row);
+      const limit = effectiveGeminiLimit(period, Number(row.limit_units));
+      if (used + 1 > limit) {
+        throw new GeminiStageError(
+          "BUDGET_EXHAUSTED",
+          "This workspace has no Gemini budget remaining. Manual entry remains available.",
+        );
+      }
     }
 
     await client.query(

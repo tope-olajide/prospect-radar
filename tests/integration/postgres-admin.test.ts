@@ -132,7 +132,7 @@ describePg("PostgreSQL Slice 10 platform administration", () => {
     expect(reusedRecovery.kind).toBe("invalid");
     if (ok.kind !== "ok") return;
     adminToken = ok.token;
-    const session = await resolvePlatformAdminSession(isolated.pool, ok.token);
+    const session = await resolvePlatformAdminSession(isolated.pool, ok.token, now);
     expect(session?.email).toBe(ADMIN_EMAIL);
     expect(session?.role).toBe("platform_owner");
     if (!session) return;

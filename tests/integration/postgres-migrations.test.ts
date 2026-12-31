@@ -30,6 +30,7 @@ describePg("PostgreSQL migration runner", () => {
       "0001", "0002", "0003", "0004", "0005", "0006",
       "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015",
       "0016",
+      "0017",
     ]);
     expect(first.alreadyApplied).toEqual([]);
 
@@ -39,6 +40,7 @@ describePg("PostgreSQL migration runner", () => {
       "0001", "0002", "0003", "0004", "0005", "0006",
       "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015",
       "0016",
+      "0017",
     ]);
 
     const tables = await isolated.pool.query<{ table_name: string }>(
@@ -192,6 +194,7 @@ describePg("PostgreSQL migration runner", () => {
       expect(second.applied).toEqual([
         "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015",
         "0016",
+        "0017",
       ]);
       expect(second.alreadyApplied).toEqual(["0001", "0002"]);
       const retained = await existing.pool.query<{ name: string }>(
@@ -225,8 +228,9 @@ describePg("PostgreSQL migration runner", () => {
         "0001", "0002", "0003", "0004", "0005", "0006",
         "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015",
         "0016",
+        "0017",
       ]);
-      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(16);
+      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(17);
     } finally {
       await fresh.teardown();
     }

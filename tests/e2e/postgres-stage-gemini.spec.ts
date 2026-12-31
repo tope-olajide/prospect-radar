@@ -76,15 +76,21 @@ async function setBudgetForEmail(email: string, limitUnits: number) {
     );
     const workspaceId = membership.rows[0]?.workspace_id;
     if (!workspaceId) throw new Error("Could not find the browser test workspace");
-    await client.query(
-      `INSERT INTO gemini_budgets
-         (workspace_id, provider, unit_type, period, reset_policy, limit_units, enabled)
-       VALUES ($1, 'gemini', 'request', 'monthly', 'calendar_utc', $2, true)
-       ON CONFLICT (workspace_id, provider) DO UPDATE
-         SET limit_units = EXCLUDED.limit_units, period = EXCLUDED.period,
-             enabled = true, updated_at = now()`,
-      [workspaceId, limitUnits],
-    );
+    for (const [period, limit] of [
+      ["daily", limitUnits],
+      ["monthly", limitUnits],
+      ["total", limitUnits],
+    ] as const) {
+      await client.query(
+        `INSERT INTO gemini_budgets
+           (workspace_id, provider, unit_type, period, reset_policy, limit_units, enabled)
+         VALUES ($1, 'gemini', 'request', $2, 'calendar_utc', $3, true)
+         ON CONFLICT (workspace_id, provider, period) DO UPDATE
+           SET limit_units = EXCLUDED.limit_units, reset_policy = EXCLUDED.reset_policy,
+               enabled = true, updated_at = now()`,
+        [workspaceId, period, limit],
+      );
+    }
     await client.query("COMMIT");
     return workspaceId;
   } catch (error) {

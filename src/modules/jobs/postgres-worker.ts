@@ -13,6 +13,8 @@ import {
   requirePostgresStagingWorkerDatabaseUrl,
 } from "@/db/postgres/config";
 import { errorSummary, logError } from "@/lib/logging";
+import { logEvent } from "@/lib/structured-log";
+import { purgeExpiredAuthState } from "@/modules/auth/retention";
 import {
   claimNextStagingJob,
   claimStagingJob,
@@ -639,11 +641,23 @@ export function startStagingWorker(
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let current: Promise<void> = Promise.resolve();
+  let lastRetentionPurgeAt = 0;
+  const retentionPurgeIntervalMs = 6 * 60 * 60 * 1000;
 
   const tick = () => {
     if (stopped) return;
     current = (async () => {
       try {
+        const nowMs = Date.now();
+        if (nowMs - lastRetentionPurgeAt >= retentionPurgeIntervalMs) {
+          lastRetentionPurgeAt = nowMs;
+          try {
+            const purged = await purgeExpiredAuthState(pool);
+            logEvent("postgres_auth_state_purged", { ...purged });
+          } catch (error) {
+            logError("PostgreSQL auth-state retention cleanup failed", errorSummary(error));
+          }
+        }
         const result = await runStagingWorkerTick(pool, {
           ...options,
           workerId,

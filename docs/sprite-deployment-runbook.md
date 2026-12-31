@@ -48,8 +48,8 @@ All five connectors report `match: connected` for this Sprite. Credentials stay 
 
 | Connector | Verified use | Limits / notes |
 |---|---|---|
-| **Box** | OAuth connector; root folder listing (`Drafts`, `Evidence`), approved folder selection, file listing, upload (multipart), download/import into workspace evidence | Org-level connector. Delete is **not** permitted through the connector (HTTP 403). Per-workspace OAuth is not available through the connector; workspace connections are recorded without provider tokens and still require an explicit per-workspace folder allowlist. |
-| **Gemini** | Model list via connector (50 models, includes `gemini-2.5-flash-lite`) | Live paid generation is **disabled** pending operator approval; no paid calls and zero Gemini usage-ledger rows. |
+| **Box** | OAuth connector; root folder listing (`Drafts`, `Evidence`), approved folder selection, file listing, upload (multipart), download/import into workspace evidence | Org-level connector. **Restricted server-side to the trusted owner workspace allowlist** (`BOX_SHARED_CONNECTOR_WORKSPACE_IDS`, comma-separated workspace UUIDs; fail-closed when empty). Every other workspace gets `configured:false, restricted:true` and `403 BOX_RESTRICTED` on connect, folder listing/selection, import and evidence. Delete is **not** permitted through the connector (HTTP 403). Per-workspace OAuth is not available through the connector; workspace connections are recorded without provider tokens and still require an explicit per-workspace folder allowlist. |
+| **Gemini** | Model list via connector (includes `gemini-2.5-flash-lite`) | Live generation is **disabled**. The approved model `gemini-2.5-flash-lite` returns HTTP 404 "no longer available to new users" (provider recommends `gemini-3.5-flash-lite`), so the one controlled attempt recorded a failed 0-unit ledger row and no completed usage. Consent, concurrency and per-workspace limits (20/day, 200/month, 1,000 lifetime) are implemented and configured. A replacement model requires operator approval. |
 | **Neon** | PostgreSQL database connector | Runtime uses the least-privilege `pr_app`/`pr_worker` roles. |
 | **Resend** | Transactional send from `no-reply@theatomicshift.com` (domain `theatomicshift.com`) | Send is allowed; message list is 403 and message status retrieval by id is 401 through the connector. Delivery status read-back is therefore not available from inside the Sprite. |
 | **Tavily** | Search through connector with `X-Client-Name`/`X-Client-Source: flyio-sprites`; usage endpoint returns plan/usage/limit | Approved caps: 20 requests/day, 200 requests/month, 2 queries/run, 5 results/query; weekly schedule (604800 s). |
@@ -62,7 +62,9 @@ Connector mode is enabled by `PROSPECT_RADAR_SPRITE_CONNECTORS_ENABLED=true`; wh
 - Resend is the auth email adapter (`STAGE_AUTH_EMAIL_ADAPTER=resend`), sender `no-reply@theatomicshift.com`, domain `theatomicshift.com`.
 - Tavily: `TAVILY_DAILY_REQUEST_CAP=20`, `TAVILY_MONTHLY_REQUEST_CAP=200`, `TAVILY_MAX_QUERIES_PER_RUN=2`, `TAVILY_MAX_RESULTS_PER_QUERY=5`.
 - Discovery and scheduled discovery enabled; worker embedded and running.
-- Gemini: staging enabled, **live disabled** (`GEMINI_STAGING_LIVE_ENABLED=false`); proposed conservative model/route `gemini-2.5-flash-lite` with matching allowlists. No per-workspace budget caps approved yet.
+- Gemini: staging enabled, **live disabled** (`GEMINI_STAGING_LIVE_ENABLED=false`); approved model/route `gemini-2.5-flash-lite` with matching allowlists (unchanged pending operator approval of a replacement). Per-workspace budgets enforced: daily 20, monthly 200, lifetime 1,000, UTC calendar resets (`gemini_budgets` rows per workspace/provider/period; migration `0017`).
+- Box: `BOX_SHARED_CONNECTOR_WORKSPACE_IDS` lists the trusted owner workspace UUID(s); empty = all shared-connector Box access restricted.
+- Retention: embedded worker runs `purgeExpiredAuthState` every 6 hours (sessions/auth tokens/platform admin sessions expired >30 days; Box OAuth state expired/consumed >1 day). Only `pr_worker` has SELECT+DELETE on those four tables; `pr_app` has no DELETE.
 - The Sprite service env is the source of truth for the Sprite deployment; the local `.env.production.local` intentionally does not carry provider keys or these Sprite overrides.
 
 ## 5. Operations
@@ -161,9 +163,9 @@ All checks below were run from the operator workstation against the public Sprit
 2. Sign in with the owner credentials held in the local operator files (not in this repository/docs) at `/stage/login`, confirm the "Prospect Radar" workspace loads, update a field, reload and confirm it persists.
 3. Open `/stage/signup` and confirm public registration is available; open `/stage/forgot-password` and confirm self-service recovery is available.
 4. Open `/admin/login`, sign in with the platform admin password + TOTP code, confirm the aggregate overview loads and a customer session cannot open `/admin`.
-5. Open `/stage/box`, confirm the organization Box connector is shown connected, approve a folder, and confirm files can be listed/imported into evidence. Remove the leftover verification file in Box.
+5. In the trusted owner workspace, open `/stage/box`, confirm the organization Box connector is shown connected, approve a folder, and confirm files can be listed/imported into evidence. Remove the leftover verification file in Box. In any other workspace, confirm `/stage/box` shows the restricted panel and Box API calls return `403 BOX_RESTRICTED`.
 6. Open `/stage/jobs`: confirm worker/discovery/scheduled flags are on, enqueue a manual discovery and confirm the job completes with provider calls and persisted opportunities within the daily/monthly caps.
-7. Open `/stage/profile` and find the Gemini-assisted profile extraction panel: confirm consent and budget gates are enforced and live model calls remain disabled until approved.
+7. Open `/stage/profile` and find the Gemini-assisted profile extraction panel: confirm consent and the 20/day, 200/month, 1,000 lifetime budget gates are shown and enforced, and live model calls remain disabled pending operator approval of a usable model (an extraction returns `503 MODEL_UNAVAILABLE` with zero completed usage).
 8. Confirm legacy routes `/overview` and `/api/auth/login` return 404 and `/workspace/overview` redirects to `/stage/workspace`.
 9. Confirm the Fly Machine `prospect-radar-prod` remains stopped while the Sprite is active.
 
@@ -171,15 +173,15 @@ All checks below were run from the operator workstation against the public Sprit
 
 | Item | Status | Needed to proceed |
 |---|---|---|
-| Gemini live calls | **Blocked** — live disabled, 503 `MODEL_UNAVAILABLE`, no spend | **Proposed (awaiting operator approval):** model `gemini-2.5-flash-lite`; limits 20 requests/day, 200 requests/month, 1,000 requests total per workspace, unit = request, calendar-UTC reset. Schema stores one budget row per workspace/provider with one active period, so only one period is enforced at a time — recommend enforcing the monthly 200 first (or approve a small code/schema change to enforce all three). After approval: configure the budget row, then enable the live flag. |
-| Support access + retention policy | **Pending** — proposed settings need operator approval | **Proposed:** no silent tenant-content access or impersonation by platform admins (aggregate/metadata overview only); any support access only with explicit customer written consent, time-boxed (max 24 h), reason/operator/scope logged and audited; least-privilege roles (`platform_owner`, `platform_operator`); retention: auth tokens/sessions/throttle ~30 days, service logs 14–30 days, `platform_admin_audit` 12 months, Neon backups per plan (7 days proposed — verify plan); account/workspace deletion operator-mediated within 7 days after identity verification, FK cascade, backups age out, deletion confirmed. Disconnecting Box leaves previously imported evidence until workspace deletion and never deletes Box files. |
-| Box cross-customer isolation | **Open security gap** — shared org connector; verified that workspace B (public-signup owner) can list the same Box root, select the same `Evidence` folder and import the same file as workspace A. App-level scoping still holds (B using A's connection → 404; evidence rows separate per workspace). | Operator decision required. Options: (1) immediate safe mode — restrict Box connect to a trusted owner workspace or disable it for public signups (code/config change, needs approval); (2) implement per-workspace Box OAuth (needs a Box OAuth app: client credentials, redirect URI, token keyring); (3) single-tenant warning only. No live behaviour was changed. |
+| Gemini live calls | **Blocked by provider** — limits configured and verified (20/day, 200/month, 1,000 lifetime); live disabled, 503 `MODEL_UNAVAILABLE`, 0 completed units, no spend | **Operator decision needed on a replacement model.** `gemini-2.5-flash-lite` returns HTTP 404 "no longer available to new users"; provider recommends `gemini-3.5-flash-lite` (other listed flash-lite IDs include `gemini-3.1-flash-lite`, `gemini-flash-lite-latest`). After approval: update `GEMINI_STAGING_ALLOWED_MODELS`, `PROSPECT_RADAR_GEMINI_MODEL`, `GEMINI_STAGING_ALLOWED_ROUTE_PATHS` and `PROSPECT_RADAR_GEMINI_GENERATE_PATH`, set `GEMINI_STAGING_LIVE_ENABLED=true`, then run exactly one controlled extraction (consent → extract → verify 201 + ledger completed 1 + remaining 19/199/999 → reject facts → withdraw consent). |
+| Support access + retention policy | **Approved and in effect (2026-12-31)** — see [support-access-and-retention-policy.md](support-access-and-retention-policy.md) | Aggregate/metadata-only admin overview; customer content only with explicit written consent, reason-scoped, time-boxed ≤24 h, all access logged; admin audit 12 months; service logs 30 days; expired sessions/auth tokens purged 6-hourly once past 30 days after expiry; Box OAuth state purged 1 day after expiry/consumption; Neon backup history retention **6 hours verified** (longer recovery needs plan upgrade); identity-verified deletion requests processed within 7 days; disconnecting Box keeps imported evidence and never deletes Box files. |
+| Box cross-customer isolation | **Mitigated (approved option 1)** — shared connector restricted server-side to the trusted owner workspace allowlist; other workspaces receive `403 BOX_RESTRICTED` on connect, folder listing/selection, import and evidence, and see `configured:false, restricted:true`. Verified by automated tests and a live two-workspace check. | Next step (not yet built): per-workspace Box OAuth so every customer can connect their own Box account (needs a Box OAuth app: client credentials, redirect URI, token keyring). Until then, other workspaces cannot use Box at all while public signup remains open for the rest of the product. |
 | Box upload-back of approved documents | Not in hosted PostgreSQL release | Existed only on the earlier SQLite demo build. Requires porting the generation/approval/upload-back flow; design remains in the product spec. |
 | Resend delivery read-back | Not available via connector | Send works; list/retrieve is not permitted through the connector. Manual check: Resend dashboard → Emails/Logs → filter sender `no-reply@theatomicshift.com` and the operator alias for today's verification/reset sends; confirm Delivered with no bounces. |
 | Tavily usage endpoint lag | Observed | App ledger is authoritative for caps; verify dashboard usage before increasing caps. |
 | Box test file cleanup | Manual | Delete `prospect-radar-sprite-verification-mybnl7s5.txt` from the Box `Evidence` folder manually: Box → All Files → Evidence → select file → Delete (or Move to trash). Connector delete returns 403. |
 | Fly Machine fallback | Stopped intentionally | Keep stopped while Sprite writes; start only after stopping Sprite writes. Re-checked 2026-12-31: still `stopped`. |
-| Fly Machine fallback | Stopped intentionally | Keep stopped while Sprite writes; start only after stopping Sprite writes. |
+| Legacy `radar-daily` Sprite automation | **Paused** (no next run) | Obsolete weekday SQLite cycle; PostgreSQL workspace scheduling verified live. Resume only for a deliberate rollback to the old SQLite baseline. |
 
 ## 9. Rollback / fallback to the Fly Machine
 
@@ -200,9 +202,9 @@ The Sprite's pre-PostgreSQL checkpoint/backups are for filesystem/host recovery 
 | Resend | Existing account/domain; free-tier sending; no new paid plan purchased. |
 | Tavily | Existing Researcher plan (1000 monthly request cap on the account); approved app caps 20/day, 200/month keep spend bounded. |
 | Box | Existing account via connector; no new paid services purchased. |
-| Gemini | $0 — live calls disabled, no spend. |
+| Gemini | $0 — live calls disabled; the one controlled failed attempt recorded 0 units, no spend. |
 
-No paid provider calls were made during this verification (Tavily's 2 requests used the existing account plan). Confirm actual monthly totals in each billing dashboard before relying on these figures.
+No paid provider calls were made during this verification (Tavily's earlier 2 requests used the existing account plan; the follow-up scheduled run planned 0 queries and made 0 provider calls). Confirm actual monthly totals in each billing dashboard before relying on these figures.
 
 ## 11. Follow-up verification record — 2026-12-31 (UTC)
 
@@ -241,3 +243,38 @@ Resend dashboard access is not available from the operator workstation environme
 
 - Temporary verification scripts and probe files on the workstation were deleted; no temporary files were left on the Sprite.
 - The Box verification file `prospect-radar-sprite-verification-mybnl7s5.txt` (116 bytes) remains in the Box `Evidence` folder because connector delete is not permitted; remove it manually in Box.
+
+## 12. Hardening follow-up verification — 2026-12-31 (UTC, later pass)
+
+Third live pass covering the approved hardening follow-up. Temporary workspaces/users/schedules created for the checks were cleaned up; no IDs, tokens, cookies, gateway URLs or provider IDs are recorded here.
+
+### Box shared-connector restriction
+
+- **Deployment:** code deployed to the Sprite, build succeeded; service env now includes `BOX_SHARED_CONNECTOR_WORKSPACE_IDS` (trusted owner workspace only; value not recorded here).
+- **Automated:** `tests/integration/box-connector-restriction.test.ts` covers a second workspace receiving `configured:false, restricted:true, connections:[]`, `403 BOX_RESTRICTED` on connect/folders/select/import/evidence, owner's connection ID being unusable, disconnect still allowed, and local-OAuth providers unaffected.
+- **Live two-workspace check:** a temporary second customer workspace was created and signed in (login 200). `GET /api/stage/box` → 200 `{configured:false, restricted:true, connections:[]}`; `POST /api/stage/box/connect` → `403 BOX_RESTRICTED`; `GET /api/stage/box/folders` → `403 BOX_RESTRICTED`; `POST /api/stage/box/folders/select` → `403 BOX_RESTRICTED`; `POST /api/stage/box/files/import` → `403 BOX_RESTRICTED`; `GET /api/stage/box/evidence` → `403 BOX_RESTRICTED`. Owner workspace: `GET /api/stage/box` → 200 `{configured:true, restricted:false, connections:0}`. Both signed out; temporary workspace/user deleted; no Box connection rows created.
+
+### Gemini budgets and controlled live attempt
+
+- **Migration `0017`** applied to production (`gemini_budgets` primary key now `(workspace_id, provider, period)`; paired retention SELECT/DELETE policies on sessions, auth_tokens, platform_admin_sessions, box_oauth_states). Production grants verified: `pr_worker` has SELECT+DELETE on those four tables, `pr_app` has no DELETE.
+- **Budgets configured** for the owner workspace: daily 20, monthly 200, lifetime 1,000, enabled.
+- **Controlled live attempt:** owner login 200 → Gemini status 200 (`featureEnabled=true, liveEnabled=true, consent=null, blocked=CONSENT_REQUIRED`) → consent grant 200 → one extraction POST returned **503 `MODEL_UNAVAILABLE`** ("The model did not complete the request. No completed usage was recorded."). Ledger afterwards: 1 `failed / provider_error` row with **0 actual units**; budgets 0/20, 0/200, 0/1,000. Consent withdrawn (200, status `withdrawn`, blocked `CONSENT_REQUIRED`) and logout 200.
+- **Provider diagnostics (direct from Sprite, gateway URL not recorded):** `v1beta` and `v1` `generateContent` for `gemini-2.5-flash-lite` both returned **HTTP 404** with message "This model models/gemini-2.5-flash-lite is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite…"; same 404 with and without the `model` field in the body. Model list still shows `gemini-flash-lite-latest, gemini-2.5-flash-lite, gemini-3.1-flash-lite-preview, gemini-3.1-flash-lite, gemini-3.1-flash-lite-image, gemini-3.5-flash-lite, gemini-3.8-flash-lite-tts` on v1beta (v1 subset without preview/tts). The allowlist/model was **not** changed; `GEMINI_STAGING_LIVE_ENABLED` was returned to `false`.
+- **Local tests:** full suite `112 files / 544 tests passed`; `npm run typecheck` clean. Includes concurrent reservation, daily/monthly/lifetime cap, UTC reset, exhausted-budget, consent and retention-sweep tests.
+
+### Scheduled discovery and legacy automation
+
+- **PG worker path verified:** owner schedule enabled via `PATCH /api/stage/schedules` with `consent:true`, `intervalSeconds:300` → one queued `discovery.scheduled` job. The job was made due by the operator so the embedded worker claimed it immediately. Worker result: `state=completed`, `status=completed`, `mode=scheduled`, `provider=tavily`, `providerConfigured=true`, `providerCalls=0`, `queries=0`, `created=0`, `updated=0`, `skipped=0`, `budgetExhausted=false` (no discovery queries were planned). Worker updated `last_run_at`, advanced `next_run_at` and queued the next run. Schedule then disabled via API → `enabled=false, consent=false`, queued next job marked `canceled / SCHEDULE_DISABLED`; final job states: 1 completed, 1 canceled. No legacy SQLite automation was involved.
+- **Legacy `radar-daily` automation:** paused (`fly sprites automations pause`, state `paused`, next run blank; last run 2026-12-31T05:00:06Z exit 0). Definition kept for rollback.
+- **Fallback:** Fly Machine `prospect-radar-prod` still `stopped`.
+
+### Retention and health
+
+- Worker logged the expired auth-state purge on boot (0 rows). Neon backup history retention verified via Neon connector: 6 hours (`history_retention_seconds: 21600`, PG 18).
+- `GET /api/health` → 200, `runtime: "postgres"`, app/database/worker/queue all `ok` (observed 2026-12-31T17:05:28Z; final check also ok after automation pause).
+
+### Final database state after this pass
+
+- Users 2 / workspaces 2: the owner account plus one additional verified user with a "Personal workspace" created through public signup earlier the same day (not created by this pass; left intact). Platform admin 1 (owner).
+- Box: 0 connections, 0 imported files. Schedule: 1 disabled row (revision 2, consent false, last run recorded). Jobs: 1 completed + 1 canceled scheduled discovery. Gemini budgets: 3 enabled rows (20/200/1000). Usage ledger: 1 failed/provider_error Gemini row with 0 units.
+- Manual items still open for the operator: Resend dashboard delivery check; delete leftover `prospect-radar-sprite-verification-mybnl7s5.txt` in Box; choose whether to approve a replacement Gemini model.

@@ -833,8 +833,21 @@ export async function getPlatformAdminOverview(
               c.quota_changed_at AS "quotaChangedAt"
          FROM workspace_admin_metrics m
          LEFT JOIN workspace_admin_controls c ON c.workspace_id = m.workspace_id
-         LEFT JOIN gemini_budgets b
-           ON b.workspace_id = m.workspace_id AND b.provider = 'gemini'
+         LEFT JOIN LATERAL (
+           SELECT gb.period, gb.limit_units, gb.enabled
+             FROM gemini_budgets gb
+            WHERE gb.workspace_id = m.workspace_id
+              AND gb.provider = 'gemini'
+            ORDER BY
+              (gb.period = COALESCE(c.gemini_period, 'monthly')) DESC,
+              CASE gb.period
+                WHEN 'monthly' THEN 1
+                WHEN 'daily' THEN 2
+                ELSE 3
+              END,
+              gb.period
+            LIMIT 1
+         ) b ON true
         ORDER BY m.workspace_created_at DESC, m.workspace_id`,
     );
 
@@ -1119,8 +1132,21 @@ export async function adjustWorkspaceQuota(
               COALESCE(c.gemini_enabled, b.enabled) AS enabled
          FROM workspace_admin_metrics m
          LEFT JOIN workspace_admin_controls c ON c.workspace_id = m.workspace_id
-         LEFT JOIN gemini_budgets b
-           ON b.workspace_id = m.workspace_id AND b.provider = 'gemini'
+         LEFT JOIN LATERAL (
+           SELECT gb.period, gb.limit_units, gb.enabled
+             FROM gemini_budgets gb
+            WHERE gb.workspace_id = m.workspace_id
+              AND gb.provider = 'gemini'
+            ORDER BY
+              (gb.period = COALESCE(c.gemini_period, 'monthly')) DESC,
+              CASE gb.period
+                WHEN 'monthly' THEN 1
+                WHEN 'daily' THEN 2
+                ELSE 3
+              END,
+              gb.period
+            LIMIT 1
+         ) b ON true
         WHERE m.workspace_id = $1`,
       [input.workspaceId],
     );
@@ -1152,8 +1178,7 @@ export async function adjustWorkspaceQuota(
          (workspace_id, provider, unit_type, period, reset_policy,
           limit_units, enabled, created_at, updated_at)
        VALUES ($1, 'gemini', 'request', $2, 'calendar_utc', $3, $4, now(), now())
-       ON CONFLICT (workspace_id, provider) DO UPDATE SET
-         period = EXCLUDED.period,
+       ON CONFLICT (workspace_id, provider, period) DO UPDATE SET
          limit_units = EXCLUDED.limit_units,
          enabled = EXCLUDED.enabled,
          updated_at = now()`,

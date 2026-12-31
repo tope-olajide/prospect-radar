@@ -1,5 +1,10 @@
 import { requirePostgresStagingMigrationUrl } from "../src/db/postgres/config";
 import { createPostgresPool } from "../src/db/postgres/pool";
+import {
+  effectiveGeminiLimit,
+  GEMINI_APPROVED_LIMITS,
+  GEMINI_BUDGET_PERIODS,
+} from "../src/modules/gemini/limits";
 
 function argument(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
@@ -11,17 +16,23 @@ async function main() {
     throw new Error("PostgreSQL staging mode is not enabled");
   }
   const workspaceId = argument("workspace");
-  const limitValue = argument("limit");
-  const period = argument("period") ?? "monthly";
   const enabled = argument("enabled") === "true";
   if (!workspaceId || !/^[0-9a-f-]{36}$/i.test(workspaceId)) {
     throw new Error("Pass --workspace <uuid>");
   }
-  if (!limitValue || !/^\d+$/.test(limitValue)) {
-    throw new Error("Pass --limit <non-negative integer>");
-  }
-  if (!["daily", "monthly", "total"].includes(period)) {
-    throw new Error("--period must be daily, monthly or total");
+  const configured: Record<(typeof GEMINI_BUDGET_PERIODS)[number], number> = {
+    daily: 0,
+    monthly: 0,
+    total: 0,
+  };
+  for (const period of GEMINI_BUDGET_PERIODS) {
+    const raw = argument(period);
+    if (!raw || !/^\d+$/.test(raw)) {
+      throw new Error(
+        `Pass --${period} <non-negative integer> (approved cap: ${GEMINI_APPROVED_LIMITS[period]})`,
+      );
+    }
+    configured[period] = effectiveGeminiLimit(period, Number(raw));
   }
 
   const pool = createPostgresPool({
@@ -32,20 +43,21 @@ async function main() {
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL row_security = off");
-    await client.query(
-      `INSERT INTO gemini_budgets
-         (workspace_id, provider, unit_type, period, reset_policy, limit_units, enabled)
-       VALUES ($1, 'gemini', 'request', $2, 'calendar_utc', $3, $4)
-       ON CONFLICT (workspace_id, provider) DO UPDATE
-         SET period = EXCLUDED.period,
-             limit_units = EXCLUDED.limit_units,
-             enabled = EXCLUDED.enabled,
-             updated_at = now()`,
-      [workspaceId, period, Number(limitValue), enabled],
-    );
+    for (const period of GEMINI_BUDGET_PERIODS) {
+      await client.query(
+        `INSERT INTO gemini_budgets
+           (workspace_id, provider, unit_type, period, reset_policy, limit_units, enabled)
+         VALUES ($1, 'gemini', 'request', $2, 'calendar_utc', $3, $4)
+         ON CONFLICT (workspace_id, provider, period) DO UPDATE
+           SET limit_units = EXCLUDED.limit_units,
+               enabled = EXCLUDED.enabled,
+               updated_at = now()`,
+        [workspaceId, period, configured[period], enabled],
+      );
+    }
     await client.query("COMMIT");
     console.log(
-      `Gemini budget set for ${workspaceId}: ${limitValue} request units per ${period}, enabled=${enabled}.`,
+      `Gemini budgets set for ${workspaceId}: daily=${configured.daily}, monthly=${configured.monthly}, lifetime=${configured.total}, enabled=${enabled}.`,
     );
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);

@@ -66,6 +66,10 @@ export function BoxWorkbench({
       setError("Box authorization is not configured for this deployment.");
     } else if (result === "box_oauth_denied") {
       setError("That Box authorization request was invalid, expired or already used.");
+    } else if (result === "restricted") {
+      setError(
+        "The shared Box connection is limited to the trusted owner workspace until per-workspace Box OAuth is available.",
+      );
     } else if (result === "box_restricted") {
       setError("Box did not grant the required least-privilege scopes.");
     } else {
@@ -205,9 +209,11 @@ export function BoxWorkbench({
         </div>
         <div className="panel-body stack-sm">
           <p className="small muted" style={{ margin: 0 }}>
-            Each workspace approves its own Box folders and imports evidence only from
-            those folders. Provider credentials are handled by the Box connection and are
-            never shown in this page. Box access is read-only for the documents you select.
+            The trusted owner workspace approves Box folders and imports evidence only from
+            those folders. Provider credentials are handled by the server-side Box connector
+            and are never shown in this page. Box access is read-only for the documents you
+            select. Other workspaces cannot use this shared connector until per-workspace
+            Box OAuth is available.
           </p>
           <div className="row">
             <button
@@ -384,10 +390,10 @@ export function BoxWorkbench({
         <div className="panel-body stack-sm">
           <h2 style={{ margin: 0 }}>Service boundary</h2>
           <p className="small muted" style={{ margin: 0 }}>
-            Box is an optional integration. This page cannot use a shared platform
-            Box token, start a background sync, or expose provider tokens. Disconnecting
-            stops future access while previously imported evidence stays in this
-            workspace&apos;s records.
+            Box is an optional integration. The organization Box connector is restricted
+            server-side to the trusted owner workspace; this page cannot expose provider
+            tokens or start a background sync. Disconnecting stops future access while
+            previously imported evidence stays in this workspace&apos;s records.
           </p>
         </div>
       </section>

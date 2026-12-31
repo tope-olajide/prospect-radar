@@ -131,10 +131,14 @@ async function setupConsentAndBudget(
   runtimePool: Pool,
   owner: Awaited<ReturnType<typeof createOwner>>,
   limitUnits: number,
+  limits: { daily: number; monthly: number; total: number } = {
+    daily: limitUnits,
+    monthly: limitUnits,
+    total: limitUnits,
+  },
 ) {
   await setStagingGeminiBudget(bootstrapPool, owner.session, {
-    limitUnits,
-    period: "monthly",
+    ...limits,
     enabled: true,
   });
   await recordGeminiConsent(
@@ -531,5 +535,211 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
         else process.env[key] = value;
       }
     }
+  });
+
+  it("clamps configured limits to the approved daily 20, monthly 200 and lifetime 1000 caps", async () => {
+    const owner = await createOwner(isolated.pool, runtime.pool, "clamp");
+    await recordGeminiConsent(
+      runtime.pool,
+      owner.session,
+      "grant",
+      GEMINI_CONSENT_POLICY_VERSION,
+    );
+    for (const [period, limit] of [
+      ["daily", 500],
+      ["monthly", 5000],
+      ["total", 50000],
+    ] as const) {
+      await isolated.pool.query(
+        `INSERT INTO gemini_budgets
+           (workspace_id, provider, unit_type, period, reset_policy, limit_units, enabled)
+         VALUES ($1, 'gemini', 'request', $2, 'calendar_utc', $3, true)`,
+        [owner.session.workspaceId, period, limit],
+      );
+    }
+    const clamped = await getGeminiStatus(runtime.pool, owner.session);
+    expect(
+      Object.fromEntries(clamped.budgets.map((item) => [item.period, item.limitUnits])),
+    ).toEqual({ daily: 20, monthly: 200, total: 1000 });
+    expect(clamped.blockedReason).toBeNull();
+
+    await isolated.pool.query(
+      `INSERT INTO usage_ledger
+         (id, workspace_id, provider, account_scope, operation, unit_type,
+          units, estimated, reservation_key, run_id, status, estimated_units,
+          actual_units, policy_revision, created_at, updated_at, legacy_record_json,
+          request_id, model, route_path, outcome)
+       SELECT gen_random_uuid(), $1, 'gemini', 'workspace', 'profile_extract',
+              'request', 1, 1, 'clamp-' || g::text, NULL, 'completed', 1, 1, 1,
+              now(), now(), '{}'::jsonb, 'clamp-' || g::text, 'gemini-test',
+              'v1beta/models/gemini-test:generateContent', 'completed'
+         FROM generate_series(1, 20) AS g`,
+      [owner.session.workspaceId],
+    );
+    const exhausted = await getGeminiStatus(runtime.pool, owner.session);
+    expect(
+      Object.fromEntries(
+        exhausted.budgets.map((item) => [
+          item.period,
+          { used: item.usedUnits, remaining: item.remainingUnits },
+        ]),
+      ),
+    ).toEqual({
+      daily: { used: 20, remaining: 0 },
+      monthly: { used: 20, remaining: 180 },
+      total: { used: 20, remaining: 980 },
+    });
+    expect(exhausted.blockedReason).toBe("BUDGET_EXHAUSTED");
+    let calls = 0;
+    await expect(
+      extractStagingProfileWithGemini(
+        runtime.pool,
+        owner.session,
+        runtimeWith(async () => responseOutput(), () => (calls += 1)),
+        {
+          description: "I build reliable PostgreSQL reporting workflows.",
+          requestId: randomUUID(),
+        },
+      ),
+    ).rejects.toMatchObject({ code: "BUDGET_EXHAUSTED" });
+    expect(calls).toBe(0);
+  });
+
+  it("exhausts the daily budget and resets it on the next UTC day while monthly and lifetime usage persist", async () => {
+    const owner = await createOwner(isolated.pool, runtime.pool, "daily-reset");
+    await setupConsentAndBudget(isolated.pool, runtime.pool, owner, 1, {
+      daily: 1,
+      monthly: 5,
+      total: 10,
+    });
+    let calls = 0;
+    const run = () =>
+      extractStagingProfileWithGemini(
+        runtime.pool,
+        owner.session,
+        runtimeWith(async () => responseOutput(), () => (calls += 1)),
+        {
+          description: "I build reliable PostgreSQL reporting workflows.",
+          requestId: randomUUID(),
+        },
+      );
+    await expect(run()).resolves.toMatchObject({ replayed: false });
+    expect(calls).toBe(1);
+    const dayExhausted = await getGeminiStatus(runtime.pool, owner.session);
+    expect(
+      Object.fromEntries(
+        dayExhausted.budgets.map((item) => [item.period, item.remainingUnits]),
+      ),
+    ).toEqual({ daily: 0, monthly: 4, total: 9 });
+    expect(dayExhausted.blockedReason).toBe("BUDGET_EXHAUSTED");
+    await expect(run()).rejects.toMatchObject({ code: "BUDGET_EXHAUSTED" });
+    expect(calls).toBe(1);
+
+    await isolated.pool.query(
+      `UPDATE usage_ledger SET created_at = now() - interval '2 days'
+        WHERE workspace_id = $1`,
+      [owner.session.workspaceId],
+    );
+    const reset = await getGeminiStatus(runtime.pool, owner.session);
+    expect(
+      Object.fromEntries(
+        reset.budgets.map((item) => [item.period, item.usedUnits]),
+      ),
+    ).toEqual({ daily: 0, monthly: 1, total: 1 });
+    expect(reset.blockedReason).toBeNull();
+    await expect(run()).resolves.toMatchObject({ replayed: false });
+    expect(calls).toBe(2);
+    const after = await getGeminiStatus(runtime.pool, owner.session);
+    expect(
+      Object.fromEntries(after.budgets.map((item) => [item.period, item.usedUnits])),
+    ).toEqual({ daily: 1, monthly: 2, total: 2 });
+  });
+
+  it("resets monthly usage on the next UTC month but keeps lifetime usage", async () => {
+    const owner = await createOwner(isolated.pool, runtime.pool, "monthly-reset");
+    await setupConsentAndBudget(isolated.pool, runtime.pool, owner, 1, {
+      daily: 5,
+      monthly: 1,
+      total: 5,
+    });
+    let calls = 0;
+    const run = () =>
+      extractStagingProfileWithGemini(
+        runtime.pool,
+        owner.session,
+        runtimeWith(async () => responseOutput(), () => (calls += 1)),
+        {
+          description: "I build reliable PostgreSQL reporting workflows.",
+          requestId: randomUUID(),
+        },
+      );
+    await expect(run()).resolves.toMatchObject({ replayed: false });
+    await expect(run()).rejects.toMatchObject({ code: "BUDGET_EXHAUSTED" });
+    expect(calls).toBe(1);
+
+    await isolated.pool.query(
+      `UPDATE usage_ledger
+          SET created_at = (date_trunc('month', now() AT TIME ZONE 'utc')
+                            - interval '2 days') AT TIME ZONE 'utc'
+        WHERE workspace_id = $1`,
+      [owner.session.workspaceId],
+    );
+    const reset = await getGeminiStatus(runtime.pool, owner.session);
+    expect(
+      Object.fromEntries(reset.budgets.map((item) => [item.period, item.usedUnits])),
+    ).toEqual({ daily: 0, monthly: 0, total: 1 });
+    expect(reset.blockedReason).toBeNull();
+    await expect(run()).resolves.toMatchObject({ replayed: false });
+    expect(calls).toBe(2);
+    const after = await getGeminiStatus(runtime.pool, owner.session);
+    expect(
+      Object.fromEntries(after.budgets.map((item) => [item.period, item.usedUnits])),
+    ).toEqual({ daily: 1, monthly: 1, total: 2 });
+  });
+
+  it("treats missing or disabled budget rows as not configured and never calls the provider", async () => {
+    const owner = await createOwner(isolated.pool, runtime.pool, "incomplete");
+    await setupConsentAndBudget(isolated.pool, runtime.pool, owner, 2);
+
+    await isolated.pool.query(
+      `UPDATE gemini_budgets SET enabled = false
+        WHERE workspace_id = $1 AND provider = 'gemini' AND period = 'daily'`,
+      [owner.session.workspaceId],
+    );
+    const disabled = await getGeminiStatus(runtime.pool, owner.session);
+    expect(disabled.blockedReason).toBe("BUDGET_NOT_CONFIGURED");
+    let calls = 0;
+    await expect(
+      extractStagingProfileWithGemini(
+        runtime.pool,
+        owner.session,
+        runtimeWith(async () => responseOutput(), () => (calls += 1)),
+        {
+          description: "I build reliable PostgreSQL reporting workflows.",
+          requestId: randomUUID(),
+        },
+      ),
+    ).rejects.toMatchObject({ code: "BUDGET_NOT_CONFIGURED" });
+
+    await isolated.pool.query(
+      `DELETE FROM gemini_budgets
+        WHERE workspace_id = $1 AND provider = 'gemini' AND period = 'monthly'`,
+      [owner.session.workspaceId],
+    );
+    const missing = await getGeminiStatus(runtime.pool, owner.session);
+    expect(missing.blockedReason).toBe("BUDGET_NOT_CONFIGURED");
+    expect(missing.budgets.map((item) => item.period)).not.toContain("monthly");
+    await expect(
+      extractStagingProfileWithGemini(
+        runtime.pool,
+        owner.session,
+        runtimeWith(async () => responseOutput(), () => (calls += 1)),
+        {
+          description: "I build reliable PostgreSQL reporting workflows.",
+          requestId: randomUUID(),
+        },
+      ),
+    ).rejects.toMatchObject({ code: "BUDGET_NOT_CONFIGURED" });
+    expect(calls).toBe(0);
   });
 });

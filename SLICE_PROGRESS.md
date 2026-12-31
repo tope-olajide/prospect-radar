@@ -289,3 +289,28 @@ Production remains on SQLite. Each entry is local staging evidence, not PM accep
 - Resend: confirm delivery in the dashboard; delete the Box verification file manually.
 
 **Local checks:** `npm run typecheck` passed; focused unit tests (`career-plan`, `auth-email-delivery`, `production-readiness`, `gemini-direct-transport`) passed. No code changed in this pass.
+
+
+## Approved hardening follow-up — Box restriction, Gemini limits, retention, PG scheduling (2026-12-31)
+
+**Status:** Deployed live to Sprite `prospect-radar` and verified. Local main has the changes; remote not pushed unless requested.
+
+**Implemented**
+- Box shared-connector restriction (server-side): `BOX_SHARED_CONNECTOR_WORKSPACE_IDS` allowlist, fail-closed when empty; `configured:false, restricted:true, connections:[]` for non-trusted workspaces; `403 BOX_RESTRICTED` on connect, folder listing/selection, import and evidence; disconnect remains allowed; local-OAuth provider unaffected; restricted panel on the Box page; callback redirects `restricted`. Regression tests in `tests/integration/box-connector-restriction.test.ts`.
+- Gemini limits: `GEMINI_APPROVED_LIMITS = { daily: 20, monthly: 200, total: 1000 }`; migration `0017` changes `gemini_budgets` PK to `(workspace_id, provider, period)`; reservation checks all three periods and clamps configured values; UTC calendar resets; status returns `budgets[]` (plus compat `budget`); budget CLI accepts `--daily --monthly --total --enabled`. Concurrency and exhaustion tests updated/passing. Owner budgets configured 20/200/1000 enabled.
+- Retention: migration `0017` adds paired RLS SELECT+DELETE policies for sessions, auth_tokens, platform_admin_sessions (expired > 30 days) and box_oauth_states (expired/consumed > 1 day); `purgeExpiredAuthState` runs every 6 hours in the embedded worker; only `pr_worker` holds DELETE and `pr_app` holds none; grants spec updated; `tests/integration/auth-retention.test.ts` added.
+- Policy doc: `docs/support-access-and-retention-policy.md` (approved and in effect). Neon backup history retention verified via connector: **6 hours**, not 7 days; documented.
+- Scheduled discovery verified live on the PG worker (enable with consent → job queued → worker completed `mode: scheduled` → schedule advanced → disable canceled queued next run). Legacy weekday SQLite automation `radar-daily` **paused** after verification. Fly Machine `prospect-radar-prod` still stopped.
+
+**Live verification evidence**
+- Box cross-customer live check: temporary second customer workspace — GET `/api/stage/box` 200 `{configured:false, restricted:true, connections:[]}`; connect → 403 `BOX_RESTRICTED`; folders → 403 `BOX_RESTRICTED`; select → 403 `BOX_RESTRICTED`; import → 403 `BOX_RESTRICTED`; evidence → 403 `BOX_RESTRICTED`. Owner workspace GET 200 `{configured:true, restricted:false}`. Temp workspace deleted; no Box rows created.
+- Gemini controlled live attempt: owner login 200 → consent grant 200 → extraction 503 `MODEL_UNAVAILABLE` ("No completed usage was recorded"). Provider diagnostics (v1beta and v1, with/without model body field) returned HTTP 404: `gemini-2.5-flash-lite` "no longer available to new users; use models/gemini-3.5-flash-lite" (model list still includes it). Ledger: 1 `failed/provider_error` row, 0 units; budgets 0/20, 0/200, 0/1000; consent withdrawn; `GEMINI_STAGING_LIVE_ENABLED=false` restored; allowlist not changed.
+- Health final: 200, `runtime: postgres`, app/database/worker/queue ok. Worker logged `postgres_auth_state_purged` on boot.
+- Local: full suite 112 files / 544 tests passed against local PostgreSQL; `npm run typecheck` clean.
+- DB state after pass: 2 users / 2 workspaces (owner + one earlier public-signup "Personal workspace" left intact), 1 platform admin, 0 Box connections/files, 1 disabled schedule row, 1 completed + 1 canceled scheduled discovery job, 3 enabled Gemini budget rows, 1 failed 0-unit Gemini ledger row.
+
+**Docs updated:** README (Box restriction, Gemini limits + provider blocker, 6h Neon, approved policy, scheduler vs paused automation, verification record, requirement map, limitations), `docs/sprite-deployment-runbook.md` sections 3/4/7/8/10/11 plus new section 12, `docs/hackmas-submission.md`, this file.
+
+**Pending operator decisions / manual tasks**
+- Approve a replacement Gemini model (`gemini-3.5-flash-lite` provider-recommended, `gemini-3.1-flash-lite`, or keep 2.5 with live disabled); after approval update allowlist env + live flag and run exactly one controlled extraction.
+- Confirm Resend delivery in the dashboard; delete leftover Box verification file `prospect-radar-sprite-verification-mybnl7s5.txt`.

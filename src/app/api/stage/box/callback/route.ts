@@ -3,6 +3,7 @@ import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { BoxOAuthError } from "@/integrations/box/oauth";
 import { isStageOwnerGateFailure, requireStageOwner } from "@/lib/stage-owner";
 import {
+  boxStagingRestrictedForWorkspace,
   completeStagingBoxConnect,
   getStagingBoxProvider,
 } from "@/modules/box/postgres";
@@ -18,6 +19,9 @@ function resultRedirect(request: Request, result: string): NextResponse {
 export async function GET(request: Request) {
   const gate = await requireStageOwner(request);
   if (isStageOwnerGateFailure(gate)) return gate.response;
+  if (boxStagingRestrictedForWorkspace(gate.session.workspaceId)) {
+    return resultRedirect(request, "restricted");
+  }
   const provider = getStagingBoxProvider();
   if (!provider) {
     return NextResponse.redirect(new URL("/stage/box?box=unavailable", request.url), {

@@ -164,7 +164,8 @@ describePg("PostgreSQL Slice 4 role-backed RLS isolation", () => {
     for (const owner of [ownerA, ownerB]) {
       await isolated.pool.query(
         `INSERT INTO profiles (id, workspace_id, updated_at)
-         VALUES ($1, $2, now())`,
+         VALUES ($1, $2, now())
+         ON CONFLICT (workspace_id) DO NOTHING`,
         [randomUUID(), owner.workspaceId],
       );
     }

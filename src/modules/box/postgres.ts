@@ -32,6 +32,56 @@ import {
 
 export const BOX_STAGING_ENABLED = () => process.env.BOX_STAGING_ENABLED === "true";
 
+export const BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE =
+  "The shared Box connection is limited to the trusted owner workspace until per-workspace Box OAuth is available. Manual profile and evidence entry remain available.";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Workspace IDs allowed to use the organization-wide Box connector. The list
+ * is server-only configuration; an empty or missing list fails closed, so no
+ * workspace can reach the shared Box account until an operator explicitly
+ * trusts it. Per-workspace OAuth providers are not subject to this allowlist.
+ */
+function sharedConnectorWorkspaceIds(): Set<string> {
+  return new Set(
+    (process.env.BOX_SHARED_CONNECTOR_WORKSPACE_IDS ?? "")
+      .split(",")
+      .map((value) => value.trim().toLowerCase())
+      .filter((value) => UUID_PATTERN.test(value)),
+  );
+}
+
+export function isBoxConnectorAllowedForWorkspace(workspaceId: string): boolean {
+  return sharedConnectorWorkspaceIds().has(workspaceId.trim().toLowerCase());
+}
+
+function assertBoxProviderAllowed(
+  workspaceId: string,
+  provider: BoxOAuthProvider,
+): void {
+  if (
+    isConnectorBoxProvider(provider) &&
+    !isBoxConnectorAllowedForWorkspace(workspaceId)
+  ) {
+    throw new BoxOAuthError(
+      "BOX_RESTRICTED",
+      BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE,
+    );
+  }
+}
+
+/** True when this workspace cannot use the shared connector (never for OAuth). */
+export function boxStagingRestrictedForWorkspace(workspaceId: string): boolean {
+  const provider = getStagingBoxProvider();
+  return Boolean(
+    provider &&
+      isConnectorBoxProvider(provider) &&
+      !isBoxConnectorAllowedForWorkspace(workspaceId),
+  );
+}
+
 export type BoxConnectionStatus =
   | "connected"
   | "reauth_required"
@@ -162,7 +212,8 @@ export function getStagingBoxProvider(): BoxOAuthProvider | null {
   return configuration ? new HttpBoxOAuthProvider(configuration) : null;
 }
 
-export function boxStagingConfigured(): boolean {
+export function boxStagingConfigured(workspaceId?: string): boolean {
+  if (workspaceId && boxStagingRestrictedForWorkspace(workspaceId)) return false;
   return getStagingBoxProvider() !== null;
 }
 
@@ -184,6 +235,7 @@ export async function listStagingBoxConnections(
   pool: Pool,
   tenant: PostgresTenantContext,
 ): Promise<StagingBoxConnectionDto[]> {
+  if (boxStagingRestrictedForWorkspace(tenant.workspaceId)) return [];
   return withPostgresTransaction(pool, tenant, async (client) => {
     const connections = await client.query<ConnectionRow>(
       `SELECT ${CONNECTION_COLUMNS}
@@ -214,6 +266,7 @@ export async function beginStagingBoxConnect(
   provider: BoxOAuthProvider,
   now = new Date(),
 ): Promise<{ authorizationUrl: string; expiresAt: string }> {
+  assertBoxProviderAllowed(tenant.workspaceId, provider);
   if (isConnectorBoxProvider(provider)) {
     await provider.ensureConnected();
     const connectionId = randomUUID();
@@ -387,6 +440,7 @@ export async function completeStagingBoxConnect(
   input: BoxOAuthCallbackInput,
   now = new Date(),
 ): Promise<StagingBoxConnectionDto> {
+  assertBoxProviderAllowed(tenant.workspaceId, provider);
   const consumed = await consumeOAuthState(pool, tenant, input.state, now);
   const verifier = decryptIntegrationSecret(
     {
@@ -539,6 +593,7 @@ export async function selectStagingBoxFolder(
   provider: BoxOAuthProvider,
   input: { connectionId: string; folderId: string },
 ): Promise<StagingBoxConnectionDto> {
+  assertBoxProviderAllowed(tenant.workspaceId, provider);
   if (input.folderId === "0" || !/^[A-Za-z0-9_-]{1,128}$/.test(input.folderId)) {
     throw new BoxOAuthError(
       "BOX_RESTRICTED",
@@ -595,6 +650,7 @@ export async function listStagingBoxFolder(
   provider: BoxOAuthProvider,
   input: { connectionId: string; folderId: string },
 ) {
+  assertBoxProviderAllowed(tenant.workspaceId, provider);
   const { accessToken } = await getConnectionAndToken(pool, tenant, input.connectionId);
   const allowed = await allowedFolders(pool, tenant, input.connectionId);
   if (allowed.size === 0) {
@@ -635,6 +691,7 @@ export async function importStagingBoxFiles(
   input: { connectionId: string; fileIds: string[] },
   now = new Date(),
 ): Promise<BoxImportResult[]> {
+  assertBoxProviderAllowed(tenant.workspaceId, provider);
   const fileIds = [...new Set(input.fileIds)].filter((id) =>
     /^[A-Za-z0-9_-]{1,128}$/.test(id),
   );
@@ -843,6 +900,12 @@ export async function listStagingBoxEvidence(
   tenant: PostgresTenantContext,
   connectionId: string,
 ): Promise<StagingBoxEvidenceDto[]> {
+  if (boxStagingRestrictedForWorkspace(tenant.workspaceId)) {
+    throw new BoxOAuthError(
+      "BOX_RESTRICTED",
+      BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE,
+    );
+  }
   return withPostgresTransaction(pool, tenant, async (client) => {
     const connection = await loadConnection(client, tenant.workspaceId, connectionId);
     if (!connection) {

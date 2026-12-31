@@ -1,4 +1,4 @@
--- Run as the migration/owner role after applying migrations 0001 through 0015.
+-- Run as the migration/owner role after applying migrations 0001 through 0017.
 -- Create the pr_migrator and pr_runtime roles and grant database CONNECT as the
 -- Neon database owner before running this file. Never use this role for the
 -- application or give its connection URL to the web app.
@@ -20,6 +20,9 @@ GRANT SELECT, INSERT, UPDATE ON public.users TO pr_runtime;
 GRANT SELECT, INSERT ON public.workspace_memberships TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.sessions TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.auth_tokens TO pr_runtime;
+-- auth_throttle is the one intentionally mutable auth helper; expired
+-- authentication state cleanup (sessions, auth_tokens, admin sessions and Box
+-- OAuth states) belongs to the worker role only and is granted below.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.auth_throttle TO pr_runtime;
 
 -- Workspace and profile paths, including the initial private workspace.
@@ -190,6 +193,12 @@ BEGIN
      OR NOT has_table_privilege('pr_runtime', 'public.source_observations', 'INSERT') THEN
     RAISE EXCEPTION 'pr_runtime lost a required discovery write permission';
   END IF;
+  IF has_table_privilege('pr_runtime', 'public.sessions', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.auth_tokens', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.platform_admin_sessions', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.box_oauth_states', 'DELETE') THEN
+    RAISE EXCEPTION 'pr_runtime must not delete authentication state; retention cleanup is worker-only';
+  END IF;
   IF NOT has_table_privilege('pr_runtime', 'public.platform_admin_mfa', 'SELECT')
      OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_mfa', 'INSERT')
      OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_mfa', 'UPDATE')
@@ -197,6 +206,23 @@ BEGIN
      OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_recovery_codes', 'INSERT')
      OR NOT has_table_privilege('pr_runtime', 'public.platform_admin_recovery_codes', 'UPDATE') THEN
     RAISE EXCEPTION 'pr_runtime lost a required Slice 12 permission';
+  END IF;
+END
+$$;
+
+-- Expired authentication-state retention cleanup (migration 0017). Only the
+-- embedded worker role receives DELETE; migration 0017's row-level security
+-- policies restrict it to rows already expired beyond the retention window
+-- (30 days for sessions/tokens/admin sessions, 1 day for Box OAuth state).
+-- The statement is conditional so this file still applies before pr_worker
+-- exists; run the same grants again after creating pr_worker if needed.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pr_worker') THEN
+    GRANT SELECT, DELETE ON public.sessions TO pr_worker;
+    GRANT SELECT, DELETE ON public.auth_tokens TO pr_worker;
+    GRANT SELECT, DELETE ON public.platform_admin_sessions TO pr_worker;
+    GRANT SELECT, DELETE ON public.box_oauth_states TO pr_worker;
   END IF;
 END
 $$;

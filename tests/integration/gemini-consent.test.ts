@@ -157,8 +157,9 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
   it("requires current consent and blocks calls immediately after withdrawal", async () => {
     const owner = await createOwner(isolated.pool, runtime.pool, "withdraw");
     await setStagingGeminiBudget(isolated.pool, owner.session, {
-      limitUnits: 3,
-      period: "monthly",
+      daily: 3,
+      monthly: 3,
+      total: 3,
       enabled: true,
     });
     let calls = 0;
@@ -202,8 +203,9 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
   it("requires a fresh grant when the policy version changes and records history", async () => {
     const owner = await createOwner(isolated.pool, runtime.pool, "policy");
     await setStagingGeminiBudget(isolated.pool, owner.session, {
-      limitUnits: 2,
-      period: "daily",
+      daily: 2,
+      monthly: 2,
+      total: 2,
       enabled: true,
     });
     await recordGeminiConsent(
@@ -241,8 +243,9 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
     const a = await createOwner(isolated.pool, runtime.pool, "a");
     const b = await createOwner(isolated.pool, runtime.pool, "b");
     await setStagingGeminiBudget(isolated.pool, a.session, {
-      limitUnits: 2,
-      period: "monthly",
+      daily: 2,
+      monthly: 2,
+      total: 2,
       enabled: true,
     });
     await recordGeminiConsent(
@@ -287,8 +290,9 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
   it("does not call the transport when the staging feature flag is off", async () => {
     const owner = await createOwner(isolated.pool, runtime.pool, "disabled");
     await setStagingGeminiBudget(isolated.pool, owner.session, {
-      limitUnits: 2,
-      period: "monthly",
+      daily: 2,
+      monthly: 2,
+      total: 2,
       enabled: true,
     });
     await recordGeminiConsent(
@@ -320,8 +324,9 @@ describePg("PostgreSQL Slice 8 consent and policy gating", () => {
   it("never calls fetch for disabled flags or allowlist mismatches and accepts the test double without network access", async () => {
     const owner = await createOwner(isolated.pool, runtime.pool, "flags");
     await setStagingGeminiBudget(isolated.pool, owner.session, {
-      limitUnits: 2,
-      period: "monthly",
+      daily: 2,
+      monthly: 2,
+      total: 2,
       enabled: true,
     });
     await recordGeminiConsent(

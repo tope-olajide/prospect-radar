@@ -4,7 +4,9 @@ import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { requireStagingPageSession } from "@/lib/stage-session";
 import { readStagingWorkspace } from "@/modules/auth/postgres";
 import {
+  BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE,
   boxStagingConfigured,
+  boxStagingRestrictedForWorkspace,
   listStagingBoxConnections,
 } from "@/modules/box/postgres";
 import { BoxWorkbench } from "./box-workbench";
@@ -17,6 +19,7 @@ export default async function StagingBoxPage() {
   const pool = getPostgresStagingPool();
   const workspace = await readStagingWorkspace(pool, session);
   if (!workspace) redirect("/stage/login");
+  const restricted = boxStagingRestrictedForWorkspace(session.workspaceId);
 
   return (
     <main className="auth-page">
@@ -46,9 +49,22 @@ export default async function StagingBoxPage() {
               </p>
             </div>
           </section>
+        ) : restricted ? (
+          <section className="panel">
+            <div className="panel-body stack-sm">
+              <h2 style={{ marginTop: 0 }}>Box is not available for this workspace yet</h2>
+              <p className="small muted" style={{ margin: 0 }}>
+                {BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE}
+              </p>
+              <p className="small muted" style={{ margin: 0 }}>
+                Connecting, browsing folders, importing files and uploading are disabled
+                for this workspace. Public signup and all other features remain available.
+              </p>
+            </div>
+          </section>
         ) : (
           <BoxWorkbench
-            configured={boxStagingConfigured()}
+            configured={boxStagingConfigured(session.workspaceId)}
             initialConnections={await listStagingBoxConnections(pool, session)}
           />
         )}
