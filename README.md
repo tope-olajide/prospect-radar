@@ -147,6 +147,12 @@ Latest local verification (2026-12-31, PostgreSQL 18.4 test database):
 - `npm run build`: passed; all canonical routes were emitted.
 - Browser smoke flow: **15 screenshots**, no console errors and no HTTP 4xx/5xx page loads after the final fixes.
 
+Latest production verification (2026-12-31, [Field Desk deployment](https://prospect-radar-bkwpp.sprites.app)):
+
+- `/api/health`: HTTP 200, `runtime: "postgres"`, `app`, `database`, `worker` and `queue` all `ok`.
+- Read-only authenticated browser pass over every canonical workspace route: **15 screenshots**, clean sign-in, legacy `/stage/profile` redirect and command palette, with **no console or page errors**.
+- The desired Sprite service was rebuilt and restarted for these changes; the deployed runtime source is commit `5e8ec20`.
+
 ## Deployment and operations
 
 - [Sprite deployment runbook](docs/sprite-deployment-runbook.md)
