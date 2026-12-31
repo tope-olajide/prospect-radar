@@ -384,9 +384,10 @@ export function ProfileWorkbench({
       ) : null}
 
       <p role="note" className="small muted">
-        <strong>Manual entry only.</strong> Model-assisted extraction is disabled in this
-        staging release. Adding, editing, confirming or rejecting facts here does not call
-        a model or spend provider credits.
+        <strong>Manual entry is always available.</strong> Model-assisted extraction is
+        optional and only runs when the workspace owner grants current consent and an
+        operator has configured a budget. Adding, editing, confirming or rejecting facts
+        here never calls a model or spends provider credits.
       </p>
 
       <section className="panel" id="profile">
@@ -488,19 +489,6 @@ export function ProfileWorkbench({
                 }
               />
             </div>
-            <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <input
-                type="checkbox"
-                checked={profileForm.aiProcessingConsent}
-                onChange={(event) =>
-                  setProfileForm((current) => ({
-                    ...current,
-                    aiProcessingConsent: event.target.checked,
-                  }))
-                }
-              />
-              Allow the model to process this profile in future enabled batches
-            </label>
             <div className="row">
               <Button type="submit" variant="primary" disabled={pending !== null}>
                 {pending === "profile" ? "Saving…" : "Save profile"}

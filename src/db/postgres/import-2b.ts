@@ -314,6 +314,55 @@ function rowsDigest(rows: unknown[]): string {
   return createHash("sha256").update(`[${canonical.join(",")}]`).digest("hex");
 }
 
+/**
+ * Imported evidence files pre-date customer-specific Box authorization. Assign
+ * them to an explicitly non-usable per-workspace placeholder connection, the
+ * same representation migration 0010 gives pre-existing staging evidence rows.
+ */
+async function ensureLegacyBoxConnection(
+  client: PoolClient,
+  workspaceId: string,
+): Promise<string> {
+  const subject = `legacy:${workspaceId}`;
+  const existing = await client.query<{ id: string }>(
+    `SELECT id FROM box_connections
+      WHERE workspace_id = $1 AND provider_subject = $2`,
+    [workspaceId, subject],
+  );
+  if (existing.rows[0]) return existing.rows[0].id;
+
+  const owner = await client.query<{ user_id: string }>(
+    `SELECT user_id FROM workspace_memberships
+      WHERE workspace_id = $1
+      ORDER BY (role = 'owner') DESC, created_at
+      LIMIT 1`,
+    [workspaceId],
+  );
+  const ownerUserId = owner.rows[0]?.user_id;
+  if (!ownerUserId) {
+    fail(`Workspace ${workspaceId} has no member to own imported legacy evidence`);
+  }
+
+  await client.query(
+    `INSERT INTO box_connections
+       (id, workspace_id, owner_user_id, provider_subject, encrypted_access_token,
+        encrypted_refresh_token, token_key_id, scopes_json, status, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, $2, $3, '', NULL, 'legacy', '[]'::jsonb,
+             'legacy', now(), now())
+     ON CONFLICT (workspace_id, provider_subject) DO NOTHING`,
+    [workspaceId, ownerUserId, subject],
+  );
+  const created = await client.query<{ id: string }>(
+    `SELECT id FROM box_connections
+      WHERE workspace_id = $1 AND provider_subject = $2`,
+    [workspaceId, subject],
+  );
+  if (!created.rows[0]) {
+    fail(`Unable to create legacy Box connection for workspace ${workspaceId}`);
+  }
+  return created.rows[0].id;
+}
+
 async function importEvidence(ctx: ImportContext): Promise<void> {
   for (const [index, row] of ctx.snapshot.evidence_files.entries()) {
     const label = `evidence_files[${index}]`;
@@ -329,6 +378,7 @@ async function importEvidence(ctx: ImportContext): Promise<void> {
       workspaceId,
       sourceRow: row,
       values: {
+        box_connection_id: await ensureLegacyBoxConnection(ctx.client, workspaceId),
         box_file_id: requiredString(row.box_file_id, `${label}.box_file_id`),
         box_version: requiredString(row.box_version, `${label}.box_version`),
         folder_id: requiredString(row.folder_id, `${label}.folder_id`),

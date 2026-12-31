@@ -22,6 +22,8 @@
     "postgres:seed-2b-e2e": "tsx scripts/postgres-2b-e2e.ts",
     "postgres:cleanup-2b-e2e": "tsx scripts/postgres-2b-e2e.ts --cleanup",
     "postgres:seed-3-e2e": "tsx scripts/postgres-3-e2e.ts",
+    "postgres:gemini-budget": "tsx scripts/postgres-gemini-budget.ts",
+    "postgres:gemini-usage-report": "tsx scripts/postgres-gemini-usage-report.ts",
     "backup": "tsx scripts/backup-database.ts",
     "seed-demo": "tsx scripts/seed-demo.ts",
     "test:watch": "vitest",

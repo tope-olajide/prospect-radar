@@ -26,12 +26,18 @@ describePg("PostgreSQL migration runner", () => {
 
   it("applies the current baseline once and is a no-op on rerun", async () => {
     const first = await runPostgresMigrations(isolated.pool);
-    expect(first.applied).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]);
+    expect(first.applied).toEqual([
+      "0001", "0002", "0003", "0004", "0005", "0006",
+      "0007", "0008", "0009", "0010", "0011",
+    ]);
     expect(first.alreadyApplied).toEqual([]);
 
     const second = await runPostgresMigrations(isolated.pool);
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]);
+    expect(second.alreadyApplied).toEqual([
+      "0001", "0002", "0003", "0004", "0005", "0006",
+      "0007", "0008", "0009", "0010", "0011",
+    ]);
 
     const tables = await isolated.pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -43,12 +49,18 @@ describePg("PostgreSQL migration runner", () => {
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       "auth_throttle",
       "auth_tokens",
+      "box_connections",
+      "box_folders",
+      "box_oauth_states",
       "business_signals",
       "connector_readiness",
       "document_revisions",
       "evidence_files",
       "evidence_items",
       "fact_evidence",
+      "gemini_budgets",
+      "gemini_consents",
+      "gemini_request_results",
       "generated_document_facts",
       "generated_documents",
       "jobs",
@@ -62,6 +74,7 @@ describePg("PostgreSQL migration runner", () => {
       "profile_facts",
       "profiles",
       "provider_cache",
+      "provider_contribution_refs",
       "provider_contributions",
       "provider_policies",
       "review_flags",
@@ -159,7 +172,9 @@ describePg("PostgreSQL migration runner", () => {
       );
 
       const second = await runPostgresMigrations(existing.pool);
-      expect(second.applied).toEqual(["0003", "0004", "0005", "0006", "0007", "0008"]);
+      expect(second.applied).toEqual([
+        "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011",
+      ]);
       expect(second.alreadyApplied).toEqual(["0001", "0002"]);
       const retained = await existing.pool.query<{ name: string }>(
         "SELECT name FROM workspaces WHERE id = $1",
@@ -188,8 +203,11 @@ describePg("PostgreSQL migration runner", () => {
         runPostgresMigrations(fresh.pool),
       ]);
       const applied = [...left.applied, ...right.applied];
-      expect(applied).toEqual(["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]);
-      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(8);
+      expect(applied).toEqual([
+        "0001", "0002", "0003", "0004", "0005", "0006",
+        "0007", "0008", "0009", "0010", "0011",
+      ]);
+      expect(left.alreadyApplied.length + right.alreadyApplied.length).toBe(11);
     } finally {
       await fresh.teardown();
     }

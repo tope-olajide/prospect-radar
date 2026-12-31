@@ -177,6 +177,43 @@ export async function createStagingManualFact(
   });
 }
 
+export async function createStagingProposedFactsWithClient(
+  client: PoolClient,
+  tenant: PostgresTenantContext,
+  facts: Array<{ type: string; key: string; value: unknown; confidence: number }>,
+): Promise<StagingProfileFactDto[]> {
+  if (facts.length === 0) return [];
+  const profile = await client.query<{ id: string }>(
+    "SELECT id FROM profiles WHERE workspace_id = $1",
+    [tenant.workspaceId],
+  );
+  if (!profile.rows[0]) return [];
+  const inserted: StagingProfileFactDto[] = [];
+  for (const fact of facts) {
+    const now = new Date();
+    const result = await client.query<FactRow>(
+      `INSERT INTO profile_facts
+         (id, workspace_id, profile_id, type, key, value_json, source_type,
+          evidence_item_id, legacy_evidence_item_id, confidence, status,
+          confirmed_at, checked_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'gemini', NULL, NULL, $7, 'proposed', NULL, $8)
+       RETURNING ${FACT_COLUMNS}`,
+      [
+        randomUUID(),
+        tenant.workspaceId,
+        profile.rows[0].id,
+        fact.type,
+        fact.key,
+        JSON.stringify(fact.value),
+        String(fact.confidence),
+        now,
+      ],
+    );
+    inserted.push(toFactDto(result.rows[0]));
+  }
+  return inserted;
+}
+
 export async function decideStagingProfileFact(
   pool: Pool,
   tenant: PostgresTenantContext,

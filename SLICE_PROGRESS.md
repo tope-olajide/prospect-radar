@@ -49,3 +49,34 @@ Production remains on SQLite. Each entry is local staging evidence, not PM accep
 **Known boundary**
 - AC-7.7 remains live-unverified until an operator supplies an authorized Box developer app and completes an approved live check.
 - No background Box sync worker exists yet; future workers must reuse the same workspace context and folder checks.
+
+## Slice 8 - Authorized Gemini processing and per-workspace budgets
+
+**Status:** Implemented and locally verified with a deterministic provider double; awaiting PM acceptance. Live Gemini verification: **unverified** (no authorized live credentials or spend approval in this environment; zero live provider calls and zero spend claimed).
+
+**Implemented**
+- Added `gemini_consents`, `gemini_budgets` and `gemini_request_results` plus `provider_contribution_refs` mapping in migration 0011, with composite tenant keys, forced RLS and runtime-role grants.
+- Added owner-only consent capture/withdrawal keyed to a versioned processing policy, with recheck at request time and append-only decision history.
+- Added operator-managed per-workspace budgets (request units, daily/monthly/total, calendar-UTC reset) and transactional reservation, release/settlement, retry idempotency and attribution in the usage ledger.
+- Reserved budget capacity with a transaction-scoped advisory lock instead of `FOR UPDATE`, because the runtime role has SELECT-only access to operator-managed budgets; regression tests now apply the least-privilege Gemini grants.
+- Added policy/feature gating, provider/route allowlist enforcement, deterministic test double, safe failure mapping and redaction of profile text before the request leaves the platform.
+- Added owner-only profile extraction panel showing consent, used/remaining budget, blocked/error states and manual-entry fallback without exposing provider secrets; model-assisted extraction stays disabled by default and has no background or scheduled calls.
+- Added operator scripts for budget configuration and aggregate usage reporting that contains no prompts or tenant content.
+- Updated runtime-role grants/checks for the new tables and the usage-ledger write path, and added the provider contribution-reference mapping follow-up coverage.
+- Also repaired two pre-existing regression gaps found by the full suite: Batch 2B legacy import now assigns its evidence to a non-usable legacy Box placeholder connection, and migration baseline expectations include migrations 0009-0011.
+
+**Verification evidence (2026-12-31, local disposable PostgreSQL 16)**
+- `npx vitest run tests/integration/gemini-consent.test.ts tests/integration/gemini-budget.test.ts tests/integration/gemini-contribution-refs.test.ts tests/integration/postgres-rls-isolation.test.ts --testTimeout=60000 --hookTimeout=60000` - 4 files, 19 tests passed.
+- Full suite: `npm test -- --no-file-parallelism --testTimeout=60000 --hookTimeout=60000` - 97 files, 466 tests passed.
+- `npm run typecheck` - passed.
+- `npm run build` - passed.
+- `npx playwright test --config playwright.stage.config.ts tests/e2e/postgres-stage-gemini.spec.ts` with the provider double - 1 browser journey passed (consent, proposed fact extraction, exhausted-budget block, consent withdrawal, manual entry).
+- `npx playwright test --config playwright.stage.config.ts tests/e2e/postgres-stage-profile-onboarding.spec.ts` against a Gemini-disabled server - 1 browser journey passed.
+- Operator scripts verified against the migrated staging database: budget set to 1 request/month and usage report returned only aggregate workspace/provider/model/operation/status/request counts and units with no prompts or tenant content.
+- Migrations applied: 0001 through 0011.
+- The browser journey and all model tests used a deterministic provider double, not live Gemini.
+
+**Known boundary**
+- AC-8.7 remains live-unverified until an operator approves a Gemini route/credentials, confirmed free/paid terms and a measured live cap.
+- D4/D9 budget defaults and spend authorization remain pending; no default budget is authorized and the feature remains off unless explicitly configured.
+- No background or scheduled model calls exist; manual profile entry remains available when Gemini is unavailable.

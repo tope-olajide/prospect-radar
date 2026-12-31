@@ -43,6 +43,15 @@ GRANT SELECT, INSERT, DELETE ON public.box_folders TO pr_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.evidence_files TO pr_runtime;
 GRANT SELECT, INSERT, DELETE ON public.evidence_items TO pr_runtime;
 
+-- Gemini consent is an auditable append-only user decision. Budgets are
+-- operator-managed and read-only to the web role. Model results remain tenant
+-- scoped, while the usage ledger is the platform cost source of truth.
+GRANT SELECT, INSERT ON public.gemini_consents TO pr_runtime;
+GRANT SELECT ON public.gemini_budgets TO pr_runtime;
+GRANT SELECT, INSERT ON public.gemini_request_results TO pr_runtime;
+GRANT SELECT ON public.provider_contribution_refs TO pr_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.usage_ledger TO pr_runtime;
+
 -- Batch 2B imported records are shown in the staging review screens but are
 -- not written by the web runtime. Keep these SELECT-only until a reviewed
 -- change adds a runtime write path.
@@ -52,7 +61,7 @@ GRANT SELECT ON public.fact_evidence,
   public.run_jobs, public.run_steps, public.outbox, public.worker_leases,
   public.provider_contributions, public.packets, public.generated_documents,
   public.generated_document_facts, public.document_revisions, public.provider_policies,
-  public.provider_cache, public.connector_readiness, public.usage_ledger
+  public.provider_cache, public.connector_readiness
   TO pr_runtime;
 
 -- Explicitly verify the protected records stay inaccessible and the mapping is

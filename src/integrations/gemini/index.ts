@@ -205,6 +205,7 @@ export async function generateGroundedContent(
 export interface GeminiRequest {
   model: string;
   prompt: string;
+  signal?: AbortSignal;
 }
 
 export interface GeminiTransport {
@@ -231,6 +232,10 @@ const PROMPT = [
   "DESCRIPTION:",
 ].join("\n");
 
+export function buildProfileExtractionPrompt(description: string): string {
+  return `${PROMPT}\n${redactProfessionalText(description)}`;
+}
+
 function readModelText(raw: unknown): string {
   const parsed = generationTextSchema.safeParse(raw);
   if (!parsed.success) {
@@ -239,7 +244,7 @@ function readModelText(raw: unknown): string {
   return parsed.data.candidates[0].content.parts.map((part) => part.text).join("");
 }
 
-function parseFacts(raw: unknown): ExtractedFact[] {
+export function parseProfileExtractionResult(raw: unknown): ExtractedFact[] {
   const text = readModelText(raw).trim();
   let json: unknown;
   try {
@@ -256,7 +261,7 @@ function parseFacts(raw: unknown): ExtractedFact[] {
 
 function hasSafeRelativePath(value: string): boolean {
   if (!value || value.startsWith("/") || value.includes("..") || value.includes("://")) return false;
-  return /^[A-Za-z0-9_./-]+$/.test(value);
+  return /^[A-Za-z0-9_./:-]+$/.test(value);
 }
 
 /**
@@ -281,6 +286,9 @@ export function createGatewayGeminiTransport(
       const base = connector.baseUrl.replace(/\/+$/, "");
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 25_000);
+      const signal = request.signal
+        ? AbortSignal.any([request.signal, controller.signal])
+        : controller.signal;
       try {
         const response = await fetchImpl(`${base}/${routeSuffix}`, {
           method: "POST",
@@ -291,7 +299,7 @@ export function createGatewayGeminiTransport(
             contents: [{ role: "user", parts: [{ text: request.prompt }] }],
             generationConfig: { responseMimeType: "application/json" },
           }),
-          signal: controller.signal,
+          signal,
         });
         if (!response.ok) {
           throw new ProfileExtractionError(
@@ -361,16 +369,15 @@ export async function extractProfileFacts(options: {
     );
   }
 
-  const safeDescription = redactProfessionalText(description);
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let raw: unknown;
     try {
       raw = await transport.generate(connector, {
         model,
-        prompt: `${PROMPT}\n${safeDescription}`,
+        prompt: buildProfileExtractionPrompt(description),
       });
-      return parseFacts(raw);
+      return parseProfileExtractionResult(raw);
     } catch (error) {
       lastError = error;
     }

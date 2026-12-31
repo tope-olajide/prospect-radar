@@ -867,13 +867,13 @@ Gemini is optional but uses a platform-global connector with no per-workspace co
 
 #### 7. Implementation checklist
 
-- [ ] Before provider contributions are used in live functionality, map their imported opportunity and observation identifiers to PostgreSQL IDs while preserving the original legacy values for auditing. Add resolved, already-mapped and unresolved reference coverage. This follow-up was recorded when Batch 2B was accepted; it is not resolved by Slice 3.
-- [ ] Implement consent capture/withdrawal before the first call and recheck at request time.
-- [ ] Add budget reservation, release/settlement, idempotency and attribution under one transaction.
-- [ ] Implement policy gating, provider/route allowlist and safe failure handling with manual fallback.
-- [ ] Display remaining/used budget and blocked/error states without exposing provider secrets.
-- [ ] Keep the feature disabled by default; no background or scheduled model calls.
-- [ ] Add a usage report that lets the platform operator allocate costs without seeing tenant content.
+- [x] Before provider contributions are used in live functionality, map their imported opportunity and observation identifiers to PostgreSQL IDs while preserving the original legacy values for auditing. Add resolved, already-mapped and unresolved reference coverage. This follow-up was recorded when Batch 2B was accepted; it is not resolved by Slice 3.
+- [x] Implement consent capture/withdrawal before the first call and recheck at request time.
+- [x] Add budget reservation, release/settlement, idempotency and attribution under one transaction.
+- [x] Implement policy gating, provider/route allowlist and safe failure handling with manual fallback.
+- [x] Display remaining/used budget and blocked/error states without exposing provider secrets.
+- [x] Keep the feature disabled by default; no background or scheduled model calls.
+- [x] Add a usage report that lets the platform operator allocate costs without seeing tenant content.
 
 #### 8. Acceptance criteria
 

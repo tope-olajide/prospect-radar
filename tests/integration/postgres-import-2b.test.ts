@@ -198,6 +198,20 @@ describePg("PostgreSQL batch 2B legacy import", () => {
           AND legacy_record_json->>'step_key' = 'collect'`,
     );
     expect(runStep.rowCount).toBe(1);
+
+    const legacyConnection = await isolated.pool.query<{
+      status: string;
+      token_key_id: string;
+      encrypted_access_token: string;
+    }>(
+      `SELECT c.status, c.token_key_id, c.encrypted_access_token
+         FROM evidence_files ef
+         JOIN box_connections c
+           ON c.workspace_id = ef.workspace_id AND c.id = ef.box_connection_id`,
+    );
+    expect(legacyConnection.rows).toEqual([
+      { status: "legacy", token_key_id: "legacy", encrypted_access_token: "" },
+    ]);
   });
 
   it("is idempotent when the same snapshot is imported again", async () => {

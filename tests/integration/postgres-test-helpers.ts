@@ -48,6 +48,34 @@ export async function createIsolatedPostgres(): Promise<IsolatedPostgres> {
  * no RLS bypass. This mirrors the non-owner runtime role used by the app and is
  * intentionally capable of DML so RLS, not a missing grant, is under test.
  */
+/**
+ * Apply the least-privilege grants from
+ * specs/postgres-saas/neon-runtime-role-grants.sql for the Slice 8 tables.
+ * Budgets are operator-managed and read-only to the runtime role; consent and
+ * request results are append-only; contribution references are written only
+ * by the migration/import path, and the usage ledger is never deleted.
+ */
+export async function restrictGeminiRuntimePrivileges(
+  isolated: IsolatedPostgres,
+  runtime: RuntimePostgresRole,
+): Promise<void> {
+  await isolated.admin.query(
+    `REVOKE INSERT, UPDATE, DELETE ON ${isolated.schema}.gemini_budgets FROM ${runtime.role}`,
+  );
+  await isolated.admin.query(
+    `REVOKE UPDATE, DELETE ON ${isolated.schema}.gemini_consents FROM ${runtime.role}`,
+  );
+  await isolated.admin.query(
+    `REVOKE UPDATE, DELETE ON ${isolated.schema}.gemini_request_results FROM ${runtime.role}`,
+  );
+  await isolated.admin.query(
+    `REVOKE INSERT, UPDATE, DELETE ON ${isolated.schema}.provider_contribution_refs FROM ${runtime.role}`,
+  );
+  await isolated.admin.query(
+    `REVOKE DELETE ON ${isolated.schema}.usage_ledger FROM ${runtime.role}`,
+  );
+}
+
 export async function createRuntimePostgresRole(
   isolated: IsolatedPostgres,
 ): Promise<RuntimePostgresRole> {

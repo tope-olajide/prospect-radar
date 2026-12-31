@@ -37,7 +37,13 @@ WITH expected(table_name, privilege_name) AS (
     ('packets', 'SELECT'), ('generated_documents', 'SELECT'),
     ('generated_document_facts', 'SELECT'), ('document_revisions', 'SELECT'),
     ('provider_policies', 'SELECT'), ('provider_cache', 'SELECT'),
-    ('connector_readiness', 'SELECT'), ('usage_ledger', 'SELECT')
+    ('connector_readiness', 'SELECT'),
+    ('gemini_consents', 'SELECT'), ('gemini_consents', 'INSERT'),
+    ('gemini_budgets', 'SELECT'),
+    ('gemini_request_results', 'SELECT'), ('gemini_request_results', 'INSERT'),
+    ('provider_contribution_refs', 'SELECT'),
+    ('usage_ledger', 'SELECT'), ('usage_ledger', 'INSERT'),
+    ('usage_ledger', 'UPDATE')
 ),
 actual AS (
   SELECT t.table_name, p.privilege_name
@@ -52,7 +58,8 @@ actual AS (
       ('outbox'), ('worker_leases'), ('provider_contributions'), ('packets'),
       ('generated_documents'), ('generated_document_facts'), ('document_revisions'),
       ('provider_policies'), ('provider_cache'), ('connector_readiness'),
-      ('usage_ledger')
+      ('usage_ledger'), ('gemini_consents'), ('gemini_budgets'),
+      ('gemini_request_results'), ('provider_contribution_refs')
     ) AS t(table_name)
     CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'))
       AS p(privilege_name)
@@ -98,7 +105,13 @@ WITH expected(table_name, privilege_name) AS (
     ('packets', 'SELECT'), ('generated_documents', 'SELECT'),
     ('generated_document_facts', 'SELECT'), ('document_revisions', 'SELECT'),
     ('provider_policies', 'SELECT'), ('provider_cache', 'SELECT'),
-    ('connector_readiness', 'SELECT'), ('usage_ledger', 'SELECT')
+    ('connector_readiness', 'SELECT'),
+    ('gemini_consents', 'SELECT'), ('gemini_consents', 'INSERT'),
+    ('gemini_budgets', 'SELECT'),
+    ('gemini_request_results', 'SELECT'), ('gemini_request_results', 'INSERT'),
+    ('provider_contribution_refs', 'SELECT'),
+    ('usage_ledger', 'SELECT'), ('usage_ledger', 'INSERT'),
+    ('usage_ledger', 'UPDATE')
 ),
 actual AS (
   SELECT t.table_name, p.privilege_name
@@ -113,7 +126,8 @@ actual AS (
       ('outbox'), ('worker_leases'), ('provider_contributions'), ('packets'),
       ('generated_documents'), ('generated_document_facts'), ('document_revisions'),
       ('provider_policies'), ('provider_cache'), ('connector_readiness'),
-      ('usage_ledger')
+      ('usage_ledger'), ('gemini_consents'), ('gemini_budgets'),
+      ('gemini_request_results'), ('provider_contribution_refs')
     ) AS t(table_name)
     CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'))
       AS p(privilege_name)

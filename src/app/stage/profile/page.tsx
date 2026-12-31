@@ -7,6 +7,7 @@ import { getStagingProfile, listStagingProfileFacts } from "@/modules/profile/po
 import { listStagingTracks } from "@/modules/tracks/postgres";
 import { getStagingOnboardingState } from "@/modules/onboarding/postgres";
 import { ProfileWorkbench } from "./profile-workbench";
+import { GeminiPanel } from "./gemini-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -62,14 +63,28 @@ export default async function StagingProfilePage() {
           </section>
         )}
 
+        {session.role === "owner" ? (
+          <GeminiPanel />
+        ) : (
+          <section className="panel">
+            <div className="panel-body stack-sm">
+              <h2 style={{ margin: 0 }}>Gemini-assisted profile extraction</h2>
+              <p className="small muted" style={{ margin: 0 }}>
+                Only the workspace owner can manage model-processing consent and start an
+                extraction. Manual fact entry remains available.
+              </p>
+            </div>
+          </section>
+        )}
+
         <section className="panel">
           <div className="panel-body stack-sm">
             <h2 style={{ margin: 0 }}>Staging boundary</h2>
             <p className="small muted" style={{ margin: 0 }}>
-              This page is PostgreSQL staging only. Batch 2B imports evidence,
-              opportunities, generated documents, discovery and job state for read-only
-              review. It does not enable provider calls, worker execution or the existing
-              production path.
+              This page is PostgreSQL staging only. Provider access remains disabled
+              unless an operator configures it and the owner grants current consent.
+              Model calls also require an active workspace budget; worker execution and
+              the production path remain disabled.
             </p>
           </div>
         </section>
