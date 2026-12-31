@@ -2,49 +2,71 @@
 
 ## Submission text
 
-**Prospect Radar** is a personal opportunity agent that runs on one Fly Sprite. It uses Tavily to find live opportunities, keeps a receipt from provider result to reviewed draft, and saves approved drafts into Box through Fly connectors—without ever putting provider credentials in the agent.
+**Prospect Radar** is a personal opportunity agent that runs on one Fly.io Sprite. It keeps an evidence-backed professional profile, turns the tracks you activate into bounded public searches through Tavily, and uses Box, through Fly.io Sprites connectors, as the document and evidence library behind your profile — without ever putting provider credentials in the agent.
 
 ## Links
 
 - **Code:** <https://github.com/tope-olajide/prospect-radar>
-- **Live application:** <https://prospect-radar-bkwpp.sprites.app>
-- **Demo video:** <https://github.com/tope-olajide/prospect-radar/releases/tag/hackmas-2026>
+- **Live application (PostgreSQL build, Fly.io Sprite):** <https://prospect-radar-bkwpp.sprites.app>
+- **Demo video (63s):** <https://github.com/tope-olajide/prospect-radar/releases/tag/hackmas-2026>
 - **Submission video / social post:** _to be added by the entrant after posting_
+- **Product story and status:** [README](../README.md)
+- **Deployment and verification runbook:** [sprite-deployment-runbook.md](sprite-deployment-runbook.md)
 
 The app keeps its own sign-in. Demo credentials belong in the Hack-mas submission entry, not in this public repository.
 
+## Two builds, stated plainly
+
+- **Live app today — PostgreSQL build on the Sprite.** Next.js app, embedded worker and connector clients on Sprite `prospect-radar`; Neon PostgreSQL through the Neon connector (RLS forced, least-privilege runtime roles); Box, Tavily, Resend and Gemini through Fly.io Sprites connectors. Public signup with email verification, password recovery, Box folder allowlist and evidence import, manual and scheduled Tavily discovery with caps, Gemini consent/budget gates (live calls disabled pending approval), and platform admin with TOTP MFA are verified live. See the runbook section 6 and 11.
+- **Demo video — earlier SQLite baseline on the same Sprite.** The video was recorded before the PostgreSQL cutover and shows the earlier single-user demo: live Tavily scan, a manual cover-letter draft, approval, and a reconciled upload to Box. Those draft/approval/upload-back flows are **not** part of the hosted PostgreSQL release yet; the live app's Box features are connect, folder allowlist, list and evidence import.
+
 ## Why this is a Box submission
 
-- Box is the real output destination, not a decorative integration.
-- Box read, folder creation, approved upload, retrieval, and reconciliation were exercised against the live connector.
-- The app requires an explicit workspace folder allowlist and a separate human approval for the exact draft revision before writing to Box.
-- The run receipt keeps the generated draft, approval, and Box file/version trace together.
-- Fly connector credentials never cross into the Sprite, browser, source, or model context.
-
-The live proof used a dedicated demo account and a Box folder containing only demo output. A first upload returned an uncertain outcome; the reconciliation path found the existing file and completed without creating a duplicate.
+- Box is a real, working part of the product: the workspace connects through the Fly Box connector, approves specific folders, lists files only inside approved folders, and imports documents (PDF/DOCX/text, up to 10 MB) as parsed evidence in the user's profile.
+- Box calls run server-side inside the Sprite through the Fly connector gateway; no Box credential enters the Sprite, browser, source or model context. Workspace connection rows store no provider tokens.
+- Workspace data is scoped: one workspace cannot use another workspace's Box connection (404), and evidence rows are separate per workspace.
+- **Documented limitation:** the Box connector is authorized once at the platform's Box account level, so two workspaces on this deployment can browse the same underlying Box account. App-level scoping holds, but the shared Box account is not isolated per customer; per-workspace Box OAuth is the proper fix and is not yet implemented. This was verified in a two-workspace live test and is reported openly.
+- The design for approval-gated output to Box (workspace folder allowlist plus explicit human approval of an exact draft revision, with reconciliation of uncertain uploads and a receipt linking provider result → saved item → draft revision → approval → Box file) was exercised on the earlier SQLite demo build and remains the product direction in the specification; it is not yet ported to the hosted release.
+- Connector delete is not permitted (HTTP 403); the leftover verification file in Box must be removed manually.
 
 ## Why this is a Sprite submission
 
-- One Sprite runs the app, one embedded worker, and one HTTP service. The current PostgreSQL/Neon build (verified 2026-12-31) keeps data in Neon PostgreSQL through the Fly Neon connector and uses real Sprites connectors for Box, Resend, Tavily and Gemini; the SQLite/automation demo described below is the earlier verified baseline preserved in the demo video.
-- The current Sprite live checks cover public signup and password recovery (Resend connector), Box connector upload/import into workspace evidence, Tavily connector manual and weekly scheduled discovery with usage caps, Gemini consent/budget gates (live calls still disabled pending approval), platform admin MFA, and isolated workspaces.
-- The scheduler is a real Sprite automation at weekday 06:00 `Africa/Lagos`, with a bounded 20-minute run.
-- Two triggers on the same local day created three jobs total, one per active track, and did not duplicate them.
-- The automation woke a stopped Sprite and exited 0.
-- After a restart and a sleep/wake cycle, the app returned with identical durable counts.
+- One Fly.io Sprite runs the application, the embedded lease-protected worker and the single public `http` service (port 3000, always-on restart). Durable files live on the Sprite root; primary data lives in Neon PostgreSQL via the Neon connector.
+- Five real Sprites connectors are connected for the Sprite: Box, Gemini, Neon, Resend and Tavily. Provider credentials stay in the Fly control plane.
+- **Live checks on the current build:** health 200 `runtime=postgres` with app/database/worker/queue ok; public signup, verification and password recovery with real Resend sends (no send-failure log events); Box connect/allowlist/list/import; Tavily manual and scheduled discovery with usage-ledger caps (20/day, 200/month, 2 queries/run, 5 results/query); Gemini consent and budget gates with live calls disabled and zero spend; platform admin password + TOTP; a 49-check end-to-end harness passing, with the database restored to its baseline (1 user, 1 workspace, 1 platform admin).
+- **Per-workspace scheduled discovery** runs through the workspace schedule and the embedded worker. A weekday 06:00 `Africa/Lagos` Sprite automation created for the SQLite baseline remains on the Sprite and last exited 0; it runs the legacy cycle, not the PostgreSQL discovery path.
+- **Recovery:** Sprite checkpoint `v1` and a pre-PostgreSQL backup are retained; PostgreSQL recovery uses Neon backups/PITR. The old Fly Machine `prospect-radar-prod` is stopped and kept as a cold fallback under a single-writer rule.
 
-## Demo outline
+## What is deliberately not claimed
 
-1. Sign in to the live Sprite-hosted app.
-2. See live readiness for the Sprite runtime, durable storage, embedded worker, Box, and Tavily.
+- Gemini live model calls are **disabled** pending operator approval of a model (proposed `gemini-2.5-flash-lite`) and per-workspace limits. An extraction attempt returns `503 MODEL_UNAVAILABLE` with zero usage rows and zero spend.
+- Notification emails are **mocked**; only account emails (verification, reset) are really sent through Resend. Delivery status cannot be read back through the connector; confirm in the Resend dashboard.
+- Growth & Positioning editing/analytics, opportunity assessment, tailored document generation/review/approval, Box upload-back, pipeline/outcomes/follow-ups and live notification emails are **not** in the hosted PostgreSQL release. Legacy SQLite routes return 404 on the live app.
+- Support-access and data-retention settings are proposed and awaiting operator approval; no self-service account deletion exists yet.
+
+## Live walkthrough (current build)
+
+1. Open <https://prospect-radar-bkwpp.sprites.app> — sign in or create an account at `/stage/signup`; open the verification link sent by email.
+2. Complete onboarding: describe yourself, review and confirm facts, choose tracks, finish. Open **Profile and tracks** to refine facts (provenance, confidence, versioning) and activate Career, Client Acquisition or Project Discovery tracks.
+3. Open **Box**: connect, approve a folder, list its files and import a document into evidence; preview the parsed text.
+4. Open **Jobs**: confirm worker/discovery/schedule status, enqueue and run a manual discovery, see provider calls recorded and opportunities persisted within caps; enable a schedule with explicit consent.
+5. Open **Imported records** and **Notifications**; note that notification delivery is mocked in this release.
+6. Open **/admin/login**, sign in with the operator password + TOTP, review the aggregate overview and audit log, then confirm a customer session cannot open `/admin`.
+7. Check `/api/health` → 200 `runtime: "postgres"` and that legacy routes such as `/overview` return 404.
+
+## Demo video outline (earlier SQLite baseline)
+
+1. Sign in to the Sprite-hosted app.
+2. See readiness for the Sprite runtime, durable storage, embedded worker, Box and Tavily.
 3. Open the receipt for the live Tavily scan: five public results, one saved contribution, a manual cover-letter draft, approval, and a reconciled Box upload.
-4. See the latest scheduled discovery and the weekday automation proof in the readiness card.
-5. Open real persisted opportunities in Radar.
+4. See the latest scheduled discovery and the weekday automation proof.
+5. Open persisted opportunities in Radar.
 
-The cover letter used in the receipt is explicitly labelled as a manual draft. The three initial demo opportunities are clearly labelled sample records; the live scan and Box upload are separate real records.
+The cover letter in the receipt is explicitly labelled as a manual draft; initial sample opportunities are clearly labelled as sample records. The live scan and the Box upload in the video are separate real records from that build.
 
 ## Suggested social post
 
-> I built Prospect Radar for #Hackmas2026: a personal opportunity agent on a Fly Sprite. It discovers live work with Tavily, keeps a receipt for every result, and only saves human-approved drafts to Box through Fly connectors. @flydotio
+> I built Prospect Radar for #Hackmas2026: a personal opportunity agent on a Fly Sprite. It keeps an evidence-backed profile, discovers live opportunities with Tavily through Sprites connectors, and uses Box as its document and evidence library through Fly connectors — with no provider credentials on the Sprite. @flydotio
 
 ## Final entrant checklist
 
@@ -52,4 +74,5 @@ The cover letter used in the receipt is explicitly labelled as a manual draft. T
 - [ ] Put the demo sign-in in the form's judge-access field; do not commit it.
 - [x] Upload the demo video and link it above.
 - [ ] Post the social copy tagging `@flydotio` and include the demo link.
+- [ ] Delete `prospect-radar-sprite-verification-mybnl7s5.txt` from Box → All Files → Evidence manually.
 - [ ] Keep the old Fly Machine stopped until submission is safely recorded.

@@ -162,7 +162,7 @@ Production remains on SQLite. Each entry is local staging evidence, not PM accep
 - Two owners bootstrapped locally; local staging server on `http://localhost:3100` with PostgreSQL runtime and worker disabled returned `GET /api/health` HTTP 200 `{"status":"degraded","runtime":"postgres",...}`.
 - `npm run postgres:production-smoke -- --job-tick` against `http://localhost:3100` passed all checks: health, signup 404, unauthenticated 401, both owner sign-ins, A/B separation, forged workspaceId 422, feature flags and empty explicit job tick.
 - Rollback rehearsal with runtime role returned `compatible:true`, schemaVersion `0015`, no missing tables/columns/privileges.
-- Restore drill on cloned database `pr_slice11_restored`: marker workspace `5f154d7f-09ea-44e4-b914-ac76a261591a` created `2026-12-31T10:49:00.238Z`, recovery point `2026-12-31T10:49:02.238Z`, last source write `2026-12-31T10:51:02.238Z`; report `verified:true`, schemaVersion `0015`, recoveryLagSeconds 2, dataLossWindowSeconds 120, rlsBypassAvailable true, issues `[]`.
+- Restore drill on cloned database `pr_slice11_restored`: marker workspace `[redacted-id]` created `2026-12-31T10:49:00.238Z`, recovery point `2026-12-31T10:49:02.238Z`, last source write `2026-12-31T10:51:02.238Z`; report `verified:true`, schemaVersion `0015`, recoveryLagSeconds 2, dataLossWindowSeconds 120, rlsBypassAvailable true, issues `[]`.
 - Full suite: `npm test -- --no-file-parallelism --testTimeout=60000 --hookTimeout=60000` - 84 files passed, 21 skipped; 402 tests passed, 107 skipped.
 - Full PostgreSQL integration sweep (`TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres`): 16 files, 85 tests passed (includes operations health, ETL verifier, readiness, migrations including 15-migration baseline and concurrent migrations, admin HTTP/module suites, jobs, notifications, RLS, providers).
 - Rollback probes were made search_path-relative so the same check works in isolated schemas and the runtime role; isolated rollback test and runtime-role rehearsal both passed.
@@ -182,7 +182,7 @@ Production remains on SQLite. Each entry is local staging evidence, not PM accep
 - Fly app `prospect-radar-prod`, organization `personal` (Personal Organization, billing Current, card on file, Free plan), region `lhr`, one `shared-cpu-1x` 1 GB Machine (`85e352b42e5128`), shared IPv4 + dedicated IPv6.
 - Neon project `prospect-radar-production` (`shy-cloud-47567498`), PostgreSQL 18.7, region `aws-eu-west-2` (London), branch `br-rapid-water-bj8lu434`; created fresh through the Vercel Neon marketplace integration (unrelated `fauxshield` project untouched).
 - Roles: `neondb_owner` (migration/operator only, local `.env.production.local` only), `pr_app` (web runtime), `pr_worker` (embedded worker), both non-superuser/non-createdb/non-createrole/non-inherit/non-replication/non-bypassrls. Grants/check result: 0 missing, 0 extra, all protected checks false.
-- Migrations `0001`-`0015` applied. First customer workspace `4d553cac-deb9-4a81-86b1-635ad2e54800` ("Prospect Radar") provisioned for `tope_olajide` / `tope_olajide@outlook.com`; password stored only in local git-ignored `.env.production.local` (`POSTGRES_STAGING_BOOTSTRAP_PASSWORD`).
+- Migrations `0001`-`0015` applied. First customer workspace "Prospect Radar" provisioned for the operator's account; password stored only in local git-ignored `.env.production.local` (`POSTGRES_STAGING_BOOTSTRAP_PASSWORD`).
 - Fixed `bootstrapStagingOwner` to create the workspace `profiles` and `onboarding_state` rows (matching normal registration), backfilled the first owner's workspace, and added an integration assertion.
 - Fly secrets deployed (names only): `POSTGRES_STAGING_DATABASE_URL`, `POSTGRES_STAGING_WORKER_DATABASE_URL`, `OPERATIONS_ALERT_RECIPIENT`, `PROSPECT_RADAR_APP_URL`, `NOTIFICATION_ENCRYPTION_KEY`. Migration URL is not on Fly.
 - `.dockerignore` no longer excludes `tests` so the remote build can typecheck scripts that import the legacy fixture; runtime image still copies only app/runtime paths.
@@ -211,7 +211,7 @@ Production remains on SQLite. Each entry is local staging evidence, not PM accep
 - Direct Gemini transport (`src/integrations/gemini/index.ts`, `src/modules/gemini/runtime.ts`): uses `GEMINI_API_KEY` as `x-goog-api-key` against `GEMINI_API_BASE_URL` (default `https://generativelanguage.googleapis.com`) instead of the unreachable Sprite connector gateway; route/model allowlists and staging flags still gate calls.
 - Real PostgreSQL Tavily discovery (`src/modules/discovery/postgres.ts`, wired in `src/modules/jobs/postgres-worker.ts`): key + mandatory per-workspace daily/monthly caps, bounded queries/results, usage-ledger reservations/settlement, opportunity/observation/track persistence, budget-exhaustion completion and scheduled next-run enqueue. Least-privilege grants/check SQL updated: `opportunities`/`opportunity_tracks` SELECT/INSERT/UPDATE; `source_observations` SELECT/INSERT only; no discovery-table DELETE.
 - Readiness gate now blocks discovery flags unless `TAVILY_API_KEY` and positive `TAVILY_DAILY_REQUEST_CAP`/`TAVILY_MONTHLY_REQUEST_CAP` are set, and treats Tavily discovery as a live provider requiring `PRODUCTION_LIVE_PROVIDERS_APPROVED=true`.
-- Production bootstrap: `tope_olajide@outlook.com` platform owner with MFA enrolled; credentials/MFA material only in local git-ignored files.
+- Production bootstrap: the operator's account as platform owner with MFA enrolled; credentials/MFA material only in local git-ignored files.
 
 **Verification evidence (2026-12-31)**
 - Live admin checks passed: `/admin/login` -> 200 MFA field; unauthenticated `/admin` -> 307; wrong MFA -> 401; valid TOTP -> 200 `platform_owner`; `/api/admin/overview` -> 200 (`adminBoundary=enabled`, `signup=disabled`); audit log shows bootstrap/MFA/sign-in events; logout revokes session; leftover admin sessions revoked.
@@ -261,3 +261,31 @@ Production remains on SQLite. Each entry is local staging evidence, not PM accep
 - Resend connector does not expose message list/status retrieval; use Resend dashboard for delivery/bounce monitoring.
 - Fly Machine must remain stopped while Sprite writes; rollback starts it only after stopping Sprite writes. See `docs/sprite-deployment-runbook.md` for handover, testing checklist, costs and fallback.
 - All changes remain uncommitted on `main` until this handover commit; never commit `.env.production.local` or `.env.admin-mfa.local.json`.
+
+## Follow-up verification, README rewrite and pending approvals — Fly Sprite (2026-12-31)
+
+**Status:** Live app unchanged (`https://prospect-radar-bkwpp.sprites.app`, PostgreSQL runtime on the Fly Sprite); no code changes and no new provider spend in this pass. Existing Fly Machine remains stopped.
+
+**Verification evidence (2026-12-31)**
+- Live end-to-end harness: 49/49 checks passed — signup + verification (single-use) for two workspaces, password recovery (single-use, old password rejected), forged `workspaceId` 422, Box connect/allowlist/list/import/disconnect, admin password + TOTP (overview, audit, wrong-TOTP 401, customer/admin separation). Cleanup restored the baseline (1 user, 1 workspace, 1 platform admin; 0 Gemini usage/budget rows, 0 Box connections/folders, 0 orphan tokens, 0 notification outbox rows).
+- Resend: two verification and one reset email dispatched during the run; 0 `stage_auth_email_failed` service-log events. Delivery read-back remains unavailable through the connector; manual dashboard check documented.
+- Gemini connector: model list 200, 75 models, both `gemini-3.1-flash-lite` and `gemini-2.5-flash-lite` available. Live calls still disabled (`GEMINI_STAGING_LIVE_ENABLED=false`), zero spend.
+- Fly Machine `prospect-radar-prod` re-checked: stopped. Sprite `http` service: running/always-on.
+
+**Box cross-customer isolation finding (open)**
+- Shared organization Box connector: workspace B (created via public signup) could list the shared Box root, select the same `Evidence` folder as workspace A, and list/import the same file. App-level scoping still holds (B using A's connection → 404; evidence rows separate per workspace). Documented in README and runbook; mitigation options (restrict Box connect to trusted owner workspace / disable for public signups; per-workspace Box OAuth; single-tenant warning) awaiting operator decision. No live behaviour changed.
+- Box verification file `prospect-radar-sprite-verification-mybnl7s5.txt` still needs manual deletion in Box (connector delete 403).
+
+**Documentation**
+- README rewritten as the product story: 2027 problem framing, four tracks, prominent "How Prospect Radar Uses Box" and "Built on Fly.io Sprites" sections, integration status table (live vs configured vs not enabled), architecture diagram, end-to-end journey, security/privacy, live demo with fresh `screenshots/live-*.png` captures (not `live-box.png`; earlier slice/postgres screenshots are stale and unlinked), testing/verification, Hack-mas requirement map, deployment/operations and current limitations.
+- `docs/sprite-deployment-runbook.md`: section 8 pending-approvals table updated with concrete proposals; new section 11 follow-up verification record; testing-checklist Gemini step corrected (panel is on `/stage/profile`).
+- `docs/hackmas-submission.md`: corrected to separate the current PostgreSQL live build from the earlier SQLite demo-video baseline and to remove upload-back/approval claims for the hosted release; Box shared-account limitation stated.
+- Older entries above redacted to remove a personal email address and workspace UUIDs.
+
+**Pending operator approvals / decisions**
+- Gemini live: approve model (`gemini-2.5-flash-lite` proposed) and per-workspace limits (20/day, 200/month, 1,000 total requests proposed; only one active period can be enforced with the current single-row budget schema — monthly 200 recommended first).
+- Support access and retention policy: proposed settings in runbook section 8 awaiting approval.
+- Box shared-connector isolation: choose mitigation.
+- Resend: confirm delivery in the dashboard; delete the Box verification file manually.
+
+**Local checks:** `npm run typecheck` passed; focused unit tests (`career-plan`, `auth-email-delivery`, `production-readiness`, `gemini-direct-transport`) passed. No code changed in this pass.

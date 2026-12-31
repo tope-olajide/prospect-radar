@@ -163,7 +163,7 @@ All checks below were run from the operator workstation against the public Sprit
 4. Open `/admin/login`, sign in with the platform admin password + TOTP code, confirm the aggregate overview loads and a customer session cannot open `/admin`.
 5. Open `/stage/box`, confirm the organization Box connector is shown connected, approve a folder, and confirm files can be listed/imported into evidence. Remove the leftover verification file in Box.
 6. Open `/stage/jobs`: confirm worker/discovery/scheduled flags are on, enqueue a manual discovery and confirm the job completes with provider calls and persisted opportunities within the daily/monthly caps.
-7. Open `/stage/gemini`: confirm consent and budget gates are enforced and live model calls remain disabled until approved.
+7. Open `/stage/profile` and find the Gemini-assisted profile extraction panel: confirm consent and budget gates are enforced and live model calls remain disabled until approved.
 8. Confirm legacy routes `/overview` and `/api/auth/login` return 404 and `/workspace/overview` redirects to `/stage/workspace`.
 9. Confirm the Fly Machine `prospect-radar-prod` remains stopped while the Sprite is active.
 
@@ -171,12 +171,14 @@ All checks below were run from the operator workstation against the public Sprit
 
 | Item | Status | Needed to proceed |
 |---|---|---|
-| Gemini live calls | **Blocked** — live disabled, 503 `MODEL_UNAVAILABLE`, no spend | Operator approval of conservative model `gemini-2.5-flash-lite` and per-workspace budget caps (daily/monthly request units), budget configuration, then enable live flag. |
-| Support access + retention policy | **Pending** — proposed settings need operator approval | Approve support-access and retention settings before finalizing activation documentation. |
-| Box per-workspace OAuth | Not supported via org connector | Current flow uses the org Box connector with per-workspace folder allowlist/evidence isolation. Per-workspace OAuth would require a Box OAuth app (client credentials, redirect URI, token keyring). |
-| Resend delivery read-back | Not available via connector | Send works; list/retrieve is not permitted through the connector. Use the Resend dashboard for delivery status/bounces. |
+| Gemini live calls | **Blocked** — live disabled, 503 `MODEL_UNAVAILABLE`, no spend | **Proposed (awaiting operator approval):** model `gemini-2.5-flash-lite`; limits 20 requests/day, 200 requests/month, 1,000 requests total per workspace, unit = request, calendar-UTC reset. Schema stores one budget row per workspace/provider with one active period, so only one period is enforced at a time — recommend enforcing the monthly 200 first (or approve a small code/schema change to enforce all three). After approval: configure the budget row, then enable the live flag. |
+| Support access + retention policy | **Pending** — proposed settings need operator approval | **Proposed:** no silent tenant-content access or impersonation by platform admins (aggregate/metadata overview only); any support access only with explicit customer written consent, time-boxed (max 24 h), reason/operator/scope logged and audited; least-privilege roles (`platform_owner`, `platform_operator`); retention: auth tokens/sessions/throttle ~30 days, service logs 14–30 days, `platform_admin_audit` 12 months, Neon backups per plan (7 days proposed — verify plan); account/workspace deletion operator-mediated within 7 days after identity verification, FK cascade, backups age out, deletion confirmed. Disconnecting Box leaves previously imported evidence until workspace deletion and never deletes Box files. |
+| Box cross-customer isolation | **Open security gap** — shared org connector; verified that workspace B (public-signup owner) can list the same Box root, select the same `Evidence` folder and import the same file as workspace A. App-level scoping still holds (B using A's connection → 404; evidence rows separate per workspace). | Operator decision required. Options: (1) immediate safe mode — restrict Box connect to a trusted owner workspace or disable it for public signups (code/config change, needs approval); (2) implement per-workspace Box OAuth (needs a Box OAuth app: client credentials, redirect URI, token keyring); (3) single-tenant warning only. No live behaviour was changed. |
+| Box upload-back of approved documents | Not in hosted PostgreSQL release | Existed only on the earlier SQLite demo build. Requires porting the generation/approval/upload-back flow; design remains in the product spec. |
+| Resend delivery read-back | Not available via connector | Send works; list/retrieve is not permitted through the connector. Manual check: Resend dashboard → Emails/Logs → filter sender `no-reply@theatomicshift.com` and the operator alias for today's verification/reset sends; confirm Delivered with no bounces. |
 | Tavily usage endpoint lag | Observed | App ledger is authoritative for caps; verify dashboard usage before increasing caps. |
-| Box test file cleanup | Manual | Delete `prospect-radar-sprite-verification-mybnl7s5.txt` from the Box `Evidence` folder manually. |
+| Box test file cleanup | Manual | Delete `prospect-radar-sprite-verification-mybnl7s5.txt` from the Box `Evidence` folder manually: Box → All Files → Evidence → select file → Delete (or Move to trash). Connector delete returns 403. |
+| Fly Machine fallback | Stopped intentionally | Keep stopped while Sprite writes; start only after stopping Sprite writes. Re-checked 2026-12-31: still `stopped`. |
 | Fly Machine fallback | Stopped intentionally | Keep stopped while Sprite writes; start only after stopping Sprite writes. |
 
 ## 9. Rollback / fallback to the Fly Machine
@@ -201,3 +203,41 @@ The Sprite's pre-PostgreSQL checkpoint/backups are for filesystem/host recovery 
 | Gemini | $0 — live calls disabled, no spend. |
 
 No paid provider calls were made during this verification (Tavily's 2 requests used the existing account plan). Confirm actual monthly totals in each billing dashboard before relying on these figures.
+
+## 11. Follow-up verification record — 2026-12-31 (UTC)
+
+Second live pass from the operator workstation against https://prospect-radar-bkwpp.sprites.app. Temporary users/workspaces were removed afterwards; the database returned to its baseline (1 user, 1 workspace, 1 platform admin). No IDs, tokens, cookies or internal URLs are recorded here.
+
+### Host state
+
+- `GET /api/health` → 200, `runtime: "postgres"`, all checks ok.
+- Sprite `http` service → running, always-on restart, public route on port 3000.
+- Fly Machine `prospect-radar-prod` (lhr) → **stopped** (re-checked).
+- Feature flags in service env: `GEMINI_STAGING_LIVE_ENABLED=false`, Gemini model/route `gemini-2.5-flash-lite`, Tavily caps 20/day + 200/month + 2 queries/run + 5 results/query, Resend adapter/sender/domain configured, connectors enabled, public-signup/admin/live-provider approvals set.
+- Temp-file probe against the Gemini connector: model list → 200, **75 models**, both `gemini-3.1-flash-lite` and `gemini-2.5-flash-lite` available (earlier 50-model count is superseded).
+
+### End-to-end live checks (49/49 passed)
+
+- **Signup / verification (workspaces A and B):** signup → 200, workspace created unverified, verification token issued, verify-email → 200, replay → 400, DB shows verified=true, login → 200, workspace loads with matching name.
+- **Password recovery:** forgot-password → 200 with reset token issued, reset-password → 200, replay → 400, old password → 401, new password login → 200.
+- **Tenant boundary:** forged `workspaceId` in a track PUT → 422.
+- **Box (real connector):** A and B connect → 201 each with distinct connection rows (no provider tokens); A root listing → 200 (2 folders); A selects `Evidence` → 200; list → 200 (1 file); root listing after allowlist → 403 `BOX_RESTRICTED`; import → 200, evidence visible. **Isolation finding:** B's root listing sees the same `Evidence` folder, B selects it → 200, B lists the same file → 200, B imports it → 200 — i.e. the shared organization Box account gives no cross-customer isolation at the Box-account level. App-level scoping holds: B using A's connection for list/evidence/import → 404; evidence rows are separate per workspace; B disconnect → 200 while A stays connected and can still list.
+- **Admin:** password + TOTP login → 200 `role=platform_owner`; overview → 200 (3 top-level aggregate keys); audit → 200; customer session on admin → 401; admin session on stage → 401; wrong TOTP → 401.
+- **Resend:** 2 verification emails + 1 reset email dispatched for the temporary users; service logs show 0 `stage_auth_email_failed` events. Two expected `platform_admin_login_failure`/`bad_totp` events came from the wrong-TOTP check.
+- **Post-test DB state:** `usage_ledger` Gemini rows 0 (units 0), `gemini_budgets` 0, `box_connections` 0, `box_folders` 0, orphan `auth_tokens` 0, `notification_outbox` 0; baseline 1/1/1 restored.
+
+### Resend limitation (unchanged)
+
+Resend dashboard access is not available from the operator workstation environment (browser remote debugging unavailable), and the connector still does not permit listing or retrieving messages. Delivery must be confirmed manually in the Resend dashboard (see the pending approvals table).
+
+### Documentation updates from this pass
+
+- README rewritten as the product story with live/configured/not-enabled status, Box and Sprites sections, integration table, architecture, journey and limitations.
+- Fresh screenshots captured from the live app into `screenshots/live-*.png` (public auth pages, admin login, owner workspace pages). `screenshots/live-box.png` is intentionally not used: its on-page copy about not using a shared platform Box token does not match the shared organization connector behaviour verified above. Earlier `screenshots/slice*.png` and `screenshots/postgres-*.png` are stale and not linked.
+- [Hack-mas submission](hackmas-submission.md) corrected to separate the current PostgreSQL live build from the earlier SQLite baseline shown in the demo video, and to drop upload-back/approval claims for the hosted release.
+- `SLICE_PROGRESS.md`: older entries redacted to remove a personal email address and workspace UUIDs, and a new follow-up entry appended.
+
+### Cleanup
+
+- Temporary verification scripts and probe files on the workstation were deleted; no temporary files were left on the Sprite.
+- The Box verification file `prospect-radar-sprite-verification-mybnl7s5.txt` (116 bytes) remains in the Box `Evidence` folder because connector delete is not permitted; remove it manually in Box.
