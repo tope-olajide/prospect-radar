@@ -20,6 +20,7 @@ flow was exercised in the browser. The Field Desk visual identity was preserved.
 | Approvals | Verified locally | Document decision tests and browser request-changes run |
 | Jobs, scheduling, notifications | Verified locally; **live email delivery not verified** | Jobs/notifications integration tests, Jobs and Notifications screenshots |
 | Overview, settings, customer cleanup | Verified locally | Overview/settings screenshots, Records redirect browser check |
+| Production deployment | **Deployed and healthy** | Fly image `deployment-01MB7FWJ9P0PB2VGKAP05NRCWA`; `/api/health` HTTP 200; `/login` HTTP 200 |
 
 ## Verification run
 
@@ -34,6 +35,12 @@ the migration runner and forced row-level security.
   out of the customer workspace.
 - Screenshots and logs are under `docs/acceptance-screens/`, `full-test-final.log`,
   `build-final.log`, and `acceptance-interactions.log`.
+- Production: migration `0018` was applied to the Neo Postgres database and the
+  new pipeline tables were granted to the production application role
+  (`pr_app`). The verified commit was deployed to Fly as image
+  `deployment-01MB7FWJ9P0PB2VGKAP05NRCWA`. The machine was started and
+  `https://prospect-radar-prod.fly.dev/api/health` returned HTTP 200 with
+  database, worker and queue checks passing; the live login page returned 200.
 
 ## Slice ledger
 
@@ -239,13 +246,12 @@ discovery and live email delivery were therefore not represented as verified.
 2. Live Gemini extraction using an operator-approved, currently available model.
 3. Live Tavily discovery and the platform request caps being activated.
 4. Live notification delivery through the configured email provider.
-5. Deployment of this commit; no production deployment was performed in this
-   local session.
-6. AI-assisted document drafting was not part of this implementation; document
+5. AI-assisted document drafting was not part of this implementation; document
    preparation remains evidence-grounded manual drafting.
 
-Do not mark the product objective fully complete until the four live-provider
-journeys above are exercised in the configured environment.
+The code is deployed and the production health check passes. Do not mark the
+product objective fully complete until the four live-provider journeys above
+are exercised in the configured environment.
 
 ## Screenshots
 
