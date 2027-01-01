@@ -96,8 +96,8 @@ export function GeminiPanel() {
       }
       setMessage(
         action === "grant"
-          ? "Gemini consent recorded for the current processing policy."
-          : "Gemini consent withdrawn. Further model calls are blocked.",
+          ? "AI processing is on for the current policy."
+          : "AI processing is off. We will not send your evidence to the model.",
       );
       await loadStatus();
     } catch (consentError) {
@@ -131,7 +131,7 @@ export function GeminiPanel() {
       setError(
         extractError instanceof Error
           ? extractError.message
-          : "Profile extraction could not be completed. Add facts manually.",
+          : "We could not suggest facts this time. You can add them yourself.",
       );
       setBusy(null);
       await loadStatus();
@@ -156,62 +156,37 @@ export function GeminiPanel() {
   return (
     <section className="panel" id="gemini">
       <div className="panel-body stack-sm">
-        <h2 style={{ margin: 0 }}>Gemini-assisted profile extraction</h2>
+        <h2 style={{ margin: 0 }}>AI-assisted evidence review</h2>
         <p className="small muted" style={{ margin: 0 }}>
-          Model processing is optional. Manual profile facts remain available at all times.
+          Optional. We can suggest facts from text you provide, and you decide which to
+          confirm. You can always add facts yourself.
         </p>
         {!status ? (
-          <p className="small muted">Loading model-processing status…</p>
+          <p className="small muted">Loading AI-processing status…</p>
         ) : (
           <>
             <p className="small" style={{ margin: 0 }}>
-              <strong>Processing policy ({status.policyVersion}):</strong> {status.policyText}
+              <strong>How we process it:</strong> {status.policyText}
             </p>
             <p className="small" style={{ margin: 0 }}>
-              Consent:{" "}
+              Your consent:{" "}
               {consentCurrent
-                ? `granted (${status.consent?.recordedAt})`
+                ? "on"
                 : status.consent?.status === "granted"
-                  ? "policy changed; review and grant again"
-                  : "not granted"}
+                  ? "off — the policy changed, so please review and allow it again"
+                  : "off"}
             </p>
-            {budgets.length > 0 ? (
-              <div className="small" style={{ margin: 0 }}>
-                <strong>Budget:</strong>{" "}
-                {budgetsComplete
-                  ? "all approved limits active"
-                  : "not configured completely by the platform operator"}
-                <ul role="list" style={{ margin: "0.25rem 0 0", paddingLeft: "1.1rem" }}>
-                  {budgets.map((item) => (
-                    <li key={item.period}>
-                      {item.period}: {item.usedUnits} of {item.limitUnits}{" "}
-                      {item.unitType} units used; {item.remainingUnits ?? 0} remaining (
-                      {item.period === "total"
-                        ? "lifetime"
-                        : `${item.resetPolicy} calendar`})
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p className="small" style={{ margin: 0 }}>
-                Budget: not configured by the platform operator
-              </p>
-            )}
             {!status.featureEnabled ? (
               <p className="small muted" style={{ margin: 0 }}>
-                Model-assisted extraction is disabled in this environment. Manual entry is available.
+                AI-assisted extraction is not available on this deployment. You can still add facts yourself.
               </p>
-            ) : null}
-            {status.blockedReason === "BUDGET_EXHAUSTED" ? (
+            ) : status.blockedReason === "BUDGET_EXHAUSTED" ? (
               <p className="small muted" style={{ margin: 0 }}>
-                A workspace model budget limit is exhausted. Manual entry is available.
+                This workspace has used its AI-processing allowance. You can still add facts yourself.
               </p>
-            ) : null}
-            {status.blockedReason === "BUDGET_NOT_CONFIGURED" ? (
+            ) : !budgetsComplete || status.blockedReason === "BUDGET_NOT_CONFIGURED" ? (
               <p className="small muted" style={{ margin: 0 }}>
-                Daily, monthly and lifetime model budgets must all be enabled. Manual entry
-                is available.
+                AI processing is not set up on this deployment yet. You can still add facts yourself.
               </p>
             ) : null}
             <div className="row">
@@ -222,7 +197,7 @@ export function GeminiPanel() {
                   disabled={busy !== null}
                   onClick={() => void changeConsent("withdraw")}
                 >
-                  Withdraw Gemini consent
+                  Turn off AI processing
                 </Button>
               ) : (
                 <Button
@@ -231,13 +206,13 @@ export function GeminiPanel() {
                   disabled={busy !== null}
                   onClick={() => void changeConsent("grant")}
                 >
-                  Grant Gemini consent
+                  Allow AI processing
                 </Button>
               )}
             </div>
             <div>
               <label htmlFor="gemini-profile-description" className="small">
-                Profile description for model extraction
+                What should we read to suggest facts?
               </label>
               <textarea
                 id="gemini-profile-description"
@@ -255,7 +230,7 @@ export function GeminiPanel() {
                 disabled={busy !== null || !extractionReady || description.trim().length < 10}
                 onClick={() => void extract()}
               >
-                {busy === "extract" ? "Extracting…" : "Extract facts with Gemini"}
+                {busy === "extract" ? "Reading your evidence..." : "Suggest facts with AI"}
               </Button>
             </div>
             {message ? (

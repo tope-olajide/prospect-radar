@@ -13,11 +13,13 @@ export default async function GrowthPage() {
     <div className="page-stack">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Career and growth direction</p>
-          <h1>Shape the work you want to see</h1>
+          <p className="eyebrow">What I&apos;m looking for</p>
+          <h1>Opportunity preferences</h1>
           <p>
-            Each track holds your preferences for the opportunities you want. Career, client
-            and project tracks drive discovery; growth keeps your learning direction explicit.
+            Tell Prospect Radar what makes a good opportunity for you. Active Career,
+            Client acquisition and Project discovery preferences shape what gets
+            searched and how results are matched. Learning and growth is your own
+            development direction and does not feed the radar.
           </p>
         </div>
       </header>

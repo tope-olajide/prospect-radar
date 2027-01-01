@@ -4,6 +4,10 @@ import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { requireStagingPageSession } from "@/lib/stage-session";
 import { formatDate, formatDateTime, titleCase } from "@/lib/workspace-format";
 import { listWorkspaceEvidence } from "@/modules/workspace/postgres";
+import { listStagingProfileFacts } from "@/modules/profile/postgres";
+import { EvidenceFactsReview, type ReviewFact } from "./evidence-facts-review";
+import { EvidenceExtractButton } from "./evidence-extract-button";
+import { ManualFactForm } from "./manual-fact-form";
 
 export const dynamic = "force-dynamic";
 
@@ -15,17 +19,31 @@ function fileSize(value: string): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-const FACT_STATUS_LABELS: Record<string, string> = {
-  proposed: "Needs decision",
-  confirmed: "Confirmed",
-  rejected: "Rejected",
-};
-
 export default async function WorkspaceEvidencePage() {
   const session = await requireStagingPageSession();
-  const evidence = await listWorkspaceEvidence(getPostgresStagingPool(), session);
+  const pool = getPostgresStagingPool();
+  const [evidence, profileFacts] = await Promise.all([
+    listWorkspaceEvidence(pool, session),
+    listStagingProfileFacts(pool, session),
+  ]);
   const confirmed = evidence.facts.filter((fact) => fact.status === "confirmed").length;
   const proposed = evidence.facts.filter((fact) => fact.status === "proposed").length;
+  const sourceNames = new Map(evidence.facts.map((fact) => [fact.id, fact.sourceName]));
+  const reviewFacts: ReviewFact[] = profileFacts
+    .map((fact) => ({
+      id: fact.id,
+      type: fact.type,
+      key: fact.key,
+      value: fact.value,
+      confidence: fact.confidence,
+      status: fact.status,
+      sourceName: sourceNames.get(fact.id) ?? null,
+      sourceType: fact.sourceType,
+    }))
+    .sort((a, b) => {
+      const rank = (status: string) => (status === "proposed" ? 0 : status === "confirmed" ? 1 : 2);
+      return rank(a.status) - rank(b.status);
+    });
 
   return (
     <div className="page-stack">
@@ -87,7 +105,9 @@ export default async function WorkspaceEvidencePage() {
             <p className="eyebrow">Source library</p>
             <h2 id="evidence-files-heading">Evidence files</h2>
           </div>
-          <span className="badge">{evidence.files.length} files</span>
+          <span className="badge">
+            {evidence.files.length} {evidence.files.length === 1 ? "file" : "files"}
+          </span>
         </div>
         <div className="panel-body">
           {evidence.files.length === 0 ? (
@@ -101,16 +121,30 @@ export default async function WorkspaceEvidencePage() {
             <div className="fd-table-wrap">
               <table className="fd-table">
                 <thead>
-                  <tr><th>File</th><th>Type</th><th>Extracted</th><th>Indexed</th><th>Status</th></tr>
+                  <tr>
+                    <th>File</th>
+                    <th>Type</th>
+                    <th>Extracted</th>
+                    <th>Indexed</th>
+                    <th>Status</th>
+                    {session.role === "owner" ? <th>AI review</th> : null}
+                  </tr>
                 </thead>
                 <tbody>
                   {evidence.files.map((file) => (
                     <tr key={file.id}>
                       <td><strong>{file.name}</strong><div className="muted small">{fileSize(file.size)}</div></td>
                       <td>{file.mime}</td>
-                      <td>{file.itemCount} items</td>
+                      <td>
+                        {file.itemCount} {file.itemCount === 1 ? "item" : "items"}
+                      </td>
                       <td>{formatDate(file.indexedAt)}</td>
                       <td><span className="badge">{file.status}</span></td>
+                      {session.role === "owner" ? (
+                        <td>
+                          <EvidenceExtractButton fileId={file.id} fileName={file.name} />
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -120,37 +154,28 @@ export default async function WorkspaceEvidencePage() {
         </div>
       </section>
 
+      <section className="panel" aria-labelledby="manual-fact-heading">
+        <div className="panel-header">
+          <div>
+            <p className="eyebrow">Add it yourself</p>
+            <h2 id="manual-fact-heading">Add a profile fact</h2>
+          </div>
+        </div>
+        <div className="panel-body">
+          <ManualFactForm />
+        </div>
+      </section>
+
       <section className="panel" aria-labelledby="evidence-facts-heading">
         <div className="panel-header">
           <div>
             <p className="eyebrow">Profile evidence</p>
             <h2 id="evidence-facts-heading">Extracted facts</h2>
           </div>
-          <Link className="fd-row-link" href="/workspace/profile">Manage facts</Link>
+          <Link className="fd-row-link" href="/workspace/profile">Open full profile</Link>
         </div>
         <div className="panel-body">
-          {evidence.facts.length === 0 ? (
-            <p className="muted">No facts have been extracted from evidence yet.</p>
-          ) : (
-            <div className="fd-table-wrap">
-              <table className="fd-table">
-                <thead>
-                  <tr><th>Fact</th><th>Type</th><th>Source</th><th>Confidence</th><th>Status</th></tr>
-                </thead>
-                <tbody>
-                  {evidence.facts.map((fact) => (
-                    <tr key={fact.id}>
-                      <td><strong>{fact.key}</strong><div className="muted small">{fact.value}</div></td>
-                      <td>{titleCase(fact.type)}</td>
-                      <td>{fact.sourceName ?? "No linked file"}</td>
-                      <td>{titleCase(fact.confidence)}</td>
-                      <td><span className="badge">{FACT_STATUS_LABELS[fact.status] ?? fact.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <EvidenceFactsReview initialFacts={reviewFacts} />
         </div>
       </section>
     </div>

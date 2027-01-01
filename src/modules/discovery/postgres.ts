@@ -10,6 +10,7 @@ import {
   type PlanFact,
   type SearchPlan,
 } from "./planner";
+import { scoreOpportunityMatch } from "./scoring";
 
 export const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
 export const TAVILY_CONNECTOR_HEADERS: Record<string, string> = {
@@ -345,6 +346,10 @@ async function persistResults(
   let skipped = 0;
   const nowIso = now.toISOString();
   for (const result of results) {
+    const match = scoreOpportunityMatch(
+      { title: result.title, description: result.excerpt },
+      plan.queries.length > 0 ? plan.queries : [query],
+    );
     const existing = await client.query<{ id: string }>(
       `SELECT id FROM opportunities
         WHERE workspace_id = $1 AND (canonical_url = $2 OR url = $3)
@@ -356,9 +361,9 @@ async function persistResults(
     if (opportunityId) {
       await client.query(
         `UPDATE opportunities
-            SET updated_at = $2
+            SET updated_at = $2, score = $4, potential_fit = $5, explanation = $6
           WHERE workspace_id = $1 AND id = $3`,
-        [workspaceId, nowIso, opportunityId],
+        [workspaceId, nowIso, opportunityId, match.score, match.potentialFit, match.explanation],
       );
       updated += 1;
     } else {
@@ -367,9 +372,10 @@ async function persistResults(
         `INSERT INTO opportunities
            (id, workspace_id, title, url, canonical_url, provider, source, type,
             description, status, stage, availability, potential_fit,
+            score, explanation,
             first_seen_at, created_at, updated_at, version, legacy_record_json)
          VALUES ($1, $2, $3, $4, $5, 'tavily', 'tavily', $6,
-                 $7, 'open', 'new', 'unknown', false, $8, $8, $8, 1,
+                 $7, 'open', 'new', 'unknown', $8, $9, $10, $11, $11, $11, 1,
                  '{}'::jsonb)`,
         [
           opportunityId,
@@ -379,6 +385,9 @@ async function persistResults(
           result.url,
           plan.trackType,
           result.excerpt,
+          match.potentialFit,
+          match.score,
+          match.explanation,
           nowIso,
         ],
       );

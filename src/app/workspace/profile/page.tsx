@@ -2,9 +2,10 @@ import { redirect } from "next/navigation";
 import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { requireStagingPageSession } from "@/lib/stage-session";
 import { readStagingWorkspace } from "@/modules/auth/postgres";
-import { getStagingProfile, listStagingProfileFacts } from "@/modules/profile/postgres";
-import { listStagingTracks } from "@/modules/tracks/postgres";
-import { getStagingOnboardingState } from "@/modules/onboarding/postgres";
+import {
+  getStagingProfile,
+  listStagingProfileFacts,
+} from "@/modules/profile/postgres";
 import { ProfileWorkbench } from "./profile-workbench";
 import { GeminiPanel } from "./gemini-panel";
 
@@ -16,38 +17,32 @@ export default async function StagingProfilePage() {
   const workspace = await readStagingWorkspace(pool, session);
   if (!workspace) redirect("/login");
 
-  const [profile, facts, tracks, onboarding] = await Promise.all([
-    getStagingProfile(pool, session),
-    listStagingProfileFacts(pool, session),
-    listStagingTracks(pool, session),
-    getStagingOnboardingState(pool, session),
-  ]);
+  const profile = await getStagingProfile(pool, session);
+  const facts = profile
+    ? (await listStagingProfileFacts(pool, session)).filter(
+        (fact) => fact.status === "confirmed",
+      )
+    : [];
 
   return (
     <div className="page-stack">
         <header className="page-header">
           <div>
             <p className="eyebrow">Prospect Radar</p>
-            <h1>Profile and tracks</h1>
+            <h1>Your profile</h1>
             <p>
-              Review the imported profile, its recorded provenance, saved onboarding
-              progress and discovery track preferences for {workspace.name}.
+              Keep your experience, skills and story current. Review what was extracted
+              from your evidence and correct anything that does not represent you.
             </p>
           </div>
           <div className="row">
             <a href="/workspace/settings">Workspace settings</a>
-            <a href="#onboarding">Onboarding</a>
-            <a href="/workspace/records">Imported records</a>
+            <a href="/workspace/growth">Opportunity preferences</a>
           </div>
         </header>
 
         {profile ? (
-          <ProfileWorkbench
-            initialProfile={profile}
-            initialFacts={facts}
-            initialTracks={tracks}
-            initialOnboarding={onboarding}
-          />
+          <ProfileWorkbench initialProfile={profile} initialFacts={facts} />
         ) : (
           <section className="panel">
             <div className="panel-body stack-sm">
@@ -65,26 +60,15 @@ export default async function StagingProfilePage() {
         ) : (
           <section className="panel">
             <div className="panel-body stack-sm">
-              <h2 style={{ margin: 0 }}>Gemini-assisted profile extraction</h2>
+              <h2 style={{ margin: 0 }}>AI-assisted evidence review</h2>
               <p className="small muted" style={{ margin: 0 }}>
-                Only the workspace owner can manage model-processing consent and start an
-                extraction. Manual fact entry remains available.
+                Only the workspace owner can change AI-processing consent and start an
+                evidence extraction. You can always add facts yourself.
               </p>
             </div>
           </section>
         )}
 
-        <section className="panel">
-          <div className="panel-body stack-sm">
-            <h2 style={{ margin: 0 }}>Service boundary</h2>
-            <p className="small muted" style={{ margin: 0 }}>
-              Provider access remains disabled
-              unless an operator configures it and the owner grants current consent.
-              Model calls also require an active workspace budget; worker execution and
-              the production path remain disabled.
-            </p>
-          </div>
-        </section>
     </div>
   );
 }

@@ -29,16 +29,15 @@ export default async function StagingJobsPage() {
         <header className="page-header">
           <div>
             <p className="eyebrow">Prospect Radar</p>
-            <h1>Jobs and schedules</h1>
+            <h1>Discovery activity</h1>
             <p>
-              Durable PostgreSQL work for {workspace.name}. The background worker is
-              enabled on this deployment; you can also run one tenant-scoped tick manually
-              to process queued work.
+              Start a search for {workspace.name}, see what recent searches found, and
+              choose whether Radar should refresh automatically.
             </p>
           </div>
           <div className="row">
+            <a href="/workspace/radar">Open Radar</a>
             <a href="/workspace/notifications">Notifications</a>
-            <a href="/workspace/settings">Workspace settings</a>
           </div>
         </header>
 

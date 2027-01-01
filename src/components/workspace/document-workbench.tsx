@@ -1,9 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, FilePlus2, Save } from "lucide-react";
+import { Check, FilePlus2, History, MessageSquare, Save, X } from "lucide-react";
 import { documentLabel, formatDateTime } from "@/lib/workspace-format";
+
+type DocumentRevision = {
+  id: string;
+  version: number;
+  status: string;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+};
 
 type DocumentItem = {
   id: string;
@@ -14,6 +24,8 @@ type DocumentItem = {
   opportunityId: string | null;
   opportunityTitle: string | null;
   factCount: number;
+  facts: Array<{ id: string; key: string; type: string }>;
+  revisions: DocumentRevision[];
   createdAt: string;
   updatedAt: string;
 };
@@ -35,13 +47,20 @@ export function DocumentWorkbench({
   initialDocuments,
   opportunities,
   mode,
+  initialOpportunityId,
 }: {
   initialDocuments: DocumentItem[];
   opportunities: OpportunityOption[];
   mode: "preparation" | "approvals";
+  initialOpportunityId?: string;
 }) {
   const router = useRouter();
-  const pending = initialDocuments.filter((document) => document.status !== "approved");
+  const pending = initialDocuments.filter(
+    (document) =>
+      document.status === "draft" ||
+      document.status === "pending_approval" ||
+      document.status === "changes_requested",
+  );
   const documents = mode === "approvals" ? pending : initialDocuments;
   const [selectedId, setSelectedId] = useState<string>(documents[0]?.id ?? "");
   const [content, setContent] = useState(documents[0]?.content ?? "");
@@ -49,7 +68,12 @@ export function DocumentWorkbench({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [documentType, setDocumentType] = useState("cover_letter");
-  const [opportunityId, setOpportunityId] = useState(opportunities[0]?.id ?? "");
+  const [opportunityId, setOpportunityId] = useState(
+    initialOpportunityId && opportunities.some((item) => item.id === initialOpportunityId)
+      ? initialOpportunityId
+      : opportunities[0]?.id ?? "",
+  );
+  const [approvalNote, setApprovalNote] = useState("");
 
   useEffect(() => {
     const selected = documents.find((document) => document.id === selectedId) ?? documents[0];
@@ -74,8 +98,17 @@ export function DocumentWorkbench({
     setError("");
   }
 
-  async function saveDocument(action: "save" | "approve") {
+  async function saveDocument(
+    action: "save" | "approve" | "reject" | "request_changes",
+  ) {
     if (!selected || pendingAction) return;
+    if (
+      (action === "reject" || action === "request_changes") &&
+      !approvalNote.trim()
+    ) {
+      setError("Add a reason before rejecting or requesting changes.");
+      return;
+    }
     setPendingAction(action);
     setMessage("");
     setError("");
@@ -88,7 +121,7 @@ export function DocumentWorkbench({
       const body =
         action === "save"
           ? { action, content }
-          : { action, note: "Approved in the Field Desk" };
+          : { action, revision: selected.revision, note: approvalNote.trim() || undefined };
       const response = await fetch(`/api/documents/${selected.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
@@ -103,7 +136,16 @@ export function DocumentWorkbench({
         setError(typeof data?.error === "string" ? data.error : "Unable to update this document.");
         return;
       }
-      setMessage(action === "approve" ? "Document approved." : "Draft saved as a new revision.");
+      setMessage(
+        action === "approve"
+          ? `Revision ${selected.revision} approved.`
+          : action === "reject"
+            ? `Revision ${selected.revision} rejected.`
+            : action === "request_changes"
+              ? `Changes requested for revision ${selected.revision}.`
+              : "Draft saved as a new revision.",
+      );
+      if (action !== "save") setApprovalNote("");
       router.refresh();
     } catch {
       setError("Unable to update this document.");
@@ -202,7 +244,9 @@ export function DocumentWorkbench({
                 {mode === "approvals" ? "Waiting for a decision" : "Prepared documents"}
               </h2>
             </div>
-            <span className="badge">{documents.length} documents</span>
+            <span className="badge">
+              {documents.length} {documents.length === 1 ? "document" : "documents"}
+            </span>
           </div>
           <div className="panel-body pg-document-list">
             {documents.length === 0 ? (
@@ -242,7 +286,8 @@ export function DocumentWorkbench({
               </h2>
               {selected ? (
                 <p className="muted small">
-                  {selected.opportunityTitle ?? "Workspace document"} · {selected.factCount} linked facts · updated {formatDateTime(selected.updatedAt)}
+                  {selected.opportunityTitle ?? "Workspace document"} · {selected.factCount} linked{" "}
+                  {selected.factCount === 1 ? "fact" : "facts"} · updated {formatDateTime(selected.updatedAt)}
                 </p>
               ) : null}
             </div>
@@ -252,36 +297,116 @@ export function DocumentWorkbench({
             {selected ? (
               <>
                 <label className="fd-control">
-                  <span>Editable content</span>
+                  <span>
+                    {mode === "approvals"
+                      ? `Revision ${selected.revision} — exact text awaiting your decision`
+                      : "Editable content"}
+                  </span>
                   <textarea
                     className="pg-document-content"
                     rows={22}
                     value={content}
+                    readOnly={mode === "approvals"}
                     onChange={(event) => setContent(event.target.value)}
                     aria-label="Document content"
                   />
                 </label>
+                <div>
+                  <h3 className="field-label">Evidence behind this revision</h3>
+                  {selected.facts.length === 0 ? (
+                    <p className="muted small">No confirmed profile facts are linked yet.</p>
+                  ) : (
+                    <div className="row">
+                      {selected.facts.map((fact) => (
+                        <span className="badge" key={fact.id}>{fact.key}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {mode === "approvals" ? (
+                  <label className="fd-control">
+                    <span>Review note (required to request changes or reject)</span>
+                    <textarea
+                      rows={2}
+                      value={approvalNote}
+                      maxLength={2000}
+                      placeholder="Explain what you decided, or what needs to change"
+                      onChange={(event) => setApprovalNote(event.target.value)}
+                    />
+                  </label>
+                ) : null}
                 {error ? <p className="form-error" role="alert">{error}</p> : null}
                 {message ? <p className="form-success" role="status">{message}</p> : null}
                 <div className="fd-page-actions">
-                  <button
-                    className="btn"
-                    type="button"
-                    disabled={pendingAction !== null}
-                    onClick={() => void saveDocument("save")}
-                  >
-                    <Save size={15} aria-hidden="true" />
-                    {pendingAction === "save" ? "Saving..." : "Save draft"}
-                  </button>
-                  <button
-                    className="btn btn-primary"
-                    type="button"
-                    disabled={pendingAction !== null}
-                    onClick={() => void saveDocument("approve")}
-                  >
-                    <Check size={16} aria-hidden="true" />
-                    {pendingAction === "approve" ? "Approving..." : "Approve document"}
-                  </button>
+                  {mode === "preparation" ? (
+                    <>
+                      <button
+                        className="btn btn-primary"
+                        type="button"
+                        disabled={pendingAction !== null}
+                        onClick={() => void saveDocument("save")}
+                      >
+                        <Save size={15} aria-hidden="true" />
+                        {pendingAction === "save" ? "Saving..." : "Save draft"}
+                      </button>
+                      <Link className="btn" href="/workspace/approvals">
+                        Open approval queue
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="btn btn-primary"
+                        type="button"
+                        disabled={pendingAction !== null}
+                        onClick={() => void saveDocument("approve")}
+                      >
+                        <Check size={16} aria-hidden="true" />
+                        {pendingAction === "approve"
+                          ? "Approving..."
+                          : `Approve revision ${selected.revision}`}
+                      </button>
+                      <button
+                        className="btn"
+                        type="button"
+                        disabled={pendingAction !== null}
+                        onClick={() => void saveDocument("request_changes")}
+                      >
+                        <MessageSquare size={15} aria-hidden="true" />
+                        {pendingAction === "request_changes"
+                          ? "Sending..."
+                          : "Request changes"}
+                      </button>
+                      <button
+                        className="btn"
+                        type="button"
+                        disabled={pendingAction !== null}
+                        onClick={() => void saveDocument("reject")}
+                      >
+                        <X size={15} aria-hidden="true" />
+                        {pendingAction === "reject" ? "Rejecting..." : "Reject"}
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div>
+                  <h3 className="field-label"><History size={15} aria-hidden="true" /> Revision history</h3>
+                  {selected.revisions.length === 0 ? (
+                    <p className="muted small">No revision history is recorded yet.</p>
+                  ) : (
+                    <ul className="plain-list">
+                      {selected.revisions.map((revision) => (
+                        <li key={revision.id} className="muted small">
+                          <strong>Revision {revision.version}</strong> · {revision.status}
+                          {" · "}created {formatDateTime(revision.createdAt)}
+                          {revision.reviewedAt
+                            ? ` · reviewed ${formatDateTime(revision.reviewedAt)}`
+                            : ""}
+                          {revision.reviewNote ? ` · ${revision.reviewNote}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </>
             ) : (

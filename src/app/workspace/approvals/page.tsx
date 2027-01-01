@@ -21,8 +21,9 @@ export default async function ApprovalsPage() {
           <p className="eyebrow">Approval queue</p>
           <h1>Approve before anything leaves the desk</h1>
           <p>
-            Review the latest revision of each prepared document. Approval is recorded against
-            the document and can be checked again after a reload.
+            Review the exact revision in front of you. Approval is recorded against that
+            revision and its history. If a document is edited afterwards, the new revision
+            must be approved again.
           </p>
         </div>
         <div className="fd-page-actions">

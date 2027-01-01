@@ -16,6 +16,8 @@ const factSchema = z
       "goal",
       "experience",
       "education",
+      "achievement",
+      "certification",
       "rate",
       "availability",
     ]),

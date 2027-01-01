@@ -32,7 +32,7 @@ type ImportResult = {
 function statusLabel(status: Connection["status"]): string {
   if (status === "reauth_required") return "Reconnect required";
   if (status === "revoked") return "Disconnected";
-  if (status === "legacy") return "Imported before per-account authorization";
+  if (status === "legacy") return "Older import";
   return "Connected";
 }
 
@@ -61,19 +61,15 @@ export function BoxWorkbench({
   useEffect(() => {
     const result = new URLSearchParams(window.location.search).get("box");
     if (!result) return;
-    if (result === "connected") setMessage("Box connected. Choose a folder to allow.");
+    if (result === "connected") setMessage("Box connected. Choose a folder you want Prospect Radar to read.");
     else if (result === "denied") setError("Box authorization was declined.");
     else if (result === "invalid") setError("That Box authorization response was invalid.");
     else if (result === "unavailable") {
-      setError("Box authorization is not configured for this deployment.");
+      setError("Box is not available on this deployment yet.");
     } else if (result === "box_oauth_denied") {
-      setError("That Box authorization request was invalid, expired or already used.");
-    } else if (result === "restricted") {
-      setError(
-        "The shared Box connection is limited to the trusted owner workspace until per-workspace Box OAuth is available.",
-      );
-    } else if (result === "box_restricted") {
-      setError("Box did not grant the required least-privilege scopes.");
+      setError("That Box sign-in link expired or was already used. Start again.");
+    } else if (result === "restricted" || result === "box_restricted") {
+      setError("Box did not allow the read-only access needed. Try again and accept read access.");
     } else {
       setError("Box could not be connected. Please try again.");
     }
@@ -179,7 +175,7 @@ export function BoxWorkbench({
       );
       setImportResults(data.results);
       setSelectedFiles([]);
-      setMessage("Box import completed.");
+      setMessage("Imported files are now in Evidence for your review.");
     });
   }
 
@@ -188,7 +184,7 @@ export function BoxWorkbench({
       await api("/api/box/disconnect", "POST", { connectionId });
       await refresh();
       setBrowse(null);
-      setMessage("Box disconnected. Future sync is blocked; imported evidence is retained.");
+      setMessage("Box disconnected. Files you already imported stay in Evidence.");
     });
   }
 
@@ -207,17 +203,13 @@ export function BoxWorkbench({
 
       <section className="panel">
         <div className="panel-header">
-          <h2 style={{ margin: 0 }}>
-            {accessMode === "trusted_connector"
-              ? "Connect the trusted Box workspace"
-              : "Connect your own Box account"}
-          </h2>
+          <h2 style={{ margin: 0 }}>Connect Box</h2>
         </div>
         <div className="panel-body stack-sm">
           <p className="small muted" style={{ margin: 0 }}>
             {accessMode === "trusted_connector"
-              ? "This workspace can use the operator-managed shared Box account. It is reserved for trusted workspaces and is not a personal Box authorization. Only folders this workspace approves can be read."
-              : "This connection is optional. You authorize Prospect Radar to read only the Box folders you approve, and it imports only files you select. Access is read-only and can be disconnected at any time."}
+              ? "This workspace uses an organization Box connection. You still choose the folders and files Prospect Radar can read."
+              : "You authorize Prospect Radar to read only the Box folders you approve, and import only the files you select. Access is read-only and can be disconnected at any time."}
           </p>
           <div className="row">
             <button
@@ -228,9 +220,7 @@ export function BoxWorkbench({
             >
               {pending === "connect"
                 ? "Connecting…"
-                : accessMode === "trusted_connector"
-                  ? "Connect trusted Box account"
-                  : "Connect Box"}
+                : "Connect Box"}
             </button>
           </div>
           {!configured ? (
@@ -272,8 +262,8 @@ export function BoxWorkbench({
               </p>
               {legacy ? (
                 <p className="small muted" style={{ margin: 0 }}>
-                  These records were imported before per-account authorization. They have
-                  no provider token and cannot be synchronized or used for new reads.
+                  This evidence was imported from an older connection. It cannot be
+                  refreshed, but it stays available in Evidence.
                 </p>
               ) : (
                 <>
@@ -285,8 +275,8 @@ export function BoxWorkbench({
                       disabled={pending !== "" || connection.status !== "connected"}
                     >
                       {browse?.connectionId === connection.id
-                        ? "Refresh folders"
-                        : "Browse allowed folders"}
+                        ? "Refresh files"
+                        : "Choose files"}
                     </button>
                     <button
                       type="button"
@@ -303,8 +293,8 @@ export function BoxWorkbench({
                       <div className="panel-body stack-sm">
                         <p className="small muted" style={{ margin: 0 }}>
                           {connection.folders.length === 0
-                            ? "Open a folder and choose it to approve this connection's scope."
-                            : "Only files in the approved folder or its descendants can be imported."}
+                            ? "Choose a folder to approve. Prospect Radar will only read files inside it."
+                            : "Only files in the approved folder and its subfolders can be imported."}
                         </p>
                         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
                           {browse.entries.map((entry) => (
@@ -334,11 +324,11 @@ export function BoxWorkbench({
                                   <button
                                     type="button"
                                     className="button"
-                                    aria-label={`Use ${entry.name} as the approved folder`}
+                                    aria-label={`Approve ${entry.name} as a folder Prospect Radar can read`}
                                     onClick={() => void selectFolder(connection.id, entry.id)}
                                     disabled={pending !== ""}
                                   >
-                                    Use this folder
+                                    Approve this folder
                                   </button>
                                 </>
                               ) : (
@@ -384,25 +374,25 @@ export function BoxWorkbench({
             <ul role="list" style={{ margin: 0 }}>
               {importResults.map((result) => (
                 <li key={result.fileId}>
-                  {result.name}: {result.status === "indexed" ? "indexed" : "parse failed"}
-                  {result.status === "indexed" ? ` (${result.itemCount} items)` : ""}
-                  {result.error ? ` — ${result.error}` : ""}
+                  {result.name}: {result.status === "indexed" ? "added to Evidence" : "could not be read"}
+                  {result.status === "indexed" && result.itemCount > 0
+                    ? ` (${result.itemCount} ${result.itemCount === 1 ? "passage" : "passages"})`
+                    : ""}
                 </li>
               ))}
             </ul>
+            <a className="btn" href="/workspace/evidence">Review imported evidence</a>
           </div>
         </section>
       ) : null}
 
       <section className="panel">
         <div className="panel-body stack-sm">
-          <h2 style={{ margin: 0 }}>Service boundary</h2>
+          <h2 style={{ margin: 0 }}>What Box can see</h2>
           <p className="small muted" style={{ margin: 0 }}>
-            Box is an optional integration. Normal customer workspaces use their own
-            Box OAuth authorization. The organization Box connector is restricted
-            server-side to explicitly trusted workspaces. This page cannot expose provider
-            tokens or start a background sync. Disconnecting stops future access while
-            previously imported evidence stays in this workspace&apos;s records.
+            Prospect Radar can read only the folders you approve and the files you
+            choose. Disconnecting stops any further access. Files you already imported
+            stay in Evidence so your profile facts remain traceable.
           </p>
         </div>
       </section>

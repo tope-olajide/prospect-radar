@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Panel, PanelBody, PanelHeader } from "@/components/ui";
+import { Panel, PanelBody, PanelHeader, Button } from "@/components/ui";
 import { formatDateTime } from "@/lib/workspace-format";
 import type { StagingJobRecord } from "@/modules/jobs/postgres";
 import type { StagingScheduleRecord } from "@/modules/jobs/postgres-schedules";
@@ -24,14 +24,57 @@ type JobsFlags = {
   scheduledDiscoveryEnabled: boolean;
 };
 
+const STATE_LABELS: Record<string, string> = {
+  queued: "Queued",
+  running: "Searching",
+  completed: "Completed",
+  succeeded: "Completed",
+  failed: "Needs another try",
+  canceled: "Canceled",
+  cancelled: "Canceled",
+};
+
+const ERROR_LABELS: Record<string, string> = {
+  AUTHENTICATION_FAILED: "The search service is not connected.",
+  RATE_LIMITED: "The search limit was reached. Try again later.",
+  PROVIDER_UNAVAILABLE: "The search service is temporarily unavailable.",
+  TIMEOUT: "The search took too long.",
+  BUDGET_EXHAUSTED: "This workspace has used its search allowance.",
+  BUDGET_NOT_CONFIGURED: "Search allowances are not set up.",
+};
+
+const INTERVAL_OPTIONS: Array<{ seconds: number; label: string }> = [
+  { seconds: 3600, label: "Every hour" },
+  { seconds: 21600, label: "Every 6 hours" },
+  { seconds: 43200, label: "Every 12 hours" },
+  { seconds: 86400, label: "Every day" },
+  { seconds: 259200, label: "Every 3 days" },
+  { seconds: 604800, label: "Every week" },
+];
+
 function summarizeResult(result: unknown): string {
-  if (result === null || result === undefined) return "";
-  if (typeof result === "string") return result.slice(0, 160);
-  try {
-    return JSON.stringify(result).slice(0, 220);
-  } catch {
-    return "";
+  if (!result || typeof result !== "object") return "Search completed.";
+  const data = result as Record<string, unknown>;
+  const created = typeof data.created === "number" ? data.created : null;
+  const updated = typeof data.updated === "number" ? data.updated : null;
+  const queries = typeof data.queries === "number" ? data.queries : null;
+  if (created !== null) {
+    const found = `${created} new ${created === 1 ? "opportunity" : "opportunities"}`;
+    const refreshed =
+      updated && updated > 0
+        ? `, ${updated} refreshed`
+        : "";
+    return `${found}${refreshed}${queries ? ` from ${queries} ${queries === 1 ? "search" : "searches"}` : ""}.`;
   }
+  return "Search completed.";
+}
+
+function failureReason(job: StagingJobRecord): string | null {
+  if (!job.lastErrorCode && !job.lastError) return null;
+  if (job.lastErrorCode && ERROR_LABELS[job.lastErrorCode]) {
+    return ERROR_LABELS[job.lastErrorCode]!;
+  }
+  return "The search did not finish. Try again later.";
 }
 
 export function JobsWorkbench({
@@ -44,118 +87,100 @@ export function JobsWorkbench({
   flags: JobsFlags;
 }) {
   const router = useRouter();
+  const discoveryAvailable = flags.discoveryEnabled && flags.workerEnabled;
+  const scheduleAvailable = flags.scheduledDiscoveryEnabled && flags.discoveryEnabled && flags.workerEnabled;
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [dedupeKey, setDedupeKey] = useState("");
   const [enabled, setEnabled] = useState(initialSchedule.enabled);
   const [consent, setConsent] = useState(initialSchedule.consent);
-  const [intervalSeconds, setIntervalSeconds] = useState(
-    String(initialSchedule.intervalSeconds),
-  );
+  const initialInterval =
+    INTERVAL_OPTIONS.find((option) => option.seconds === initialSchedule.intervalSeconds)?.seconds ??
+    INTERVAL_OPTIONS[3]!.seconds;
+  const [intervalSeconds, setIntervalSeconds] = useState(String(initialInterval));
 
-  async function sendJobAction(body: Record<string, unknown>, pendingLabel: string) {
-    if (pending) return;
-    setPending(pendingLabel);
-    setMessage("");
+  async function post(path: string, body: Record<string, unknown>, method = "POST") {
+    if (pending) return null;
     setError("");
+    setMessage("");
     try {
-      const csrfToken = await fetchCsrfToken();
-      if (!csrfToken) {
-        setError("Unable to start the change. Please reload and try again.");
-        return;
+      const token = await fetchCsrfToken();
+      if (!token) {
+        setError("Your session form expired. Reload and try again.");
+        return null;
       }
-      const response = await fetch("/api/jobs", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": csrfToken,
-        },
+      const response = await fetch(path, {
+        method,
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
         body: JSON.stringify(body),
       });
       if (response.status === 401) {
         router.replace("/login");
-        return;
+        return null;
       }
-      const data = (await response.json().catch(() => null)) as
-        | {
-            error?: unknown;
-            created?: boolean;
-            canceled?: boolean;
-            tick?: { outcome?: string; code?: string; jobId?: string | null };
-          }
-        | null;
+      const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
       if (!response.ok) {
-        setError(typeof data?.error === "string" ? data.error : "The job request failed.");
-        return;
+        setError(typeof data?.error === "string" ? data.error : "That change could not be saved.");
+        return null;
       }
-      if (body.action === "run-tick") {
-        const outcome = data?.tick?.outcome ?? "empty";
-        setMessage(
-          outcome === "empty"
-            ? "Manual worker tick ran: no due job was claimed."
-            : `Manual worker tick: ${outcome}${data?.tick?.code ? ` (${data.tick.code})` : ""}.`,
-        );
-      } else if (body.action === "enqueue-manual") {
-        setMessage(data?.created === false ? "That job already exists." : "Manual discovery job queued.");
-        setDedupeKey("");
-      } else {
-        setMessage(data?.canceled ? "Job canceled." : "The job was not in a cancellable state.");
-      }
-      router.refresh();
+      return data;
     } catch {
-      setError("The job request failed.");
+      setError("Prospect Radar could not be reached. Nothing was changed.");
+      return null;
+    }
+  }
+
+  async function runNow() {
+    if (pending || !discoveryAvailable) return;
+    setPending("search");
+    try {
+      const data = await post("/api/jobs", { action: "enqueue-manual" });
+      if (!data) return;
+      setMessage(
+        data.created === false
+          ? "A search is already waiting to run."
+          : "Your search is queued. New opportunities will appear on Radar when it runs.",
+      );
+      router.refresh();
     } finally {
       setPending(null);
     }
   }
 
-  async function handleSchedule(event: React.FormEvent) {
+  async function cancelJob(jobId: string) {
+    if (pending) return;
+    setPending(`cancel-${jobId}`);
+    try {
+      const data = await post("/api/jobs", { action: "cancel", jobId });
+      if (!data) return;
+      setMessage(data.canceled ? "Search canceled." : "That search could no longer be canceled.");
+      router.refresh();
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function saveSchedule(event: React.FormEvent) {
     event.preventDefault();
     if (pending) return;
-    const parsedInterval = Number(intervalSeconds);
-    if (!Number.isInteger(parsedInterval) || parsedInterval < 300 || parsedInterval > 604800) {
-      setError("Use an interval between 300 and 604800 seconds.");
+    if (!scheduleAvailable && enabled) {
+      setError("Scheduled searches are not available on this deployment right now.");
       return;
     }
     setPending("schedule");
-    setMessage("");
-    setError("");
     try {
-      const csrfToken = await fetchCsrfToken();
-      if (!csrfToken) {
-        setError("Unable to start the change. Please reload and try again.");
-        return;
-      }
-      const response = await fetch("/api/schedules", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": csrfToken,
-        },
-        body: JSON.stringify({
+      const data = await post(
+        "/api/schedules",
+        {
           enabled,
           consent,
-          intervalSeconds: parsedInterval,
-        }),
-      });
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
-      const data = (await response.json().catch(() => null)) as
-        | { error?: unknown }
-        | null;
-      if (!response.ok) {
-        setError(
-          typeof data?.error === "string" ? data.error : "The schedule could not be saved.",
-        );
-        return;
-      }
-      setMessage("Schedule settings saved.");
+          intervalSeconds: Number(intervalSeconds),
+        },
+        "PATCH",
+      );
+      if (!data) return;
+      setMessage(enabled ? "Discovery schedule saved." : "Discovery schedule turned off.");
       router.refresh();
-    } catch {
-      setError("The schedule could not be saved.");
     } finally {
       setPending(null);
     }
@@ -165,117 +190,76 @@ export function JobsWorkbench({
     <>
       <Panel>
         <PanelHeader
-          title="Manual worker trigger"
-          description="The background worker runs when its deployment flag is enabled."
+          title="Find new opportunities now"
+          description="Run a fresh search using your active opportunity preferences and confirmed profile facts."
           action={
             <Button
               type="button"
               variant="primary"
-              disabled={pending !== null}
-              onClick={() => void sendJobAction({ action: "run-tick" }, "tick")}
+              disabled={pending !== null || !discoveryAvailable}
+              onClick={() => void runNow()}
             >
-              {pending === "tick" ? "Running." : "Run one job"}
+              {pending === "search" ? "Starting..." : "Start a search"}
             </Button>
           }
         />
         <PanelBody>
-          <p className="small muted" style={{ marginTop: 0 }}>
-            Worker background loop: {flags.workerEnabled ? "enabled" : "disabled"}. Manual
-            discovery execution: {flags.discoveryEnabled ? "enabled" : "disabled"}.
-            Scheduled discovery execution: {flags.scheduledDiscoveryEnabled ? "enabled" : "disabled"}.
-          </p>
-          {error ? (
-            <p className="alert alert-error" role="alert">
-              {error}
+          {!discoveryAvailable ? (
+            <p className="small muted" style={{ margin: 0 }}>
+              Search is not available right now. You can still update your profile,
+              opportunity preferences and Box evidence.
             </p>
-          ) : null}
-          {message ? (
-            <p className="alert alert-success" role="status">
-              {message}
+          ) : (
+            <p className="small muted" style={{ margin: 0 }}>
+              Searches use your active Career, Client acquisition and Project discovery
+              preferences. Results appear on Radar for you to review.
             </p>
-          ) : null}
-          <form
-            className="auth-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void sendJobAction(
-                dedupeKey.trim()
-                  ? { action: "enqueue-manual", dedupeKey: dedupeKey.trim() }
-                  : { action: "enqueue-manual" },
-                "enqueue",
-              );
-            }}
-          >
-            <div className="field">
-              <label className="field-label" htmlFor="manual-dedupe">
-                Idempotency key (optional)
-              </label>
-              <input
-                id="manual-dedupe"
-                className="field-input"
-                value={dedupeKey}
-                maxLength={240}
-                onChange={(event) => setDedupeKey(event.target.value)}
-                placeholder="Reuse the same key to avoid a duplicate queue entry"
-              />
-            </div>
-            <div className="row">
-              <Button type="submit" variant="primary" disabled={pending !== null}>
-                {pending === "enqueue" ? "Queueing." : "Queue manual discovery job"}
-              </Button>
-            </div>
-          </form>
+          )}
+          {error ? <p className="form-error" role="alert">{error}</p> : null}
+          {message ? <p className="form-success" role="status">{message}</p> : null}
         </PanelBody>
       </Panel>
 
       <Panel>
         <PanelHeader
-          title="Queued and recent jobs"
-          description="Jobs are claimed with PostgreSQL leases and fenced updates."
+          title="Recent searches"
+          description="What Prospect Radar has looked for and what it found."
         />
         <PanelBody>
           {initialJobs.length === 0 ? (
-            <p className="small muted">No jobs are recorded for this workspace.</p>
+            <p className="small muted">No searches have run yet.</p>
           ) : (
             <div className="stack-sm">
-              {initialJobs.map((job) => (
-                <div key={job.id} className="panel" style={{ padding: "0.75rem" }}>
-                  <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                    <div>
-                      <strong>{job.kind}</strong>{" "}
-                      <span className="small muted">{job.state}</span>
-                      <div className="small muted">
-                        Attempts {job.attempts}/{job.maxAttempts} - created{" "}
-                        {formatDateTime(job.createdAt)}
-                      </div>
-                      {job.lastErrorCode ? (
-                        <div className="small">
-                          Last error: {job.lastErrorCode}
-                          {job.lastError ? ` - ${job.lastError}` : ""}
+              {initialJobs.map((job) => {
+                const reason = failureReason(job);
+                return (
+                  <div key={job.id} className="panel" style={{ padding: "0.85rem" }}>
+                    <div className="row-between">
+                      <div>
+                        <strong>Opportunity search</strong>{" "}
+                        <span className="badge">{STATE_LABELS[job.state] ?? "Updated"}</span>
+                        <div className="small muted">
+                          Started {formatDateTime(job.createdAt)}
                         </div>
-                      ) : null}
-                      {job.result ? (
-                        <div className="small muted">Result: {summarizeResult(job.result)}</div>
+                        {job.state === "completed" ? (
+                          <div className="small">{summarizeResult(job.result)}</div>
+                        ) : null}
+                        {reason ? <div className="small">{reason}</div> : null}
+                      </div>
+                      {job.state === "queued" || job.state === "running" ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={pending !== null}
+                          onClick={() => void cancelJob(job.id)}
+                        >
+                          {pending === `cancel-${job.id}` ? "Canceling..." : "Cancel"}
+                        </Button>
                       ) : null}
                     </div>
-                    {job.state === "queued" || job.state === "running" ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={pending !== null}
-                        onClick={() =>
-                          void sendJobAction(
-                            { action: "cancel", jobId: job.id },
-                            `cancel-${job.id}`,
-                          )
-                        }
-                      >
-                        {pending === `cancel-${job.id}` ? "Canceling." : "Cancel"}
-                      </Button>
-                    ) : null}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </PanelBody>
@@ -283,23 +267,24 @@ export function JobsWorkbench({
 
       <Panel>
         <PanelHeader
-          title="Scheduled discovery"
-          description="Disabled by default. Enabling requires explicit workspace consent."
+          title="Keep Radar fresh automatically"
+          description="Off by default. Scheduled searches only run while you have given consent."
         />
         <PanelBody>
           <p className="small muted" style={{ marginTop: 0 }}>
-            Current schedule: revision {initialSchedule.revision}
-            {initialSchedule.updatedAt
-              ? ` - updated ${formatDateTime(initialSchedule.updatedAt)}`
-              : " - not configured"}
-            {initialSchedule.nextRunAt
-              ? ` - next run ${formatDateTime(initialSchedule.nextRunAt)}`
-              : ""}
+            {initialSchedule.nextRunAt && enabled
+              ? `Next search: ${formatDateTime(initialSchedule.nextRunAt)}`
+              : "No automatic search is scheduled."}
             {initialSchedule.lastRunAt
-              ? ` - last run ${formatDateTime(initialSchedule.lastRunAt)}`
+              ? ` · Last search: ${formatDateTime(initialSchedule.lastRunAt)}`
               : ""}
           </p>
-          <form className="auth-form" onSubmit={handleSchedule}>
+          {!scheduleAvailable ? (
+            <p className="small muted">
+              Scheduled searches are not available on this deployment right now.
+            </p>
+          ) : null}
+          <form className="auth-form" onSubmit={saveSchedule}>
             <label className="small">
               <input
                 type="checkbox"
@@ -309,34 +294,37 @@ export function JobsWorkbench({
                   if (!event.target.checked) setEnabled(false);
                 }}
               />{" "}
-              I consent to scheduled discovery for this workspace.
+              I&apos;m happy for Prospect Radar to run these searches automatically for
+              this workspace.
             </label>
             <label className="small">
               <input
                 type="checkbox"
                 checked={enabled}
-                disabled={!consent}
+                disabled={!consent || !scheduleAvailable}
                 onChange={(event) => setEnabled(event.target.checked)}
               />{" "}
-              Enable the discovery schedule
+              Turn scheduled discovery on
             </label>
             <div className="field">
               <label className="field-label" htmlFor="schedule-interval">
-                Interval in seconds (300 to 604800)
+                Search frequency
               </label>
-              <input
+              <select
                 id="schedule-interval"
                 className="field-input"
-                type="number"
-                min={300}
-                max={604800}
                 value={intervalSeconds}
+                disabled={!scheduleAvailable}
                 onChange={(event) => setIntervalSeconds(event.target.value)}
-              />
+              >
+                {INTERVAL_OPTIONS.map((option) => (
+                  <option key={option.seconds} value={option.seconds}>{option.label}</option>
+                ))}
+              </select>
             </div>
             <div className="row">
               <Button type="submit" variant="primary" disabled={pending !== null}>
-                {pending === "schedule" ? "Saving." : "Save schedule"}
+                {pending === "schedule" ? "Saving..." : "Save schedule"}
               </Button>
             </div>
           </form>

@@ -1269,6 +1269,52 @@ export async function listStagingNotificationDeliveries(
   });
 }
 
+export type StagingNotificationItem = {
+  id: string;
+  opportunityId: string;
+  title: string;
+  matchReasons: string[];
+  status: string;
+  createdAt: string;
+};
+
+export async function listStagingNotificationItems(
+  pool: Pool,
+  tenant: PostgresTenantContext,
+  limit = 20,
+): Promise<StagingNotificationItem[]> {
+  const bounded = Math.max(1, Math.min(100, Math.trunc(limit)));
+  return withPostgresTransaction(pool, tenant, async (client) => {
+    const rows = await client.query<{
+      id: string;
+      opportunity_id: string;
+      title: string;
+      match_reasons_json: unknown;
+      status: string;
+      created_at: Date;
+    }>(
+      `SELECT id, opportunity_id, title, match_reasons_json, status, created_at
+         FROM notification_items
+        WHERE workspace_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT $2`,
+      [tenant.workspaceId, bounded],
+    );
+    return rows.rows.map((row) => ({
+      id: row.id,
+      opportunityId: row.opportunity_id,
+      title: row.title,
+      matchReasons: Array.isArray(row.match_reasons_json)
+        ? row.match_reasons_json.filter(
+            (reason): reason is string => typeof reason === "string",
+          )
+        : [],
+      status: row.status,
+      createdAt: row.created_at.toISOString(),
+    }));
+  });
+}
+
 export async function getStagingOutboxRow(
   client: PoolClient,
   workspaceId: string,

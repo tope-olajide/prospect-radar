@@ -76,6 +76,11 @@ GRANT SELECT, INSERT, UPDATE ON public.opportunities, public.opportunity_tracks
   TO pr_runtime;
 GRANT SELECT, INSERT ON public.source_observations TO pr_runtime;
 
+-- Customer pursuit decisions. Stage history is append-only; opportunities are
+-- not pipeline records and neither table is deletable by the runtime.
+GRANT SELECT, INSERT, UPDATE ON public.pipeline_records TO pr_runtime;
+GRANT SELECT, INSERT ON public.pipeline_stage_events TO pr_runtime;
+
 -- Slice 9 durable jobs and global worker leases. Tenant RLS plus the fenced
 -- lease token restrict every row operation; DELETE is intentionally absent.
 GRANT SELECT, INSERT, UPDATE ON public.jobs TO pr_runtime;
@@ -192,6 +197,14 @@ BEGIN
      OR NOT has_table_privilege('pr_runtime', 'public.opportunity_tracks', 'UPDATE')
      OR NOT has_table_privilege('pr_runtime', 'public.source_observations', 'INSERT') THEN
     RAISE EXCEPTION 'pr_runtime lost a required discovery write permission';
+  END IF;
+  IF NOT has_table_privilege('pr_runtime', 'public.pipeline_records', 'INSERT')
+     OR NOT has_table_privilege('pr_runtime', 'public.pipeline_records', 'UPDATE')
+     OR NOT has_table_privilege('pr_runtime', 'public.pipeline_stage_events', 'INSERT')
+     OR has_table_privilege('pr_runtime', 'public.pipeline_stage_events', 'UPDATE')
+     OR has_table_privilege('pr_runtime', 'public.pipeline_stage_events', 'DELETE')
+     OR has_table_privilege('pr_runtime', 'public.pipeline_records', 'DELETE') THEN
+    RAISE EXCEPTION 'pr_runtime has an invalid pipeline permission set';
   END IF;
   IF has_table_privilege('pr_runtime', 'public.sessions', 'DELETE')
      OR has_table_privilege('pr_runtime', 'public.auth_tokens', 'DELETE')

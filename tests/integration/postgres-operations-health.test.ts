@@ -77,7 +77,7 @@ describePg("Slice 11 operations health and recovery checks", () => {
     });
     expect(report.verified).toBe(true);
     expect(report.markerWorkspacePresent).toBe(true);
-    expect(report.schemaVersion).toBe("0017");
+    expect(report.schemaVersion).toBe("0018");
     expect(report.counts.workspaces).toBe(1);
     expect(report.dataLossWindowSeconds).toBe(60);
     expect(report.recoveryLagSeconds).not.toBeNull();

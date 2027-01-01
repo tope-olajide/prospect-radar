@@ -1,10 +1,48 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Panel, PanelBody, PanelHeader } from "@/components/ui";
-import type { StagingOutboxDetail } from "@/modules/notifications/postgres";
+import { formatDateTime } from "@/lib/workspace-format";
+import type {
+  StagingNotificationItem,
+  StagingOutboxDetail,
+} from "@/modules/notifications/postgres";
 import type { StagingTrackDto } from "@/modules/tracks/postgres";
+
+const DELIVERY_STATUS: Record<string, string> = {
+  queued: "Waiting to send",
+  sending: "Sending",
+  sent: "Sent",
+  failed: "Could not send",
+  canceled: "Canceled",
+  suppressed: "Paused",
+  pending: "Waiting to send",
+};
+
+const ITEM_STATUS: Record<string, string> = {
+  unread: "New",
+  queued: "Ready",
+  queued_digest: "In next digest",
+  sent: "Sent",
+  dismissed: "Dismissed",
+  read: "Read",
+};
+
+const TRACK_LABELS: Record<string, string> = {
+  career: "Career",
+  job: "Career",
+  client: "Client acquisition",
+  client_acquisition: "Client acquisition",
+  project: "Project discovery",
+};
+
+const ADDRESS_STATUS: Record<string, string> = {
+  unset: "No email saved",
+  pending: "Not verified",
+  verified: "Verified",
+};
 
 async function fetchCsrfToken(): Promise<string | null> {
   try {
@@ -37,17 +75,18 @@ type PublicSettings = {
 export function NotificationsWorkbench({
   initialSettings,
   initialDeliveries,
+  initialItems,
   tracks,
 }: {
   initialSettings: PublicSettings;
   initialDeliveries: StagingOutboxDetail[];
+  initialItems: StagingNotificationItem[];
   tracks: StagingTrackDto[];
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [email, setEmail] = useState(initialSettings.email ?? "");
   const [selectedTracks, setSelectedTracks] = useState<string[]>(initialSettings.trackIds);
   const [minFit, setMinFit] = useState(String(initialSettings.minFit));
   const [cadence, setCadence] = useState(initialSettings.cadence);
@@ -59,55 +98,6 @@ export function NotificationsWorkbench({
     setSelectedTracks((current) =>
       checked ? [...new Set([...current, id])] : current.filter((entry) => entry !== id),
     );
-  }
-
-  async function postNotification(body: Record<string, unknown>, pendingLabel: string) {
-    if (pending) return;
-    setPending(pendingLabel);
-    setMessage("");
-    setError("");
-    try {
-      const csrfToken = await fetchCsrfToken();
-      if (!csrfToken) {
-        setError("Unable to start the change. Please reload and try again.");
-        return;
-      }
-      const response = await fetch("/api/notifications", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": csrfToken,
-        },
-        body: JSON.stringify(body),
-      });
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
-      const data = (await response.json().catch(() => null)) as
-        | { error?: unknown; queuedOutboxId?: unknown; queued?: unknown; reason?: unknown }
-        | null;
-      if (!response.ok) {
-        setError(
-          typeof data?.error === "string" ? data.error : "The notification request failed.",
-        );
-        return;
-      }
-      if (body.action === "queue-alert") {
-        setMessage(
-          data?.queued
-            ? "Opportunity alert queued."
-            : `Alert not queued: ${String(data?.reason ?? "not eligible")}.`,
-        );
-      } else {
-        setMessage("Notification job queued. Run one job from the Jobs page to process it.");
-      }
-      router.refresh();
-    } catch {
-      setError("The notification request failed.");
-    } finally {
-      setPending(null);
-    }
   }
 
   async function handlePreferences(event: React.FormEvent) {
@@ -173,73 +163,65 @@ export function NotificationsWorkbench({
     <>
       <Panel>
         <PanelHeader
-          title="Owner email address"
-          description="Verification and opt-out links use single-use tokens stored only as hashes."
+          title="Opportunity alerts"
+          description="Opportunities that pass your alert preferences."
+        />
+        <PanelBody>
+          {initialItems.length === 0 ? (
+            <p className="small muted">
+              No opportunity alerts yet. They appear when a new opportunity matches
+              your preferences.
+            </p>
+          ) : (
+            <div className="stack-sm">
+              {initialItems.map((item) => (
+                <div key={item.id} className="panel" style={{ padding: "0.75rem" }}>
+                  <div className="row-between">
+                    <Link href={`/workspace/opportunities/${item.opportunityId}`}>
+                      <strong>{item.title}</strong>
+                    </Link>
+                    <span className="badge">
+                      {ITEM_STATUS[item.status] ?? "New"}
+                    </span>
+                  </div>
+                  <div className="small muted">{formatDateTime(item.createdAt)}</div>
+                  {item.matchReasons.length > 0 ? (
+                    <div className="small">{item.matchReasons.join(" · ")}</div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </PanelBody>
+      </Panel>
+
+      <Panel>
+        <PanelHeader
+          title="Email alerts"
+          description="Email delivery is not connected on this deployment. Nothing will be sent to your inbox yet."
         />
         <PanelBody>
           <p className="small" style={{ marginTop: 0 }}>
-            Status: <strong>{initialSettings.addressStatus}</strong>
-            {initialSettings.email ? ` - ${initialSettings.email}` : ""}
-            {initialSettings.suppressed
-              ? ` - suppressed (${initialSettings.suppressionReason ?? "delivery problem"})`
-              : ""}
+            {initialSettings.email
+              ? `Saved address: ${initialSettings.email} (${ADDRESS_STATUS[initialSettings.addressStatus] ?? "not verified"}).`
+              : "No email address is saved."}{" "}
+            In-app alerts above stay available without email.
           </p>
-          {error ? (
-            <p className="alert alert-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {message ? (
-            <p className="alert alert-success" role="status">
-              {message}
-            </p>
-          ) : null}
-          <form
-            className="auth-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void postNotification(
-                { action: "request-verification", email },
-                "verify",
-              );
-            }}
-          >
-            <div className="field">
-              <label className="field-label" htmlFor="notification-email">
-                Owner email
-              </label>
-              <input
-                id="notification-email"
-                className="field-input"
-                type="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </div>
-            <div className="row">
-              <Button type="submit" variant="primary" disabled={pending !== null}>
-                {pending === "verify" ? "Queueing." : "Queue verification email"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={pending !== null || initialSettings.addressStatus !== "verified"}
-                onClick={() => void postNotification({ action: "send-test" }, "test")}
-              >
-                {pending === "test" ? "Queueing." : "Queue test email"}
-              </Button>
-            </div>
-          </form>
         </PanelBody>
       </Panel>
 
       <Panel>
         <PanelHeader
           title="Alert preferences"
-          description="Verified address, current consent and no suppression are rechecked immediately before each send."
+          description="Choose which opportunities are worth an alert. These preferences apply to in-app alerts now and to email when it is connected."
         />
         <PanelBody>
+          {error ? (
+            <p className="alert alert-error" role="alert">{error}</p>
+          ) : null}
+          {message ? (
+            <p className="alert alert-success" role="status">{message}</p>
+          ) : null}
           <form className="auth-form" onSubmit={handlePreferences}>
             <div className="field">
               <label className="field-label" htmlFor="notification-cadence">
@@ -260,7 +242,7 @@ export function NotificationsWorkbench({
             </div>
             <div className="field">
               <label className="field-label" htmlFor="notification-minfit">
-                Minimum fit score (0 to 100)
+                Minimum keyword match score (0 to 100)
               </label>
               <input
                 id="notification-minfit"
@@ -285,7 +267,7 @@ export function NotificationsWorkbench({
             </div>
             <div className="field">
               <label className="field-label" htmlFor="notification-exclusions">
-                Exclusions (one per line or comma separated)
+                Companies or terms to leave out (one per line or comma separated)
               </label>
               <textarea
                 id="notification-exclusions"
@@ -296,7 +278,7 @@ export function NotificationsWorkbench({
               />
             </div>
             <fieldset className="field">
-              <legend className="field-label">Tracks</legend>
+              <legend className="field-label">Opportunity types</legend>
               {tracks.length === 0 ? (
                 <p className="small muted">No tracks are saved for this workspace.</p>
               ) : (
@@ -307,7 +289,7 @@ export function NotificationsWorkbench({
                       checked={selectedTracks.includes(track.id)}
                       onChange={(event) => toggleTrack(track.id, event.target.checked)}
                     />{" "}
-                    {track.type} {track.active ? "" : "(inactive)"}
+                    {TRACK_LABELS[track.type] ?? track.type} {track.active ? "" : "(off)"}
                   </label>
                 ))
               )}
@@ -318,7 +300,7 @@ export function NotificationsWorkbench({
                 checked={consent}
                 onChange={(event) => setConsent(event.target.checked)}
               />{" "}
-              Enable opportunity emails for the verified owner address.
+              Create opportunity alerts for these types.
             </label>
             <div className="row">
               <Button type="submit" variant="primary" disabled={pending !== null}>
@@ -331,32 +313,42 @@ export function NotificationsWorkbench({
 
       <Panel>
         <PanelHeader
-          title="Outbox deliveries"
-          description="Live email delivery is disabled unless configured and approved. No provider credential is stored."
+          title="Email history"
+          description="What has happened to each email. Email is not connected on this deployment yet."
         />
         <PanelBody>
           {initialDeliveries.length === 0 ? (
-            <p className="small muted">No notification delivery rows exist yet.</p>
+            <p className="small muted">No email attempts yet.</p>
           ) : (
             <div className="stack-sm">
               {initialDeliveries.map((delivery) => (
                 <div key={delivery.id} className="panel" style={{ padding: "0.75rem" }}>
-                  <strong>{delivery.purpose}</strong>{" "}
-                  <span className="small muted">{delivery.status}</span>
-                  <div className="small muted">
-                    Mode: {delivery.deliveryMode ?? "not sent"} - attempts{" "}
-                    {delivery.attemptCount} - created{" "}
-                    {new Date(delivery.createdAt).toLocaleString()}
+                  <div className="row-between">
+                    <strong>
+                      {delivery.purpose === "alert"
+                        ? "Opportunity alert"
+                        : delivery.purpose === "digest"
+                          ? "Daily digest"
+                          : delivery.purpose === "test"
+                            ? "Test email"
+                            : "Email verification"}
+                    </strong>
+                    <span className="badge">
+                      {delivery.deliveryMode === "mocked"
+                        ? "Not sent"
+                        : DELIVERY_STATUS[delivery.status] ?? "Updated"}
+                    </span>
                   </div>
-                  {delivery.lastErrorCode ? (
+                  <div className="small muted">
+                    Created {formatDateTime(delivery.createdAt)}
+                  </div>
+                  {delivery.deliveryMode === "mocked" ? (
                     <div className="small">
-                      Last error: {delivery.lastErrorCode}
-                      {delivery.lastError ? ` - ${delivery.lastError}` : ""}
+                      Email delivery was not connected, so this message was not sent.
                     </div>
-                  ) : null}
-                  {delivery.providerMessageId ? (
-                    <div className="small muted">
-                      Delivery reference: {delivery.providerMessageId}
+                  ) : delivery.lastErrorCode ? (
+                    <div className="small">
+                      The email could not be sent. Try again later.
                     </div>
                   ) : null}
                 </div>

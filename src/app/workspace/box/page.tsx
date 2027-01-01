@@ -3,7 +3,6 @@ import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { requireStagingPageSession } from "@/lib/stage-session";
 import { readStagingWorkspace } from "@/modules/auth/postgres";
 import {
-  BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE,
   boxStagingConfigured,
   boxWorkspaceAccessMode,
   listStagingBoxConnections,
@@ -25,16 +24,16 @@ export default async function StagingBoxPage() {
         <header className="page-header">
           <div>
             <p className="eyebrow">Prospect Radar</p>
-            <h1>Box connections</h1>
+            <h1>Box</h1>
             <p>
-              Box is optional. Connect your own Box account only when you want Prospect
-              Radar to read documents from it. Choose the folders {workspace.name} approves,
-              and import only the files you select. Access is read-only.
+              Box is optional. Connect it when you want to bring documents into{" "}
+              {workspace.name}&apos;s evidence. You choose the folders and files Prospect
+              Radar can read. Access is read-only.
             </p>
           </div>
           <div className="row">
-            <a href="/workspace/profile">Profile and tracks</a>
-            <a href="/workspace/records">Imported records</a>
+            <a href="/workspace/evidence">Evidence</a>
+            <a href="/workspace/profile">Profile</a>
           </div>
         </header>
 
@@ -50,15 +49,10 @@ export default async function StagingBoxPage() {
         ) : restricted ? (
           <section className="panel">
             <div className="panel-body stack-sm">
-              <h2 style={{ marginTop: 0 }}>Personal Box connections are not available yet</h2>
+              <h2 style={{ marginTop: 0 }}>Box is not available for this workspace yet</h2>
               <p className="small muted" style={{ margin: 0 }}>
-                {BOX_SHARED_CONNECTOR_RESTRICTED_MESSAGE}
-              </p>
-              <p className="small muted" style={{ margin: 0 }}>
-                The shared Box workspace is reserved for the operator&apos;s trusted workspace.
-                Customer workspaces cannot use it. You can continue using manual profile and
-                evidence entry, and connect your own Box account here once personal OAuth is
-                enabled for this deployment.
+                You can still add evidence and profile details yourself. Box will appear
+                here when a connection is available for {workspace.name}.
               </p>
             </div>
           </section>

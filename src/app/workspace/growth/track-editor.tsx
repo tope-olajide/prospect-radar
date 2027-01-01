@@ -62,7 +62,7 @@ const COPY: Record<TrackType, { title: string; description: string }> = {
   career: { title: "Career", description: "Roles, working style and the offer that makes a move worthwhile." },
   client: { title: "Client acquisition", description: "The industries, buyers and services that make a good client fit." },
   project: { title: "Project discovery", description: "Project types, budget range and the capacity you can offer." },
-  growth: { title: "Growth", description: "The skills and domains you want to develop deliberately." },
+  growth: { title: "Learning and growth", description: "The skills and domains you want to develop deliberately." },
 };
 
 type TrackInput = {
@@ -170,7 +170,11 @@ export function TrackEditor({ tracks }: { tracks: TrackInput[] }) {
         setError(typeof data?.error === "string" ? data.error : "Unable to save this track.");
         return;
       }
-      setMessage(`${COPY[selected].title} track saved. Discoveries will use these preferences.`);
+      setMessage(
+        selected === "growth"
+          ? "Learning and growth preferences saved."
+          : `${COPY[selected].title} preferences saved. Future discoveries will use them.`,
+      );
       router.refresh();
     } catch {
       setError("Unable to save this track.");
@@ -243,8 +247,9 @@ export function TrackEditor({ tracks }: { tracks: TrackInput[] }) {
             </button>
           </div>
           <p className="muted small">
-            Turning a track on confirms it can be used for discovery. Career, client and
-            project tracks feed the radar; growth stays as your own development direction.
+            Turning a track on allows it to be used for discovery. Career, client and
+            project tracks feed the radar; learning and growth stays as your own
+            development direction.
           </p>
         </div>
       </section>

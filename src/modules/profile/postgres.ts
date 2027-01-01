@@ -181,6 +181,7 @@ export async function createStagingProposedFactsWithClient(
   client: PoolClient,
   tenant: PostgresTenantContext,
   facts: Array<{ type: string; key: string; value: unknown; confidence: number }>,
+  options?: { evidenceItemId?: string | null },
 ): Promise<StagingProfileFactDto[]> {
   if (facts.length === 0) return [];
   const profile = await client.query<{ id: string }>(
@@ -196,7 +197,7 @@ export async function createStagingProposedFactsWithClient(
          (id, workspace_id, profile_id, type, key, value_json, source_type,
           evidence_item_id, legacy_evidence_item_id, confidence, status,
           confirmed_at, checked_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'gemini', NULL, NULL, $7, 'proposed', NULL, $8)
+       VALUES ($1, $2, $3, $4, $5, $6, 'gemini', $9, NULL, $7, 'proposed', NULL, $8)
        RETURNING ${FACT_COLUMNS}`,
       [
         randomUUID(),
@@ -207,6 +208,7 @@ export async function createStagingProposedFactsWithClient(
         JSON.stringify(fact.value),
         String(fact.confidence),
         now,
+        options?.evidenceItemId ?? null,
       ],
     );
     inserted.push(toFactDto(result.rows[0]));

@@ -5,8 +5,6 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Bell,
-  BriefcaseBusiness,
-  Building2,
   ChevronRight,
   FilePenLine,
   FolderKanban,
@@ -19,10 +17,11 @@ import {
   Radar,
   Search,
   Settings,
-  TrendingUp,
+  SlidersHorizontal,
   UserRound,
   Workflow,
   X,
+  Activity,
 } from "lucide-react";
 import { LogoutButton } from "@/components/pg/logout-button";
 
@@ -40,16 +39,15 @@ type NavGroup = {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Discover",
+    label: "Opportunities",
     items: [
       { href: "/workspace", label: "Overview", icon: LayoutDashboard, hint: "Your daily desk" },
       { href: "/workspace/radar", label: "Radar", icon: Radar, hint: "Find and qualify opportunities" },
       { href: "/workspace/pipeline", label: "Pipeline", icon: Workflow, hint: "Move work forward" },
-      { href: "/workspace/growth", label: "Growth", icon: TrendingUp, hint: "Positioning and proof" },
     ],
   },
   {
-    label: "Prepare",
+    label: "Working desk",
     items: [
       { href: "/workspace/preparation", label: "Preparation", icon: FilePenLine, hint: "Build submissions" },
       { href: "/workspace/approvals", label: "Approvals", icon: ListChecks, hint: "Review before sending" },
@@ -58,17 +56,12 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: "Operate",
-    items: [
-      { href: "/workspace/jobs", label: "Jobs & automation", icon: BriefcaseBusiness, hint: "Runs and schedules" },
-      { href: "/workspace/records", label: "Records", icon: Building2, hint: "Underlying workspace records" },
-      { href: "/workspace/notifications", label: "Notifications", icon: Bell, hint: "Alerts and preferences" },
-    ],
-  },
-  {
     label: "Account",
     items: [
+      { href: "/workspace/jobs", label: "Discovery activity", icon: Activity, hint: "Runs and schedules" },
+      { href: "/workspace/notifications", label: "Notifications", icon: Bell, hint: "Alerts and preferences" },
       { href: "/workspace/profile", label: "Profile", icon: UserRound, hint: "Facts and tracks" },
+      { href: "/workspace/growth", label: "Opportunity preferences", icon: SlidersHorizontal, hint: "What you are looking for" },
       { href: "/workspace/settings", label: "Settings", icon: Settings, hint: "Workspace controls" },
     ],
   },
@@ -78,13 +71,12 @@ const PAGE_TITLES: Record<string, string> = {
   "/workspace": "Overview",
   "/workspace/radar": "Opportunity Radar",
   "/workspace/pipeline": "Pipeline",
-  "/workspace/growth": "Growth",
+  "/workspace/growth": "Opportunity preferences",
   "/workspace/preparation": "Preparation",
   "/workspace/approvals": "Approvals",
   "/workspace/evidence": "Evidence",
   "/workspace/box": "Box",
-  "/workspace/jobs": "Jobs & automation",
-  "/workspace/records": "Records",
+  "/workspace/jobs": "Discovery activity",
   "/workspace/notifications": "Notifications",
   "/workspace/profile": "Profile",
   "/workspace/settings": "Settings",

@@ -639,18 +639,24 @@ describePg("PostgreSQL Slice 8 budgets, reservations and idempotency", () => {
       [owner.session.workspaceId],
     );
     const reset = await getGeminiStatus(runtime.pool, owner.session);
+    // When the daily reset crosses a UTC month boundary, the monthly counter
+    // legitimately resets too. Keep the assertion honest at that boundary.
+    const sameMonth = await isolated.pool.query<{ same_month: boolean }>(
+      `SELECT date_trunc('month', now()) = date_trunc('month', now() - interval '2 days') AS same_month`,
+    );
+    const monthlyPersisted = sameMonth.rows[0]?.same_month === true;
     expect(
       Object.fromEntries(
         reset.budgets.map((item) => [item.period, item.usedUnits]),
       ),
-    ).toEqual({ daily: 0, monthly: 1, total: 1 });
+    ).toEqual({ daily: 0, monthly: monthlyPersisted ? 1 : 0, total: 1 });
     expect(reset.blockedReason).toBeNull();
     await expect(run()).resolves.toMatchObject({ replayed: false });
     expect(calls).toBe(2);
     const after = await getGeminiStatus(runtime.pool, owner.session);
     expect(
       Object.fromEntries(after.budgets.map((item) => [item.period, item.usedUnits])),
-    ).toEqual({ daily: 1, monthly: 2, total: 2 });
+    ).toEqual({ daily: 1, monthly: monthlyPersisted ? 2 : 1, total: 2 });
   });
 
   it("resets monthly usage on the next UTC month but keeps lifetime usage", async () => {

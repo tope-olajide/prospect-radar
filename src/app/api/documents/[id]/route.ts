@@ -2,13 +2,32 @@ import { z } from "zod";
 import { getPostgresStagingPool } from "@/db/postgres/pool";
 import { hasValidStageCsrf, stageJson } from "@/lib/stage-http";
 import { getStagingSessionFromRequest } from "@/lib/stage-session";
-import { approveWorkspaceDocument, saveWorkspaceDocument } from "@/modules/workspace/postgres";
+import {
+  reviewWorkspaceDocument,
+  saveWorkspaceDocument,
+  WorkspaceDocumentRevisionConflictError,
+  type WorkspaceDocumentReviewDecision,
+} from "@/modules/workspace/postgres";
 
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("save"), content: z.string().min(1).max(200000) }).strict(),
-  z.object({ action: z.literal("approve"), note: z.string().trim().max(2000).optional() }).strict(),
+  z.object({
+    action: z.literal("approve"),
+    revision: z.number().int().positive(),
+    note: z.string().trim().max(2000).optional(),
+  }).strict(),
+  z.object({
+    action: z.literal("reject"),
+    revision: z.number().int().positive(),
+    note: z.string().trim().min(1).max(2000),
+  }).strict(),
+  z.object({
+    action: z.literal("request_changes"),
+    revision: z.number().int().positive(),
+    note: z.string().trim().min(1).max(2000),
+  }).strict(),
 ]);
 
 export async function PATCH(
@@ -25,18 +44,36 @@ export async function PATCH(
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return stageJson({ error: "Check the document action and try again" }, 422);
   try {
-    const result =
-      parsed.data.action === "save"
-        ? await saveWorkspaceDocument(getPostgresStagingPool(), session, id, parsed.data.content)
-        : await approveWorkspaceDocument(
-            getPostgresStagingPool(),
-            session,
-            id,
-            parsed.data.note ?? null,
-          );
+    let result: { revision: number; status: string; revisionId?: string } | null;
+    if (parsed.data.action === "save") {
+      result = await saveWorkspaceDocument(
+        getPostgresStagingPool(),
+        session,
+        id,
+        parsed.data.content,
+      );
+    } else {
+      const decision: WorkspaceDocumentReviewDecision =
+        parsed.data.action === "approve"
+          ? "approve"
+          : parsed.data.action === "reject"
+            ? "reject"
+            : "request_changes";
+      result = await reviewWorkspaceDocument(
+        getPostgresStagingPool(),
+        session,
+        id,
+        parsed.data.revision,
+        decision,
+        parsed.data.note ?? null,
+      );
+    }
     if (!result) return stageJson({ error: "Document not found" }, 404);
     return stageJson(result);
   } catch (error) {
+    if (error instanceof WorkspaceDocumentRevisionConflictError) {
+      return stageJson({ error: error.message, code: "REVISION_CONFLICT" }, 409);
+    }
     if (error instanceof Error && /content cannot be empty|content is too long/.test(error.message)) {
       return stageJson({ error: error.message }, 422);
     }

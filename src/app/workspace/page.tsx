@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
-  BriefcaseBusiness,
   FileCheck2,
   Library,
   Radar,
@@ -14,10 +13,10 @@ import {
   documentLabel,
   formatCount,
   formatDate,
-  formatDateTime,
   scoreLabel,
   stageLabel,
 } from "@/lib/workspace-format";
+import { matchLabel } from "@/modules/discovery/scoring";
 import {
   getWorkspaceOverview,
   type WorkspaceOverview,
@@ -34,6 +33,45 @@ export default async function WorkspaceOverviewPage() {
   const overview = await getWorkspaceOverview(getPostgresStagingPool(), session);
   const featured = topOpportunity(overview);
   const pendingDocuments = overview.documents.slice(0, 3);
+
+  const setupSteps = [
+    {
+      done: overview.profileScore >= 100,
+      title: "Finish your profile",
+      body: "Add the experience and details you want opportunities to be matched against.",
+      href: "/workspace/profile",
+      action: "Open profile",
+    },
+    {
+      done: overview.counts.confirmedFacts > 0,
+      title: "Confirm your evidence",
+      body: "Only facts you have confirmed are used when preparing documents.",
+      href: "/workspace/evidence",
+      action: "Review evidence",
+    },
+    {
+      done: overview.counts.activeTracks > 0,
+      title: "Choose what you are looking for",
+      body: "Turn on Career, Client acquisition or Project discovery preferences.",
+      href: "/workspace/growth",
+      action: "Set preferences",
+    },
+    {
+      done: overview.counts.opportunities > 0,
+      title: "Find your first opportunities",
+      body: "Run a search from Discovery activity and review what reaches Radar.",
+      href: "/workspace/jobs",
+      action: "Open discovery",
+    },
+    {
+      done: overview.counts.savedToPipeline > 0,
+      title: "Save an opportunity to your pipeline",
+      body: "Track what you are pursuing so you always know the next action.",
+      href: "/workspace/radar",
+      action: "Open Radar",
+    },
+  ];
+  const nextSteps = setupSteps.filter((step) => !step.done).slice(0, 3);
 
   return (
     <div className="page-stack">
@@ -53,40 +91,69 @@ export default async function WorkspaceOverviewPage() {
           </Link>
           <Link className="btn" href="/workspace/preparation">
             <FileCheck2 size={16} aria-hidden="true" />
-            Review preparation
+            Prepare a document
           </Link>
         </div>
       </header>
 
       <section aria-label="Workspace summary" className="pg-metrics">
         <Link className="panel metric-card" href="/workspace/radar">
-          <span className="pg-metric-kicker">High-fit opportunities</span>
-          <strong>{formatCount(overview.counts.highFitOpportunities)}</strong>
-          <span className="muted small">Out of {formatCount(overview.counts.opportunities)} on the radar</span>
+          <span className="pg-metric-kicker">Strong matches</span>
+          <strong>{formatCount(overview.counts.strongMatches)}</strong>
+          <span className="muted small">
+            Keyword score 70+ out of {formatCount(overview.counts.opportunities)} on Radar
+          </span>
         </Link>
         <Link className="panel metric-card" href="/workspace/pipeline">
-          <span className="pg-metric-kicker">Active opportunities</span>
-          <strong>{formatCount(overview.counts.activeOpportunities)}</strong>
-          <span className="muted small">Open across every track</span>
+          <span className="pg-metric-kicker">Saved to pipeline</span>
+          <strong>{formatCount(overview.counts.savedToPipeline)}</strong>
+          <span className="muted small">Opportunities you are pursuing</span>
         </Link>
         <Link className="panel metric-card" href="/workspace/evidence">
           <span className="pg-metric-kicker">Evidence files</span>
           <strong>{formatCount(overview.counts.evidenceFiles)}</strong>
-          <span className="muted small">{formatCount(overview.counts.confirmedFacts)} confirmed profile facts</span>
+          <span className="muted small">
+            {formatCount(overview.counts.confirmedFacts)} confirmed profile{" "}
+            {overview.counts.confirmedFacts === 1 ? "fact" : "facts"}
+          </span>
         </Link>
-        <Link className="panel metric-card" href="/workspace/preparation">
+        <Link className="panel metric-card" href="/workspace/approvals">
           <span className="pg-metric-kicker">Waiting for approval</span>
           <strong>{formatCount(overview.counts.pendingDocuments)}</strong>
-          <span className="muted small">Generated documents not sent</span>
+          <span className="muted small">Latest document revisions not yet approved</span>
         </Link>
       </section>
+
+      {nextSteps.length > 0 ? (
+        <section className="panel" aria-labelledby="next-steps-heading">
+          <div className="panel-header">
+            <div>
+              <p className="eyebrow">Start here</p>
+              <h2 id="next-steps-heading">Next steps on your desk</h2>
+            </div>
+          </div>
+          <div className="panel-body">
+            <div className="pg-action-list">
+              {nextSteps.map((step) => (
+                <Link className="pg-action-row" key={step.title} href={step.href}>
+                  <span>
+                    <strong>{step.title}</strong>
+                    <span className="muted small">{step.body}</span>
+                  </span>
+                  <span className="small">{step.action}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <div className="overview-grid">
         <section className="panel" aria-labelledby="priority-opportunities-heading">
           <div className="panel-header">
             <div>
               <p className="eyebrow">Focus</p>
-              <h2 id="priority-opportunities-heading">Priority opportunities</h2>
+              <h2 id="priority-opportunities-heading">Top opportunities</h2>
             </div>
             <Link className="fd-row-link" href="/workspace/radar">
               View all <ArrowUpRight size={15} aria-hidden="true" />
@@ -117,8 +184,12 @@ export default async function WorkspaceOverviewPage() {
                     </span>
                     <span className="badge">{stageLabel(opportunity.stage)}</span>
                     <span className="pg-opportunity-score">
-                      <strong>{scoreLabel(opportunity.score)}</strong>
-                      <span>fit</span>
+                      <strong>{matchLabel(opportunity.score)}</strong>
+                      <span>
+                        {opportunity.score === null
+                          ? "no score"
+                          : `${scoreLabel(opportunity.score)} / 100`}
+                      </span>
                     </span>
                   </Link>
                 ))}
@@ -170,21 +241,27 @@ export default async function WorkspaceOverviewPage() {
           <section className="panel" aria-labelledby="featured-opportunity-heading">
             <div className="panel-header">
               <div>
-                <p className="eyebrow">Highest fit</p>
-                <h2 id="featured-opportunity-heading">Lead opportunity</h2>
+                <p className="eyebrow">Highest keyword score</p>
+                <h2 id="featured-opportunity-heading">Top opportunity</h2>
               </div>
             </div>
             <div className="panel-body">
               {featured ? (
                 <div className="pg-featured-opportunity">
-                  <div className="badge">{stageLabel(featured.stage)}</div>
+                  <div className="badge">{matchLabel(featured.score)}</div>
                   <h3>{featured.title}</h3>
                   <p>{featured.organization ?? "Independent"} · {featured.source}</p>
                   <div className="pg-feature-meta">
-                    <span><strong>{scoreLabel(featured.score)}</strong> fit score</span>
+                    <span>
+                      <strong>{scoreLabel(featured.score)}</strong> / 100 keyword screen
+                    </span>
                     <span><strong>{formatCount(featured.sourceCount)}</strong> sources</span>
                   </div>
-                  {featured.nextAction ? <p className="muted small">{featured.nextAction}</p> : null}
+                  {featured.explanation ? (
+                    <p className="muted small">{featured.explanation}</p>
+                  ) : (
+                    <p className="muted small">This opportunity has not been scored yet.</p>
+                  )}
                   <Link
                     className="btn btn-primary"
                     href={`/workspace/opportunities/${featured.id}`}
@@ -193,66 +270,11 @@ export default async function WorkspaceOverviewPage() {
                   </Link>
                 </div>
               ) : (
-                <p className="muted">Qualified opportunities will appear here once your radar has some signal.</p>
+                <p className="muted">Opportunities will appear here once discovery has some results.</p>
               )}
             </div>
           </section>
         </div>
-      </div>
-
-      <div className="overview-grid">
-        <section className="panel" aria-labelledby="profile-readiness-heading">
-          <div className="panel-header">
-            <div>
-              <p className="eyebrow">Foundation</p>
-              <h2 id="profile-readiness-heading">Profile readiness</h2>
-            </div>
-            <Link className="fd-row-link" href="/workspace/profile">Edit profile</Link>
-          </div>
-          <div className="panel-body">
-            <div className="pg-progress" aria-label={`Profile ${overview.profileScore}% complete`}>
-              <span style={{ width: `${overview.profileScore}%` }} />
-            </div>
-            <p className="muted small">
-              {overview.profileScore}% ready · {formatCount(overview.counts.activeTracks)} active {overview.counts.activeTracks === 1 ? "track" : "tracks"} · {formatCount(overview.counts.confirmedFacts)} confirmed facts
-            </p>
-            <Link className="btn" href="/workspace/profile">Finish profile</Link>
-          </div>
-        </section>
-
-        <section className="panel" aria-labelledby="automation-heading">
-          <div className="panel-header">
-            <div>
-              <p className="eyebrow">Automation</p>
-              <h2 id="automation-heading">Latest runs</h2>
-            </div>
-            <Link className="fd-row-link" href="/workspace/jobs">Jobs &amp; history</Link>
-          </div>
-          <div className="panel-body">
-            {overview.runs.length === 0 ? (
-              <div className="pg-quiet-state">
-                <BriefcaseBusiness size={18} aria-hidden="true" />
-                <span>No discovery or preparation runs recorded.</span>
-              </div>
-            ) : (
-              <div className="pg-run-list">
-                {overview.runs.map((run) => (
-                  <div className="pg-run-row" key={run.id}>
-                    <span className={`pg-run-dot pg-run-dot-${run.status}`} aria-hidden="true" />
-                    <span>
-                      <strong>{run.kind.replaceAll("_", " ")}</strong>
-                      <span className="muted small">{formatDateTime(run.createdAt)}</span>
-                    </span>
-                    <span className="badge">{run.status.replaceAll("_", " ")}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            {overview.counts.queuedJobs > 0 ? (
-              <p className="muted small">{formatCount(overview.counts.queuedJobs)} job(s) queued for the worker.</p>
-            ) : null}
-          </div>
-        </section>
       </div>
 
       <section className="panel pg-callout" aria-labelledby="evidence-foundation-heading">
@@ -260,8 +282,8 @@ export default async function WorkspaceOverviewPage() {
           <p className="eyebrow">Evidence first</p>
           <h2 id="evidence-foundation-heading">Make every claim traceable</h2>
           <p>
-            Keep source material close to the opportunity. If a claim cannot be supported by
-            evidence, the preparation workspace will mark it as a gap instead of inventing it.
+            Keep source material close to the opportunity. Only confirmed facts are used
+            when preparing a document, so gaps stay visible instead of being invented.
           </p>
         </div>
         <div className="fd-page-actions">
@@ -270,8 +292,7 @@ export default async function WorkspaceOverviewPage() {
             Open evidence
           </Link>
           <Link className="btn" href="/workspace/box">
-            <BriefcaseBusiness size={16} aria-hidden="true" />
-            Check Box
+            Connect Box
           </Link>
         </div>
       </section>

@@ -510,6 +510,7 @@ export async function extractStagingProfileWithGemini(
     description: string;
     requestId: string;
     signal?: AbortSignal;
+    evidenceItemId?: string | null;
   },
 ): Promise<GeminiExtractionResultDto> {
   if (!geminiStagingEnabled()) {
@@ -611,6 +612,7 @@ export async function extractStagingProfileWithGemini(
       client,
       tenant,
       facts,
+      { evidenceItemId: input.evidenceItemId ?? null },
     );
     await client.query(
       `INSERT INTO gemini_request_results (workspace_id, request_id, facts_json)

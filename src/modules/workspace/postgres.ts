@@ -7,8 +7,8 @@ import {
 
 export type WorkspaceOverviewCounts = {
   opportunities: number;
-  activeOpportunities: number;
-  highFitOpportunities: number;
+  strongMatches: number;
+  savedToPipeline: number;
   evidenceFiles: number;
   confirmedFacts: number;
   pendingDocuments: number;
@@ -41,6 +41,9 @@ export type WorkspaceOpportunitySummary = WorkspaceOverviewOpportunity & {
   sourceCount: number;
   signalCount: number;
   createdAt: string;
+  explanation: string | null;
+  compensation: unknown;
+  pipelineStage: string | null;
 };
 
 export type WorkspaceOverviewRun = {
@@ -111,8 +114,8 @@ export type WorkspaceOpportunityDetail = WorkspaceOpportunitySummary & {
 
 type OverviewCountsRow = {
   opportunities: number;
-  active_opportunities: number;
-  high_fit_opportunities: number;
+  strong_matches: number;
+  saved_to_pipeline: number;
   evidence_files: number;
   confirmed_facts: number;
   pending_documents: number;
@@ -143,6 +146,9 @@ type OpportunityRow = {
   url: string;
   source_count: number;
   signal_count: number;
+  explanation: string | null;
+  compensation: unknown;
+  pipeline_stage: string | null;
 };
 
 type RunRow = {
@@ -188,6 +194,9 @@ function opportunitySummary(row: OpportunityRow): WorkspaceOpportunitySummary {
     url: row.url,
     sourceCount: row.source_count,
     signalCount: row.signal_count,
+    explanation: row.explanation,
+    compensation: row.compensation,
+    pipelineStage: row.pipeline_stage,
   };
 }
 
@@ -202,10 +211,10 @@ export async function getWorkspaceOverview(
           `SELECT
              (SELECT count(*)::int FROM opportunities WHERE workspace_id = $1) AS opportunities,
              (SELECT count(*)::int FROM opportunities
-               WHERE workspace_id = $1 AND status NOT IN ('archived', 'dismissed', 'closed')) AS active_opportunities,
-             (SELECT count(*)::int FROM opportunities
-               WHERE workspace_id = $1 AND potential_fit = true
-                 AND status NOT IN ('archived', 'dismissed', 'closed')) AS high_fit_opportunities,
+               WHERE workspace_id = $1 AND score >= 70
+                 AND status NOT IN ('archived', 'dismissed', 'closed')) AS strong_matches,
+             (SELECT count(*)::int FROM pipeline_records
+               WHERE workspace_id = $1) AS saved_to_pipeline,
              (SELECT count(*)::int FROM evidence_files WHERE workspace_id = $1) AS evidence_files,
              (SELECT count(*)::int FROM profile_facts
                WHERE workspace_id = $1 AND status = 'confirmed') AS confirmed_facts,
@@ -230,6 +239,9 @@ export async function getWorkspaceOverview(
           `SELECT o.id, o.title, o.organization, o.source, o.type, o.status, o.stage,
                   o.priority, o.potential_fit, o.score, o.next_action, o.deadline_at,
                   o.updated_at, o.created_at, o.location, o.work_mode, o.url,
+                  o.explanation, o.compensation_json AS compensation,
+                  (SELECT r.stage FROM pipeline_records r
+                    WHERE r.workspace_id = o.workspace_id AND r.opportunity_id = o.id) AS pipeline_stage,
                   (SELECT count(*)::int FROM source_observations s
                     WHERE s.workspace_id = o.workspace_id AND s.opportunity_id = o.id) AS source_count,
                   (SELECT count(*)::int FROM business_signals b
@@ -288,8 +300,8 @@ export async function getWorkspaceOverview(
     return {
       counts: {
         opportunities: counts.opportunities,
-        activeOpportunities: counts.active_opportunities,
-        highFitOpportunities: counts.high_fit_opportunities,
+        strongMatches: counts.strong_matches,
+        savedToPipeline: counts.saved_to_pipeline,
         evidenceFiles: counts.evidence_files,
         confirmedFacts: counts.confirmed_facts,
         pendingDocuments: counts.pending_documents,
@@ -318,6 +330,9 @@ export async function getWorkspaceOverview(
 const OPPORTUNITY_COLUMNS = `o.id, o.title, o.organization, o.source, o.type, o.status,
   o.stage, o.priority, o.potential_fit, o.score, o.next_action, o.deadline_at,
   o.updated_at, o.created_at, o.location, o.work_mode, o.url,
+  o.explanation, o.compensation_json AS compensation,
+  (SELECT r.stage FROM pipeline_records r
+    WHERE r.workspace_id = o.workspace_id AND r.opportunity_id = o.id) AS pipeline_stage,
   (SELECT count(*)::int FROM source_observations s
     WHERE s.workspace_id = o.workspace_id AND s.opportunity_id = o.id) AS source_count,
   (SELECT count(*)::int FROM business_signals b
@@ -679,6 +694,21 @@ export async function listWorkspaceEvidence(
 }
 
 
+export type WorkspaceDocumentRevision = {
+  id: string;
+  version: number;
+  status: string;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+};
+
+export type WorkspaceDocumentFact = {
+  id: string;
+  key: string;
+  type: string;
+};
+
 export type WorkspaceDocument = {
   id: string;
   type: string;
@@ -688,6 +718,8 @@ export type WorkspaceDocument = {
   opportunityId: string | null;
   opportunityTitle: string | null;
   factCount: number;
+  facts: WorkspaceDocumentFact[];
+  revisions: WorkspaceDocumentRevision[];
   createdAt: string;
   updatedAt: string;
 };
@@ -715,6 +747,8 @@ export async function listWorkspaceDocuments(
       opportunity_id: string | null;
       opportunity_title: string | null;
       fact_count: number;
+      facts: WorkspaceDocumentFact[] | null;
+      revisions: WorkspaceDocumentRevision[] | null;
       created_at: Date;
       updated_at: Date;
     }>(
@@ -722,6 +756,26 @@ export async function listWorkspaceDocuments(
               o.title AS opportunity_title,
               (SELECT count(*)::int FROM generated_document_facts f
                 WHERE f.workspace_id = d.workspace_id AND f.document_id = d.id) AS fact_count,
+              (SELECT COALESCE(json_agg(json_build_object(
+                         'id', f.id, 'key', f.key, 'type', f.type
+                       ) ORDER BY f.key), '[]'::json)
+                 FROM generated_document_facts link
+                 JOIN profile_facts f
+                   ON f.workspace_id = link.workspace_id
+                  AND f.id = link.profile_fact_id
+                WHERE link.workspace_id = d.workspace_id
+                  AND link.document_id = d.id) AS facts,
+              (SELECT COALESCE(json_agg(json_build_object(
+                         'id', r.id,
+                         'version', r.version,
+                         'status', r.status,
+                         'reviewNote', r.review_note,
+                         'reviewedAt', r.reviewed_at,
+                         'createdAt', r.created_at
+                       ) ORDER BY r.version DESC), '[]'::json)
+                 FROM document_revisions r
+                WHERE r.workspace_id = d.workspace_id
+                  AND r.document_id = d.id) AS revisions,
               d.created_at, d.updated_at
          FROM generated_documents d
          LEFT JOIN opportunities o
@@ -740,6 +794,14 @@ export async function listWorkspaceDocuments(
       opportunityId: row.opportunity_id,
       opportunityTitle: row.opportunity_title,
       factCount: row.fact_count,
+      facts: row.facts ?? [],
+      revisions: (row.revisions ?? []).map((revision) => ({
+        ...revision,
+        reviewedAt: revision.reviewedAt
+          ? new Date(revision.reviewedAt).toISOString()
+          : null,
+        createdAt: new Date(revision.createdAt).toISOString(),
+      })),
       createdAt: row.created_at.toISOString(),
       updatedAt: row.updated_at.toISOString(),
     }));
@@ -851,6 +913,24 @@ export async function createWorkspaceManualDocument(
        VALUES ($1, $2, $3, $4, $5, 'manual-1', 1, $6, 'draft', $7, $7, '{}'::jsonb)`,
       [documentId, tenant.workspaceId, input.opportunityId, packetId, documentType, content, now],
     );
+    const revisionId = crypto.randomUUID();
+    await client.query(
+      `INSERT INTO document_revisions
+         (id, workspace_id, document_id, version, content, status, created_at,
+          prompt_version, evidence_refs_json, content_hash, review_note, reviewed_at,
+          legacy_record_json)
+       VALUES ($1, $2, $3, 1, $4, 'draft', $5, 'manual-template', $6::jsonb, $7,
+               NULL, NULL, '{}'::jsonb)`,
+      [
+        revisionId,
+        tenant.workspaceId,
+        documentId,
+        content,
+        now,
+        JSON.stringify(facts.rows.map((fact) => fact.id)),
+        crypto.createHash("sha256").update(content).digest("hex"),
+      ],
+    );
     for (const fact of facts.rows) {
       await client.query(
         `INSERT INTO generated_document_facts (document_id, profile_fact_id, workspace_id, legacy_record_json)
@@ -868,6 +948,21 @@ export async function createWorkspaceManualDocument(
       opportunityId: opportunityRow.id,
       opportunityTitle: opportunityRow.title,
       factCount: facts.rows.length,
+      facts: facts.rows.map((fact) => ({
+        id: fact.id,
+        key: fact.key,
+        type: fact.type,
+      })),
+      revisions: [
+        {
+          id: revisionId,
+          version: 1,
+          status: "draft",
+          reviewNote: null,
+          reviewedAt: null,
+          createdAt: now.toISOString(),
+        },
+      ],
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
     };
@@ -921,20 +1016,40 @@ export async function saveWorkspaceDocument(
   });
 }
 
+export class WorkspaceDocumentRevisionConflictError extends Error {
+  constructor() {
+    super("This document has changed since you opened it. Reload and review the latest revision.");
+    this.name = "WorkspaceDocumentRevisionConflictError";
+  }
+}
+
+export type WorkspaceDocumentReviewDecision = "approve" | "reject" | "request_changes";
+
 export async function approveWorkspaceDocument(
   pool: Pool,
   tenant: PostgresTenantContext,
   documentId: string,
+  expectedRevision: number,
   note: string | null,
-): Promise<{ revision: number; status: string } | null> {
+): Promise<{ revision: number; status: string; revisionId: string } | null> {
+  return reviewWorkspaceDocument(pool, tenant, documentId, expectedRevision, "approve", note);
+}
+
+export async function reviewWorkspaceDocument(
+  pool: Pool,
+  tenant: PostgresTenantContext,
+  documentId: string,
+  expectedRevision: number,
+  decision: WorkspaceDocumentReviewDecision,
+  note: string | null,
+): Promise<{ revision: number; status: string; revisionId: string } | null> {
   return withPostgresTransaction(pool, tenant, async (client) => {
     const existing = await client.query<{
       content: string;
       revision: number;
       status: string;
-      workspace_id: string;
     }>(
-      `SELECT content, revision, status, workspace_id
+      `SELECT content, revision, status
          FROM generated_documents
         WHERE workspace_id = $1 AND id = $2
         FOR UPDATE`,
@@ -942,32 +1057,68 @@ export async function approveWorkspaceDocument(
     );
     const current = existing.rows[0];
     if (!current) return null;
+    if (current.revision !== expectedRevision) {
+      throw new WorkspaceDocumentRevisionConflictError();
+    }
     if (!current.content.trim()) throw new Error("Document content cannot be empty");
     const now = new Date();
-    await client.query(
-      `UPDATE generated_documents
-          SET status = 'approved', updated_at = $3
-        WHERE workspace_id = $1 AND id = $2`,
-      [tenant.workspaceId, documentId, now],
+    const hash = crypto.createHash("sha256").update(current.content).digest("hex");
+
+    // The revision row is the exact revision that was read. Approval is
+    // recorded there, never as a copy that would create a second "version".
+    const revision = await client.query<{ id: string }>(
+      `SELECT id
+         FROM document_revisions
+        WHERE workspace_id = $1 AND document_id = $2 AND version = $3
+        ORDER BY created_at DESC
+        LIMIT 1
+        FOR UPDATE`,
+      [tenant.workspaceId, documentId, current.revision],
     );
+    let revisionId = revision.rows[0]?.id;
+    if (!revisionId) {
+      revisionId = crypto.randomUUID();
+      await client.query(
+        `INSERT INTO document_revisions
+           (id, workspace_id, document_id, version, content, status, created_at,
+            prompt_version, evidence_refs_json, content_hash, review_note, reviewed_at,
+            legacy_record_json)
+         VALUES ($1, $2, $3, $4, $5, 'draft', $6, 'manual-approval', '[]'::jsonb, $7, NULL, NULL, '{}'::jsonb)`,
+        [revisionId, tenant.workspaceId, documentId, current.revision, current.content, now, hash],
+      );
+    }
+    const revisionStatus =
+      decision === "approve"
+        ? "approved"
+        : decision === "reject"
+          ? "rejected"
+          : "changes_requested";
+    const documentStatus =
+      decision === "approve" ? "approved" : decision === "reject" ? "rejected" : "draft";
+    const defaultNote =
+      decision === "approve"
+        ? "Approved by workspace owner"
+        : decision === "reject"
+          ? "Rejected by workspace owner"
+          : "Changes requested by workspace owner";
     await client.query(
-      `INSERT INTO document_revisions
-         (id, workspace_id, document_id, version, content, status, created_at,
-          prompt_version, evidence_refs_json, content_hash, review_note, reviewed_at,
-          legacy_record_json)
-       VALUES ($1, $2, $3, $4, $5, 'approved', $6, 'manual-approval', '[]'::jsonb, $7, $8, $9, '{}'::jsonb)`,
+      `UPDATE document_revisions
+          SET status = $2, review_note = $3, reviewed_at = $4
+        WHERE workspace_id = $1 AND id = $5`,
       [
-        crypto.randomUUID(),
         tenant.workspaceId,
-        documentId,
-        current.revision,
-        current.content,
+        revisionStatus,
+        note?.trim().slice(0, 2000) || defaultNote,
         now,
-        crypto.createHash("sha256").update(current.content).digest("hex"),
-        note?.trim().slice(0, 2000) || "Approved by workspace owner",
-        now,
+        revisionId,
       ],
     );
-    return { revision: current.revision, status: "approved" };
+    await client.query(
+      `UPDATE generated_documents
+          SET status = $3, updated_at = $4
+        WHERE workspace_id = $1 AND id = $2`,
+      [tenant.workspaceId, documentId, documentStatus, now],
+    );
+    return { revision: current.revision, status: documentStatus, revisionId };
   });
 }
